@@ -12,7 +12,7 @@ import {
   FilePlus2,
   FolderOpen,
   GraduationCap,
-  Home,
+  HelpCircle,
   KeyRound,
   LayoutGrid,
   Lock,
@@ -108,7 +108,15 @@ import { UpgradeGate } from './components/UpgradeGate';
 import { EnterAppOptions, LandingPage } from './components/LandingPage';
 import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { OnboardingModal } from './components/OnboardingModal';
+import { FeatureGuideModal } from './components/FeatureGuideModal';
+import { TutorialsHubModal } from './components/TutorialsHubModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import {
+  hasSeenFeatureGuide,
+  markFeatureGuideSeen,
+  resetAllFeatureGuides,
+  shouldAutoOpenFeatureGuide,
+} from './utils/featureGuides';
 
 const TAB_TITLES: Record<AppTab, string> = {
   home: 'Resumen',
@@ -202,6 +210,12 @@ export default function App() {
   const [showAlertsMenu, setShowAlertsMenu] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingDismissedThisSession, setOnboardingDismissedThisSession] = useState(false);
+  const [showTutorialsHub, setShowTutorialsHub] = useState(false);
+  const [activeFeatureGuide, setActiveFeatureGuide] = useState<{
+    tab: AppTab;
+    isFirstVisit: boolean;
+    fromHub?: boolean;
+  } | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const alertsMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -234,6 +248,48 @@ export default function App() {
       setShowOnboarding(true);
     }
   }, [authUser, inAppShell, location.pathname, location.search, navigate, onboardingDismissedThisSession]);
+
+  useEffect(() => {
+    if (!inAppShell || !authUser || authUser.mustChangePassword) {
+      setActiveFeatureGuide(null);
+      return;
+    }
+
+    const willMainOnboardingOpen =
+      showOnboarding ||
+      (!onboardingDismissedThisSession &&
+        shouldAutoOpenOnboarding(hasSeenOnboarding(), location.search));
+
+    const isAdminAllowed = activeTab !== 'admin' || authUser.systemRole === 'admin';
+    const isTabAccessible = isAdminAllowed && canAccessTab(state.subscriptionTier, activeTab);
+    const alreadySeen = hasSeenFeatureGuide(activeTab, authUser.id);
+
+    if (
+      !showTutorialsHub &&
+      shouldAutoOpenFeatureGuide({
+        tab: activeTab,
+        alreadySeen,
+        isMainOnboardingOpen: willMainOnboardingOpen,
+        isTabAccessible,
+        search: location.search,
+      })
+    ) {
+      setActiveFeatureGuide({ tab: activeTab, isFirstVisit: true });
+    } else {
+      setActiveFeatureGuide((prev) =>
+        prev && !prev.fromHub && prev.tab !== activeTab ? null : prev
+      );
+    }
+  }, [
+    activeTab,
+    authUser,
+    inAppShell,
+    location.search,
+    onboardingDismissedThisSession,
+    showOnboarding,
+    showTutorialsHub,
+    state.subscriptionTier,
+  ]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -386,6 +442,13 @@ export default function App() {
     setOnboardingDismissedThisSession(true);
     setShowOnboarding(false);
   }, []);
+
+  const handleCloseFeatureGuide = useCallback(() => {
+    if (activeFeatureGuide) {
+      markFeatureGuideSeen(activeFeatureGuide.tab, authUser?.id);
+    }
+    setActiveFeatureGuide(null);
+  }, [activeFeatureGuide, authUser?.id]);
 
   const caps = useMemo(
     () => getPlanCapabilities(state.subscriptionTier),
@@ -862,6 +925,17 @@ export default function App() {
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
+              data-testid="section-guide-trigger"
+              aria-label="Explicación de esta sección"
+              title="Cómo funciona esta sección"
+              onClick={() => setActiveFeatureGuide({ tab: activeTab, isFirstVisit: false })}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors"
+            >
+              <HelpCircle className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
               data-testid="header-plan-badge"
               onClick={() => navigateToTab('pricing')}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
@@ -1164,23 +1238,12 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setShowProfileMenu(false);
-                          setShowOnboarding(true);
+                          setShowTutorialsHub(true);
                         }}
                         className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
                       >
                         <Compass className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-                        Guía rápida
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowProfileMenu(false);
-                          navigate('/');
-                        }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
-                      >
-                        <Home className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-                        Inicio promocional
+                        Tutoriales de uso
                       </button>
                       <button
                         type="button"
@@ -1455,6 +1518,7 @@ export default function App() {
                 path="planes"
                 element={
                   <PlansView
+                    currentUser={authUser}
                     currentTier={state.subscriptionTier}
                     roleMode={state.roleMode}
                     isAdmin={authUser?.systemRole === 'admin'}
@@ -1571,6 +1635,42 @@ export default function App() {
         onSetRoleMode={handleSetRoleMode}
         onComplete={handleCompleteOnboarding}
         onSkip={handleSkipOnboarding}
+      />
+
+      {/* Per-Feature First-Visit & On-Demand Explanation Modal */}
+      <FeatureGuideModal
+        isOpen={activeFeatureGuide !== null}
+        tab={activeFeatureGuide?.tab ?? activeTab}
+        roleMode={state.roleMode}
+        isFirstVisit={activeFeatureGuide?.isFirstVisit ?? true}
+        onBackToHub={
+          activeFeatureGuide?.fromHub
+            ? () => {
+                setActiveFeatureGuide(null);
+                setShowTutorialsHub(true);
+              }
+            : undefined
+        }
+        onClose={handleCloseFeatureGuide}
+      />
+
+      {/* Tutorials Hub Modal ("Tutoriales de uso") */}
+      <TutorialsHubModal
+        isOpen={showTutorialsHub}
+        roleMode={state.roleMode}
+        isAdmin={authUser?.systemRole === 'admin'}
+        onSelectFeatureTutorial={(tab) => {
+          setShowTutorialsHub(false);
+          setActiveFeatureGuide({ tab, isFirstVisit: false, fromHub: true });
+        }}
+        onOpenGeneralWalkthrough={() => {
+          setShowTutorialsHub(false);
+          setShowOnboarding(true);
+        }}
+        onResetFirstVisitGuides={() => {
+          resetAllFeatureGuides(authUser?.id);
+        }}
+        onClose={() => setShowTutorialsHub(false)}
       />
 
       <OfflineIndicator />

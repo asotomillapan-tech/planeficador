@@ -1,11 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowRight,
+  Building2,
   Check,
+  Clock,
+  CreditCard,
   Dumbbell,
   GraduationCap,
   KeyRound,
   Loader2,
   Lock,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -15,19 +20,36 @@ import {
 import type {
   AuthUser,
   PaidSubscriptionTier,
+  PaymentConfigResponse,
+  PaymentOrderStatus,
+  PaymentOrderSummary,
   SubscriptionTier,
   UserRedeemedBenefit,
   UserRoleMode,
 } from '../types';
 import { PLAN_CATALOG } from '../utils/subscriptionLogic';
 import {
-  calculateDiscountedCLP,
+  canTierUpgradeTo,
   formatCLP,
   getBestActiveDiscountForTier,
 } from '../utils/promoCodeLogic';
+import {
+  computeCheckoutQuote,
+  formatExactCLP,
+  formatShortDateEs,
+} from '../utils/paymentLogic';
 import { fetchMyRedeemedBenefits, redeemPromoCode } from '../services/codesClient';
+import {
+  cancelMonthlySubscription,
+  createBankTransferRequest,
+  createOnlineCheckout,
+  fetchMyPaymentOrders,
+  fetchPaymentConfig,
+  verifyPaymentOrder,
+} from '../services/paymentsClient';
 
 interface PlansViewProps {
+  currentUser?: AuthUser | null;
   currentTier: SubscriptionTier;
   roleMode: UserRoleMode;
   isAdmin: boolean;
@@ -105,7 +127,28 @@ const COMPARISON_ROWS: Array<{
   },
 ];
 
+function getOrderStatusMeta(status: PaymentOrderStatus): {
+  label: string;
+  className: string;
+} {
+  switch (status) {
+    case 'paid':
+      return { label: 'Pagado y activo', className: 'text-[#1A6B40]' };
+    case 'awaiting_review':
+      return { label: 'En revisión', className: 'text-[#9A6700]' };
+    case 'rejected':
+      return { label: 'Rechazado', className: 'text-[#B84A47]' };
+    case 'cancelled':
+      return { label: 'Cancelado', className: 'text-[#6B7280]' };
+    case 'refunded':
+      return { label: 'Reembolsado', className: 'text-[#6B7280]' };
+    default:
+      return { label: 'Pendiente', className: 'text-[#503BB0]' };
+  }
+}
+
 export const PlansView: React.FC<PlansViewProps> = ({
+  currentUser,
   currentTier,
   roleMode,
   isAdmin,
@@ -122,19 +165,188 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const [redeemError, setRedeemError] = useState<string | null>(null);
   const [benefits, setBenefits] = useState<UserRedeemedBenefit[]>([]);
 
+  // Payment config, orders, and checkout modal state
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigResponse | null>(null);
+  const [orders, setOrders] = useState<PaymentOrderSummary[]>([]);
+  const [checkoutTier, setCheckoutTier] = useState<PaidSubscriptionTier | null>(null);
+  const [checkoutMethod, setCheckoutMethod] = useState<'mercadopago' | 'bank_transfer'>('mercadopago');
+  const [transferNote, setTransferNote] = useState('');
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentBanner, setPaymentBanner] = useState<{
+    kind: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
+  const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
+  const [confirmingCancelSub, setConfirmingCancelSub] = useState(false);
+  const [cancellingSub, setCancellingSub] = useState(false);
+
+  const loadPaymentData = useCallback(async () => {
+    try {
+      const [cfg, myOrders] = await Promise.all([
+        fetchPaymentConfig(),
+        fetchMyPaymentOrders(),
+      ]);
+      setPaymentConfig(cfg);
+      setOrders(myOrders);
+      if (!cfg.mercadopagoEnabled) {
+        setCheckoutMethod('bank_transfer');
+      }
+    } catch {
+      // Non-blocking if initial load fails
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetchMyRedeemedBenefits()
       .then((list) => {
         if (active) setBenefits(list);
       })
-      .catch(() => {
-        // Ignore silent initial fetch error if unauthenticated
-      });
+      .catch(() => {});
+    void loadPaymentData();
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadPaymentData]);
+
+  // Verify returning Mercado Pago recurring subscription redirects automatically
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get('order_id');
+    const preapprovalId = params.get('preapproval_id') || undefined;
+    const paymentId = params.get('payment_id') || params.get('collection_id') || undefined;
+    if (!orderId) return;
+
+    let cancelled = false;
+    setVerifyingOrderId(orderId);
+    verifyPaymentOrder({ orderId, preapprovalId, paymentId })
+      .then((res) => {
+        if (cancelled) return;
+        setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
+        if (res.order.status === 'paid') {
+          onUserTierUpdated?.(res.user);
+          setPaymentBanner({ kind: 'success', text: res.message });
+        } else if (res.order.status === 'rejected' || res.order.status === 'cancelled') {
+          setPaymentBanner({ kind: 'error', text: res.message });
+        } else {
+          setPaymentBanner({ kind: 'info', text: res.message });
+        }
+        window.history.replaceState({}, '', window.location.pathname);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPaymentBanner({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'No se pudo verificar el estado de la suscripción.',
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setVerifyingOrderId(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [onUserTierUpdated]);
+
+  useEffect(() => {
+    if (!checkoutTier) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submittingPayment) setCheckoutTier(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [checkoutTier, submittingPayment]);
+
+  const openCheckoutForTier = (tier: PaidSubscriptionTier) => {
+    setPaymentError(null);
+    setTransferNote('');
+    setCheckoutMethod(paymentConfig?.mercadopagoEnabled ? 'mercadopago' : 'bank_transfer');
+    setCheckoutTier(tier);
+  };
+
+  const handleOnlineCheckout = async () => {
+    if (!checkoutTier) return;
+    setSubmittingPayment(true);
+    setPaymentError(null);
+    try {
+      const res = await createOnlineCheckout(checkoutTier);
+      setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
+      if (res.checkoutUrl && res.checkoutUrl.startsWith('https://')) {
+        window.location.assign(res.checkoutUrl);
+      }
+    } catch (err) {
+      setPaymentError(
+        err instanceof Error ? err.message : 'No se pudo iniciar el pago online.'
+      );
+    } finally {
+      setSubmittingPayment(false);
+    }
+  };
+
+  const handleBankTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checkoutTier) return;
+    setSubmittingPayment(true);
+    setPaymentError(null);
+    try {
+      const res = await createBankTransferRequest({
+        targetTier: checkoutTier,
+        referenceNote: transferNote,
+      });
+      setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
+      setPaymentBanner({ kind: 'success', text: res.message });
+      setCheckoutTier(null);
+      setTransferNote('');
+    } catch (err) {
+      setPaymentError(
+        err instanceof Error ? err.message : 'No se pudo registrar la solicitud de transferencia.'
+      );
+    } finally {
+      setSubmittingPayment(false);
+    }
+  };
+
+  const handleVerifyOrder = async (orderId: string) => {
+    setVerifyingOrderId(orderId);
+    setPaymentBanner(null);
+    try {
+      const res = await verifyPaymentOrder({ orderId });
+      setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)));
+      if (res.order.status === 'paid') {
+        onUserTierUpdated?.(res.user);
+        setPaymentBanner({ kind: 'success', text: res.message });
+      } else {
+        setPaymentBanner({ kind: 'info', text: res.message });
+      }
+    } catch (err) {
+      setPaymentBanner({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'No se pudo consultar el estado de la suscripción.',
+      });
+    } finally {
+      setVerifyingOrderId(null);
+    }
+  };
+
+  const handleCancelMonthlySubscription = async () => {
+    setCancellingSub(true);
+    setPaymentBanner(null);
+    try {
+      const res = await cancelMonthlySubscription();
+      onUserTierUpdated?.(res.user);
+      setConfirmingCancelSub(false);
+      setPaymentBanner({ kind: 'info', text: res.message });
+    } catch (err) {
+      setPaymentBanner({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'No se pudo cancelar la renovación automática.',
+      });
+    } finally {
+      setCancellingSub(false);
+    }
+  };
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,17 +413,88 @@ export const PlansView: React.FC<PlansViewProps> = ({
     },
   ];
 
+  const activeModalQuote = checkoutTier
+    ? (() => {
+        const bestDiscount = getBestActiveDiscountForTier(benefits, checkoutTier);
+        return computeCheckoutQuote({
+          targetTier: checkoutTier,
+          billingMonths: 1,
+          promoDiscountPercent: bestDiscount?.discountPercent ?? 0,
+          promoDiscountCode: bestDiscount?.code ?? null,
+        });
+      })()
+    : null;
+
   return (
     <div className="space-y-8" data-testid="plans-view">
       {/* Header & Active Role Selector */}
       <section className="flex flex-col gap-4 rounded-[30px] bg-[#F6F7F9] p-6 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-1">
-          <p className="font-mono text-xs text-[#6B7280]">
-            Planes de PlanEFIcador · Activa con una Key o desde administración
+        <div className="space-y-1.5">
+          <p className="font-mono text-xs text-[#503BB0] font-semibold">
+            Suscripción mensual · Lanzamiento Plus $1.990 / mes · Pro $2.990 / mes
           </p>
           <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111214]">
             Tu plan actual: {PLAN_CATALOG[currentTier].label}
           </h2>
+          {currentTier !== 'free' &&
+            (currentUser?.subscriptionAutoRenew || currentUser?.subscriptionRenewsAt) && (
+              <div
+                data-testid="active-subscription-summary"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-xs text-[#525866]"
+              >
+                {currentUser.subscriptionAutoRenew ? (
+                  <>
+                    <span className="font-medium text-[#1A6B40]">
+                      Cobro mensual automático activo
+                    </span>
+                    {currentUser.subscriptionRenewsAt && (
+                      <span className="font-mono text-[11px] text-[#525866]">
+                        · Próxima renovación: {formatShortDateEs(currentUser.subscriptionRenewsAt)}
+                      </span>
+                    )}
+                    {confirmingCancelSub ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={cancellingSub}
+                          onClick={() => void handleCancelMonthlySubscription()}
+                          className="rounded-full bg-[#B84A47] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#9E3C3A] disabled:opacity-60"
+                        >
+                          {cancellingSub ? 'Cancelando...' : 'Confirmar cancelación'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cancellingSub}
+                          onClick={() => setConfirmingCancelSub(false)}
+                          className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#525866] hover:text-[#111214]"
+                        >
+                          Mantener
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="cancel-monthly-subscription-btn"
+                        onClick={() => setConfirmingCancelSub(true)}
+                        className="font-semibold text-[#B84A47] underline underline-offset-2 hover:text-[#9E3C3A]"
+                      >
+                        Cancelar renovación
+                      </button>
+                    )}
+                  </>
+                ) : currentUser.subscriptionStatus === 'cancelled' &&
+                  currentUser.subscriptionRenewsAt ? (
+                  <span className="font-mono text-[11px] text-[#9A6700]">
+                    Renovación cancelada · Tu plan sigue activo hasta{' '}
+                    {formatShortDateEs(currentUser.subscriptionRenewsAt)}
+                  </span>
+                ) : currentUser.subscriptionRenewsAt ? (
+                  <span className="font-mono text-[11px] text-[#525866]">
+                    Ciclo mensual vigente hasta {formatShortDateEs(currentUser.subscriptionRenewsAt)}
+                  </span>
+                ) : null}
+              </div>
+            )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -250,11 +533,216 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </div>
       </section>
 
+      {paymentBanner && (
+        <div
+          role={paymentBanner.kind === 'error' ? 'alert' : 'status'}
+          data-testid="payment-status-banner"
+          className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs font-semibold ${
+            paymentBanner.kind === 'success'
+              ? 'bg-[#DCF9E6] text-[#1A6B40]'
+              : paymentBanner.kind === 'error'
+              ? 'bg-[#FCEEEC] text-[#B84A47]'
+              : 'bg-[#F4F5F7] text-[#111214]'
+          }`}
+        >
+          <span>{paymentBanner.text}</span>
+          <button
+            type="button"
+            aria-label="Cerrar aviso de pago"
+            onClick={() => setPaymentBanner(null)}
+            className="rounded-lg p-1 hover:bg-black/5"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* 3 Tier Cards with Launch Pricing + Real Checkout CTA */}
+      <section aria-label="Planes mensuales" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {cards.map((card) => {
+          const info = PLAN_CATALOG[card.tier];
+          const isCurrent = currentTier === card.tier;
+          const isLightCard = card.tier === 'free';
+          const isPaid = card.tier !== 'free';
+          const paidTier = isPaid ? (card.tier as PaidSubscriptionTier) : null;
+          const canUpgrade = paidTier ? canTierUpgradeTo(currentTier, paidTier) : false;
+          const activeDiscount = paidTier
+            ? getBestActiveDiscountForTier(benefits, paidTier)
+            : null;
+          const quote = paidTier
+            ? computeCheckoutQuote({
+                targetTier: paidTier,
+                billingMonths: 1,
+                promoDiscountPercent: activeDiscount?.discountPercent ?? 0,
+                promoDiscountCode: activeDiscount?.code ?? null,
+              })
+            : null;
+          const openTransferOrder = paidTier
+            ? orders.find((o) => o.targetTier === paidTier && o.status === 'awaiting_review')
+            : undefined;
+
+          return (
+            <article
+              key={card.tier}
+              data-testid={`plan-card-${card.tier}`}
+              className={`flex flex-col justify-between rounded-[30px] p-7 transition-transform ${card.surface} ${
+                isCurrent ? 'ring-2 ring-[#111214] ring-offset-2' : ''
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                  <span className={isLightCard ? 'text-[#6B7280]' : 'text-white/75'}>
+                    {info.targetAudience}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-baseline justify-between gap-2">
+                  <h3 className="font-display text-2xl font-bold">{info.label}</h3>
+                  {isCurrent ? (
+                    <span
+                      className={`font-mono text-[11px] font-bold ${
+                        card.tier === 'pro'
+                          ? 'text-[#E8EE63]'
+                          : isLightCard
+                          ? 'text-[#111214]'
+                          : 'text-white'
+                      }`}
+                    >
+                      Plan activo
+                    </span>
+                  ) : quote ? (
+                    <span
+                      className={`font-mono text-[11px] font-bold ${
+                        card.tier === 'pro' ? 'text-[#E8EE63]' : 'text-white'
+                      }`}
+                    >
+                      {activeDiscount?.discountPercent
+                        ? `Lanzamiento + -${activeDiscount.discountPercent}%`
+                        : `Lanzamiento · -${quote.launchDiscountPercent}%`}
+                    </span>
+                  ) : null}
+                </div>
+
+                <p
+                  className={`mt-1 text-xs ${
+                    isLightCard ? 'text-[#525866]' : 'text-white/80'
+                  }`}
+                >
+                  {info.tagline}
+                </p>
+
+                <div className="mt-5 space-y-1">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-display text-3xl font-bold tabular-nums">
+                      {quote ? formatCLP(quote.finalAmountCLP) : info.monthlyPriceCLP}
+                    </span>
+                    {info.regularPriceCLP && (
+                      <span className="font-mono text-xs line-through opacity-65 tabular-nums">
+                        {activeDiscount?.discountPercent
+                          ? formatExactCLP(info.monthlyPriceAmountCLP)
+                          : info.regularPriceCLP}
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    className={`font-mono text-[11px] ${
+                      isLightCard ? 'text-[#8E929B]' : 'text-white/75'
+                    }`}
+                  >
+                    {isPaid
+                      ? activeDiscount?.discountPercent
+                        ? `Cobro mensual · Incluye código ${activeDiscount.code} (regular ${info.regularPriceCLP})`
+                        : `Cobro mensual · Valor de lanzamiento (regular ${info.regularPriceCLP})`
+                      : info.monthlyPriceUSD}
+                  </p>
+                </div>
+
+                <ul className="mt-6 space-y-2.5">
+                  {card.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2 text-xs leading-relaxed">
+                      <Check
+                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                          card.tier === 'pro'
+                            ? 'text-[#E8EE63]'
+                            : isLightCard
+                            ? 'text-[#111214]'
+                            : 'text-white'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {isCurrent ? (
+                <div
+                  className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold ${
+                    card.tier === 'pro'
+                      ? 'bg-[#E8EE63] text-[#111214]'
+                      : isLightCard
+                      ? 'bg-[#F4F5F7] text-[#111214]'
+                      : 'bg-white text-[#111214]'
+                  }`}
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Plan {info.label} activo</span>
+                </div>
+              ) : paidTier && canUpgrade ? (
+                openTransferOrder ? (
+                  <div
+                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold ${
+                      card.tier === 'pro'
+                        ? 'bg-white/15 text-[#E8EE63]'
+                        : 'bg-white/20 text-white'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Transferencia en revisión ({openTransferOrder.externalReference})</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`checkout-plan-${paidTier}`}
+                    onClick={() => openCheckoutForTier(paidTier)}
+                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                      card.tier === 'pro'
+                        ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dfe651]'
+                        : 'bg-white text-[#111214] hover:bg-[#F4F5F7]'
+                    }`}
+                  >
+                    <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      Suscribirme · {formatExactCLP(quote?.finalAmountCLP ?? info.monthlyPriceAmountCLP)} / mes
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )
+              ) : paidTier ? (
+                <div
+                  className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold ${
+                    card.tier === 'pro' ? 'bg-white/10 text-white/80' : 'bg-white/20 text-white'
+                  }`}
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Incluido en tu Plan PRO</span>
+                </div>
+              ) : (
+                <div className="mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#F4F5F7] px-5 py-2.5 text-xs font-semibold text-[#525866]">
+                  <span>Plan base gratuito</span>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </section>
+
       {/* Redeem a Code Card */}
       <section
         id="canjear"
         data-testid="redeem-code-section"
-        className="rounded-[28px] border border-[#ECEEF2] bg-white p-6 shadow-[0_4px_24px_rgba(17,18,20,0.03)]"
+        className="rounded-[28px] border border-[#ECEEF2] bg-white p-6"
       >
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5 max-w-xl">
@@ -263,12 +751,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
             </span>
             <div className="space-y-1">
               <h3 className="font-display text-base font-bold text-[#111214]">
-                Canjear un código
+                Canjear un código o Key
               </h3>
               <p className="text-xs leading-relaxed text-[#525866]">
                 ¿Recibiste una Key de administración? Ingrésala aquí para activar tu plan{' '}
                 <strong className="text-[#111214]">Plus</strong> o{' '}
-                <strong className="text-[#111214]">Pro</strong>, o aplicar un descuento exclusivo.
+                <strong className="text-[#111214]">Pro</strong>, o sumar un descuento sobre el valor de lanzamiento.
               </p>
             </div>
           </div>
@@ -325,15 +813,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
         {(benefits.length > 0 || (isAdmin && onOpenAdminPanel)) && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F2F5] pt-4">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#525866]">
               {benefits.map((b) => (
-                <span
-                  key={b.id}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-3 py-1 text-[11px] font-semibold text-[#111214]"
-                >
-                  <Tag className="h-3 w-3 text-[#6F59DF]" aria-hidden="true" />
-                  <span className="font-mono">{b.code}</span>
-                  <span className="text-[#525866]">
+                <span key={b.id} className="inline-flex items-center gap-1.5">
+                  <Tag className="h-3.5 w-3.5 text-[#6F59DF]" aria-hidden="true" />
+                  <span className="font-mono font-semibold text-[#111214]">{b.code}</span>
+                  <span>
                     {b.kind === 'activate_plan'
                       ? `· Activó ${b.targetTier.toUpperCase()}`
                       : `· -${b.discountPercent}% en ${b.targetTier.toUpperCase()}`}
@@ -346,173 +831,103 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenAdminPanel}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] shrink-0"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] shrink-0 whitespace-nowrap"
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Generar Keys (Admin)</span>
+                <span>Panel Admin (Pagos y Keys)</span>
               </button>
             )}
           </div>
         )}
       </section>
 
-      {/* 3 Tier Cards */}
-      <section aria-label="Planes mensuales" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {cards.map((card) => {
-          const info = PLAN_CATALOG[card.tier];
-          const isCurrent = currentTier === card.tier;
-          const isLightCard = card.tier === 'free';
-          const isPaid = card.tier !== 'free';
-          const activeDiscount = isPaid
-            ? getBestActiveDiscountForTier(benefits, card.tier as PaidSubscriptionTier)
-            : null;
-          const discountedPrice =
-            isPaid && activeDiscount?.discountPercent
-              ? formatCLP(
-                  calculateDiscountedCLP(
-                    card.tier as PaidSubscriptionTier,
-                    activeDiscount.discountPercent
-                  )
-                )
-              : null;
-
-          return (
-            <article
-              key={card.tier}
-              className={`flex flex-col justify-between rounded-[30px] p-7 transition-transform ${card.surface} ${
-                isCurrent ? 'ring-2 ring-[#111214] ring-offset-2' : ''
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`font-mono text-xs font-semibold ${
-                      isLightCard ? 'text-[#6B7280]' : 'text-white/75'
-                    }`}
-                  >
-                    {info.targetAudience}
-                  </span>
-                  {isCurrent ? (
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        card.tier === 'pro'
-                          ? 'bg-[#E8EE63] text-[#111214]'
-                          : isLightCard
-                          ? 'bg-[#111214] text-white'
-                          : 'bg-white text-[#111214]'
-                      }`}
-                    >
-                      Activo
-                    </span>
-                  ) : activeDiscount?.discountPercent ? (
-                    <span className="rounded-full bg-[#E8EE63] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#111214]">
-                      -{activeDiscount.discountPercent}% aplicado
-                    </span>
-                  ) : null}
-                </div>
-
-                <h3 className="mt-3 font-display text-2xl font-bold">{info.label}</h3>
-                <p
-                  className={`mt-1 text-xs ${
-                    isLightCard ? 'text-[#525866]' : 'text-white/80'
-                  }`}
-                >
-                  {info.tagline}
-                </p>
-
-                <div className="mt-5 flex flex-wrap items-baseline gap-2">
-                  {discountedPrice ? (
-                    <>
-                      <span className="font-display text-3xl font-bold tabular-nums">
-                        {discountedPrice}
-                      </span>
-                      <span className="font-mono text-xs line-through opacity-65">
-                        {info.monthlyPriceCLP}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="font-display text-3xl font-bold tabular-nums">
-                        {info.monthlyPriceCLP}
-                      </span>
-                      <span
-                        className={`font-mono text-xs ${
-                          isLightCard ? 'text-[#8E929B]' : 'text-white/70'
-                        }`}
-                      >
-                        {info.monthlyPriceUSD}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <ul className="mt-6 space-y-2.5">
-                  {card.bullets.map((b) => (
-                    <li key={b} className="flex items-start gap-2 text-xs leading-relaxed">
-                      <Check
-                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                          card.tier === 'pro'
-                            ? 'text-[#E8EE63]'
-                            : isLightCard
-                            ? 'text-[#111214]'
-                            : 'text-white'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>{b}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {isCurrent ? (
-                <div
-                  className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold ${
-                    card.tier === 'pro'
-                      ? 'bg-[#E8EE63] text-[#111214]'
-                      : isLightCard
-                      ? 'bg-[#F4F5F7] text-[#111214]'
-                      : 'bg-white text-[#111214]'
-                  }`}
-                >
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Plan {info.label} activo</span>
-                </div>
-              ) : isPaid ? (
-                isAdmin && onOpenAdminPanel ? (
-                  <button
-                    type="button"
-                    onClick={onOpenAdminPanel}
-                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${
-                      card.tier === 'pro'
-                        ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dfe651]'
-                        : 'bg-white text-[#111214] hover:bg-[#F4F5F7]'
-                    }`}
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Gestionar en Panel Admin</span>
-                  </button>
-                ) : (
-                  <div
-                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold ${
-                      card.tier === 'pro'
-                        ? 'bg-white/10 text-white/80'
-                        : 'bg-white/20 text-white'
-                    }`}
-                  >
-                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Activa con Key o vía administrador</span>
-                  </div>
-                )
-              ) : (
-                <div className="mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#F4F5F7] px-5 py-2.5 text-xs font-semibold text-[#525866]">
-                  <span>Plan base gratuito</span>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </section>
+      {/* User's Payment Orders History */}
+      {orders.length > 0 && (
+        <section
+          aria-label="Historial de pagos y solicitudes"
+          data-testid="my-payment-orders"
+          className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F2F5] px-6 py-4">
+            <h3 className="font-display text-base font-bold text-[#111214]">
+              Mis pagos y solicitudes ({orders.length})
+            </h3>
+            <span className="text-xs text-[#6B7280]">
+              Registro sincronizado en tu cuenta
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="bg-[#F6F7F9] text-[#525866]">
+                  <th className="py-3 pl-6 pr-4 font-semibold">Referencia</th>
+                  <th className="py-3 px-4 font-semibold">Plan</th>
+                  <th className="py-3 px-4 font-semibold">Medio</th>
+                  <th className="py-3 px-4 font-semibold text-right">Monto</th>
+                  <th className="py-3 px-4 font-semibold">Estado</th>
+                  <th className="py-3 pl-4 pr-6 font-semibold text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F2F5]">
+                {orders.map((order) => {
+                  const statusMeta = getOrderStatusMeta(order.status);
+                  return (
+                    <tr key={order.id} className="hover:bg-[#FAFAFB]">
+                      <td className="py-3.5 pl-6 pr-4">
+                        <p className="font-mono font-semibold text-[#111214]">
+                          {order.externalReference}
+                        </p>
+                        <p className="font-mono text-[11px] text-[#6B7280]">
+                          {order.createdAt.slice(0, 10)}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-[#111214]">
+                        Plan {order.targetTier.toUpperCase()}
+                      </td>
+                      <td className="py-3.5 px-4 text-[#525866]">
+                        {order.provider === 'mercadopago'
+                          ? 'Mercado Pago · Mensual'
+                          : 'Transferencia · Mensual'}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono font-bold text-[#111214] tabular-nums">
+                        {formatExactCLP(order.finalAmountCLP)} / mes
+                      </td>
+                      <td className={`py-3.5 px-4 font-semibold ${statusMeta.className}`}>
+                        {statusMeta.label}
+                      </td>
+                      <td className="py-3.5 pl-4 pr-6 text-right">
+                        {order.provider === 'mercadopago' && order.status === 'pending' ? (
+                          <button
+                            type="button"
+                            disabled={verifyingOrderId === order.id}
+                            onClick={() => void handleVerifyOrder(order.id)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                          >
+                            {verifyingOrderId === order.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                            )}
+                            <span>Verificar</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-[#8E929B]">
+                            {order.nextPaymentDate
+                              ? `Próx. ${formatShortDateEs(order.nextPaymentDate)}`
+                              : order.paidAt
+                              ? order.paidAt.slice(0, 10)
+                              : '—'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Comparison Matrix */}
       <section
@@ -526,7 +941,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <button
             type="button"
             onClick={onGoToPlanner}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Ir al Planificador</span>
@@ -538,9 +953,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <thead>
               <tr className="bg-[#F6F7F9] text-[#525866]">
                 <th className="py-3.5 pl-6 pr-4 font-semibold">Funcionalidad</th>
-                <th className="py-3.5 px-4 font-semibold">Base Gratis</th>
-                <th className="py-3.5 px-4 font-semibold text-[#503BB0]">Plus</th>
-                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#111214]">Pro</th>
+                <th className="py-3.5 px-4 font-semibold">Base Gratis ($0)</th>
+                <th className="py-3.5 px-4 font-semibold text-[#503BB0]">Plus ($1.990)</th>
+                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#111214]">Pro ($2.990)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F2F5]">
@@ -574,6 +989,247 @@ export const PlansView: React.FC<PlansViewProps> = ({
           </table>
         </div>
       </section>
+
+      {/* Checkout Modal (Mercado Pago + Transferencia Bancaria) */}
+      {checkoutTier && activeModalQuote && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111214]/55 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="checkout-modal-title"
+          data-testid="plan-checkout-modal"
+          onClick={() => {
+            if (!submittingPayment) setCheckoutTier(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg overflow-hidden rounded-[28px] bg-white shadow-[0_28px_80px_rgba(17,18,20,0.28)]"
+          >
+            {/* Modal Header */}
+            <div
+              className={`flex items-start justify-between gap-3 px-6 py-5 ${
+                checkoutTier === 'pro'
+                  ? 'bg-[#111214] text-white'
+                  : 'bg-[#9884F4] text-white'
+              }`}
+            >
+              <div>
+                <p className="font-mono text-[11px] opacity-80">
+                  Suscripción mensual automática · Valor de lanzamiento
+                </p>
+                <h3 id="checkout-modal-title" className="mt-1 font-display text-xl font-bold">
+                  Suscribirme a Plan {checkoutTier === 'pro' ? 'PRO' : 'PLUS'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={submittingPayment}
+                aria-label="Cerrar ventana de pago"
+                onClick={() => setCheckoutTier(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-black/15 hover:bg-black/25 transition-colors"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Price Breakdown */}
+              <div className="space-y-2 border-b border-[#F1F2F5] pb-4 text-xs">
+                <div className="flex items-center justify-between text-[#525866]">
+                  <span>Precio regular mensual</span>
+                  <span className="font-mono line-through tabular-nums">
+                    {formatExactCLP(activeModalQuote.regularMonthlyCLP)} CLP / mes
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[#111214]">
+                  <span>Valor especial de lanzamiento (-{activeModalQuote.launchDiscountPercent}%)</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatExactCLP(activeModalQuote.launchMonthlyCLP)} CLP / mes
+                  </span>
+                </div>
+                {activeModalQuote.promoDiscountPercent > 0 && (
+                  <div className="flex items-center justify-between text-[#1A6B40] font-semibold">
+                    <span>
+                      Descuento código {activeModalQuote.promoDiscountCode} (-{activeModalQuote.promoDiscountPercent}%)
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      -{formatExactCLP(activeModalQuote.launchMonthlyCLP - activeModalQuote.finalAmountCLP)} CLP / mes
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-baseline justify-between pt-2 border-t border-[#F1F2F5]">
+                  <div>
+                    <span className="font-display text-sm font-bold text-[#111214]">
+                      Cobro mensual
+                    </span>
+                    <p className="text-[11px] text-[#6B7280]">
+                      Renovación cada 1 mes · Cancelable cuando quieras
+                    </p>
+                  </div>
+                  <span
+                    data-testid="checkout-final-amount"
+                    className="font-display text-2xl font-bold text-[#111214] tabular-nums"
+                  >
+                    {formatExactCLP(activeModalQuote.finalAmountCLP)} / mes
+                  </span>
+                </div>
+              </div>
+
+              {/* Payment Method Segmented Selector */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F5F7] p-1">
+                <button
+                  type="button"
+                  data-testid="payment-method-mercadopago"
+                  onClick={() => {
+                    setCheckoutMethod('mercadopago');
+                    setPaymentError(null);
+                  }}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    checkoutMethod === 'mercadopago'
+                      ? 'bg-[#111214] text-white'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Mercado Pago mensual</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="payment-method-transfer"
+                  onClick={() => {
+                    setCheckoutMethod('bank_transfer');
+                    setPaymentError(null);
+                  }}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    checkoutMethod === 'bank_transfer'
+                      ? 'bg-[#111214] text-white'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Transferencia (1 mes)</span>
+                </button>
+              </div>
+
+              {paymentError && (
+                <div
+                  role="alert"
+                  className="rounded-2xl bg-[#FCEEEC] px-4 py-3 text-xs font-semibold text-[#B84A47]"
+                >
+                  {paymentError}
+                </div>
+              )}
+
+              {checkoutMethod === 'mercadopago' ? (
+                <div className="space-y-4">
+                  <p className="text-xs leading-relaxed text-[#525866]">
+                    Autoriza el cobro mensual automático de{' '}
+                    <strong className="text-[#111214]">
+                      {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP / mes
+                    </strong>{' '}
+                    en Mercado Pago Chile. Al aprobarse, tu plan se activa de inmediato y podrás cancelar la renovación en cualquier momento desde esta pantalla.
+                  </p>
+
+                  {paymentConfig && !paymentConfig.mercadopagoEnabled ? (
+                    <div className="rounded-2xl bg-[#F6F7F9] p-4 space-y-2 text-xs text-[#525866]">
+                      <p className="font-semibold text-[#111214]">
+                        Suscripción automática pendiente de conectar credenciales
+                      </p>
+                      <p className="leading-relaxed">
+                        {isAdmin
+                          ? 'Para activar las suscripciones mensuales en Mercado Pago Chile, agrega MERCADOPAGO_ACCESS_TOKEN en los secretos del servidor y activa los eventos de Planes y suscripciones en Webhooks.'
+                          : 'El cobro mensual automático con tarjeta estará disponible muy pronto. Mientras tanto, puedes usar la pestaña Transferencia (1 mes) o canjear una Key.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setCheckoutMethod('bank_transfer')}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#24262C]"
+                      >
+                        <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cambiar a Transferencia</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={submittingPayment}
+                      data-testid="mercadopago-pay-submit"
+                      onClick={() => void handleOnlineCheckout()}
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-60"
+                    >
+                      {submittingPayment ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CreditCard className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        Suscribirme · {formatExactCLP(activeModalQuote.finalAmountCLP)} / mes en Mercado Pago
+                      </span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={(e) => void handleBankTransferSubmit(e)} className="space-y-4">
+                  <div className="rounded-2xl bg-[#F6F7F9] p-4 space-y-1.5 text-xs text-[#525866]">
+                    <p className="font-semibold text-[#111214]">
+                      Activación mensual (30 días) mediante transferencia bancaria
+                    </p>
+                    {paymentConfig?.bankInstructions ? (
+                      <p className="whitespace-pre-line leading-relaxed text-[#111214]">
+                        {paymentConfig.bankInstructions}
+                      </p>
+                    ) : (
+                      <p className="leading-relaxed">
+                        Registra tu transferencia mensual por{' '}
+                        <strong className="text-[#111214]">
+                          {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP
+                        </strong>
+                        . Administración validará el comprobante y activará tu plan por 1 mes completo.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="transfer-reference-input"
+                      className="mb-1.5 block text-xs font-semibold text-[#111214]"
+                    >
+                      Número de comprobante, banco o nota (opcional)
+                    </label>
+                    <input
+                      id="transfer-reference-input"
+                      data-testid="transfer-reference-input"
+                      type="text"
+                      value={transferNote}
+                      onChange={(e) => setTransferNote(e.target.value)}
+                      placeholder="Ej. BancoEstado · Folio #48210"
+                      maxLength={180}
+                      className="min-h-[42px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-2 text-xs text-[#111214] placeholder:text-[#9CA3AF] focus:border-[#111214] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingPayment}
+                    data-testid="transfer-submit-btn"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#24262C] disabled:opacity-60"
+                  >
+                    {submittingPayment ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Check className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
+                    )}
+                    <span>
+                      Registrar solicitud mensual ({formatExactCLP(activeModalQuote.finalAmountCLP)} CLP)
+                    </span>
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

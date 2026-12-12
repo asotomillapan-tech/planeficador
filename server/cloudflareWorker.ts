@@ -12,6 +12,10 @@ export interface CloudflareWorkerEnv extends ApiEnv {
   TURSO_AUTH_TOKEN?: string;
   GEMINI_API_KEY?: string;
   ADMIN_INITIAL_PASSWORD?: string;
+  APP_URL?: string;
+  MERCADOPAGO_ACCESS_TOKEN?: string;
+  MERCADOPAGO_WEBHOOK_SECRET?: string;
+  PAYMENT_BANK_INFO?: string;
 }
 
 function normalizeTursoWebUrl(rawUrl: string): string {
@@ -74,6 +78,10 @@ export default {
           ADMIN_INITIAL_PASSWORD: env.ADMIN_INITIAL_PASSWORD,
           TURSO_DATABASE_URL: env.TURSO_DATABASE_URL,
           TURSO_AUTH_TOKEN: env.TURSO_AUTH_TOKEN,
+          APP_URL: env.APP_URL,
+          MERCADOPAGO_ACCESS_TOKEN: env.MERCADOPAGO_ACCESS_TOKEN,
+          MERCADOPAGO_WEBHOOK_SECRET: env.MERCADOPAGO_WEBHOOK_SECRET,
+          PAYMENT_BANK_INFO: env.PAYMENT_BANK_INFO,
         },
         clientIp,
       });

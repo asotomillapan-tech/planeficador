@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Check,
   Copy,
+  CreditCard,
   Database,
   ExternalLink,
   KeyRound,
@@ -15,23 +16,38 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  UserX,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   AdminPromoCode,
   AdminUserSummary,
   PaidSubscriptionTier,
+  PaymentOrderStatus,
+  PaymentOrderSummary,
   PromoCodeKind,
   SubscriptionTier,
   UserRoleMode,
 } from '../types';
-import { fetchAdminUsers, patchAdminUser } from '../services/authClient';
+import {
+  cleanupAdminTestUsers,
+  deleteAdminUser,
+  fetchAdminUsers,
+  patchAdminUser,
+} from '../services/authClient';
 import {
   createAdminPromoCode,
   deleteAdminPromoCode,
   fetchAdminPromoCodes,
   toggleAdminPromoCode,
 } from '../services/codesClient';
+import {
+  fetchAdminPaymentOrders,
+  resolveAdminPaymentOrder,
+} from '../services/paymentsClient';
+import { isTestAccountEmail } from '../utils/authValidation';
+import { formatExactCLP, formatShortDateEs } from '../utils/paymentLogic';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
 
 interface AdminUsersViewProps {
@@ -39,16 +55,43 @@ interface AdminUsersViewProps {
   onSelfUpdated?: (updates: { subscriptionTier: SubscriptionTier; roleMode: UserRoleMode }) => void;
 }
 
+function getPaymentStatusDisplay(status: PaymentOrderStatus): {
+  label: string;
+  className: string;
+} {
+  switch (status) {
+    case 'paid':
+      return { label: 'Pagado', className: 'text-[#1A6B40]' };
+    case 'awaiting_review':
+      return { label: 'Por aprobar', className: 'text-[#9A6700]' };
+    case 'rejected':
+      return { label: 'Rechazado', className: 'text-[#B84A47]' };
+    case 'cancelled':
+      return { label: 'Cancelado', className: 'text-[#6B7280]' };
+    case 'refunded':
+      return { label: 'Reembolsado', className: 'text-[#6B7280]' };
+    default:
+      return { label: 'Pendiente', className: 'text-[#503BB0]' };
+  }
+}
+
 export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   currentUserId,
   onSelfUpdated,
 }) => {
-  const [section, setSection] = useState<'users' | 'keys'>('users');
+  const [section, setSection] = useState<'users' | 'payments' | 'keys'>('users');
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [codes, setCodes] = useState<AdminPromoCode[]>([]);
+  const [paymentOrders, setPaymentOrders] = useState<PaymentOrderSummary[]>([]);
+  const [mercadopagoEnabled, setMercadopagoEnabled] = useState(false);
   const [storageEngine, setStorageEngine] = useState<'turso' | 'local-sqlite'>('turso');
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [cleaningTests, setCleaningTests] = useState(false);
+  const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Key generator form state
@@ -68,15 +111,20 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [usersData, codesData] = await Promise.all([
+      const [usersData, codesData, paymentsData] = await Promise.all([
         fetchAdminUsers(),
         fetchAdminPromoCodes(),
+        fetchAdminPaymentOrders(),
       ]);
       setUsers(usersData.users);
       setStorageEngine(usersData.storageEngine);
       setCodes(codesData);
+      setPaymentOrders(paymentsData.orders);
+      setMercadopagoEnabled(paymentsData.mercadopagoEnabled);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudieron cargar los datos de administración.');
+      setError(
+        err instanceof Error ? err.message : 'No se pudieron cargar los datos de administración.'
+      );
     } finally {
       setLoading(false);
     }
@@ -108,6 +156,69 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setError(err instanceof Error ? err.message : 'Error al actualizar el usuario.');
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleDeleteUser = async (userId: string, email: string) => {
+    setDeletingUserId(userId);
+    setError(null);
+    setStatusNotice(null);
+    try {
+      await deleteAdminUser(userId);
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+      setPaymentOrders((prev) => prev.filter((p) => p.userId !== userId));
+      setConfirmDeleteUserId(null);
+      setStatusNotice(`Cuenta ${email} eliminada permanentemente.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar la cuenta.');
+    } finally {
+      setDeletingUserId(null);
+    }
+  };
+
+  const handleCleanupTestUsers = async () => {
+    setCleaningTests(true);
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const res = await cleanupAdminTestUsers();
+      if (res.deletedCount > 0) {
+        const deletedSet = new Set(res.deletedEmails.map((e) => e.toLowerCase()));
+        setUsers((prev) => prev.filter((u) => !deletedSet.has(u.email.toLowerCase())));
+        setStatusNotice(
+          `Se eliminaron ${res.deletedCount} cuenta(s) de prueba: ${res.deletedEmails.join(', ')}.`
+        );
+      } else {
+        setStatusNotice('No se encontraron cuentas de prueba pendientes en la base de datos.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo ejecutar la limpieza.');
+    } finally {
+      setCleaningTests(false);
+    }
+  };
+
+  const handleResolvePayment = async (orderId: string, action: 'approve' | 'reject') => {
+    setBusyPaymentId(orderId);
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const res = await resolveAdminPaymentOrder(orderId, action);
+      setPaymentOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
+      if (action === 'approve') {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === res.order.userId
+              ? { ...u, subscriptionTier: res.order.targetTier }
+              : u
+          )
+        );
+      }
+      setStatusNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo actualizar el pago.');
+    } finally {
+      setBusyPaymentId(null);
     }
   };
 
@@ -175,6 +286,13 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     }
   };
 
+  const detectedTestUsersCount = users.filter(
+    (u) => u.systemRole !== 'admin' && isTestAccountEmail(u.email)
+  ).length;
+  const pendingReviewCount = paymentOrders.filter((o) => o.status === 'awaiting_review').length;
+  const paidOrders = paymentOrders.filter((o) => o.status === 'paid');
+  const totalRevenueCLP = paidOrders.reduce((acc, o) => acc + o.finalAmountCLP, 0);
+
   return (
     <div className="space-y-6" data-testid="admin-users-view">
       {/* Dark Admin Header */}
@@ -185,23 +303,23 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           </span>
           <div>
             <p className="font-mono text-[11px] font-semibold text-[#E8EE63]">
-              PANEL ADMINISTRADOR · PLANES Y KEYS
+              Panel administrador · Cuentas, pagos y keys
             </p>
             <h2 className="font-display text-xl font-bold">
-              Cuentas registradas y generador de códigos
+              Gestión comercial y usuarios registrados
             </h2>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 font-mono text-xs text-white/90">
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-white/80">
             <Database className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
             <span>{storageEngine === 'turso' ? 'Turso Cloud' : 'SQLite local'}</span>
           </span>
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Actualizar</span>
@@ -210,11 +328,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       </section>
 
       {/* Section Switcher */}
-      <div className="flex flex-wrap items-center gap-2 rounded-full bg-[#F4F5F7] p-1 w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-full bg-[#F4F5F7] p-1 w-fit">
         <button
           type="button"
           onClick={() => setSection('users')}
-          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'users'
               ? 'bg-[#111214] text-white'
               : 'text-[#525866] hover:text-[#111214]'
@@ -225,9 +343,25 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         </button>
         <button
           type="button"
+          data-testid="admin-payments-tab"
+          onClick={() => setSection('payments')}
+          className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            section === 'payments'
+              ? 'bg-[#111214] text-[#E8EE63]'
+              : 'text-[#525866] hover:text-[#111214]'
+          }`}
+        >
+          <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>
+            Pagos ({paymentOrders.length}
+            {pendingReviewCount > 0 ? ` · ${pendingReviewCount} por revisar` : ''})
+          </span>
+        </button>
+        <button
+          type="button"
           data-testid="admin-keys-tab"
           onClick={() => setSection('keys')}
-          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'keys'
               ? 'bg-[#111214] text-[#E8EE63]'
               : 'text-[#525866] hover:text-[#111214]'
@@ -238,6 +372,23 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         </button>
       </div>
 
+      {statusNotice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-2xl bg-[#DCF9E6] px-4 py-3 text-xs font-semibold text-[#1A6B40]"
+        >
+          <span>{statusNotice}</span>
+          <button
+            type="button"
+            aria-label="Cerrar notificación"
+            onClick={() => setStatusNotice(null)}
+            className="rounded-lg p-1 hover:bg-black/5"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="rounded-2xl bg-[#FCEEEC] px-4 py-3 text-xs font-medium text-[#B84A47]">
           {error}
@@ -246,16 +397,32 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
       {section === 'users' ? (
         <section className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F2F5] px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] px-6 py-4">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
               <h3 className="font-display text-sm font-bold text-[#111214]">
                 Usuarios ({users.length})
               </h3>
             </div>
-            <span className="text-xs text-[#6B7280]">
-              Los cambios de plan se guardan inmediatamente en la base de datos.
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={cleaningTests}
+                data-testid="cleanup-test-users-btn"
+                onClick={() => void handleCleanupTestUsers()}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#FCEEEC] px-3.5 py-1.5 text-xs font-semibold text-[#B84A47] hover:bg-[#FADFD9] disabled:opacity-60 whitespace-nowrap"
+              >
+                {cleaningTests ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  Limpiar cuentas de prueba
+                  {detectedTestUsersCount > 0 ? ` (${detectedTestUsersCount})` : ''}
+                </span>
+              </button>
+            </div>
           </div>
 
           {loading ? (
@@ -272,82 +439,283 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     <th className="py-3.5 px-4 font-semibold">Rol</th>
                     <th className="py-3.5 px-4 font-semibold">Plan</th>
                     <th className="py-3.5 px-4 font-semibold">Modo</th>
-                    <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Planificaciones</th>
+                    <th className="py-3.5 px-4 font-semibold text-right">Planificaciones</th>
+                    <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F2F5]">
-                  {users.map((u) => (
-                    <tr key={u.id} className="hover:bg-[#FAFAFB]">
-                      <td className="py-3.5 pl-6 pr-4">
-                        <p className="font-semibold text-[#111214]">{u.name}</p>
-                        <p className="font-mono text-[11px] text-[#6B7280]">{u.email}</p>
-                        {u.handle && (
-                          <Link
-                            to={publicProfilePath(u.handle)}
-                            className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#6F59DF] hover:underline"
-                          >
-                            <span>{u.handle}</span>
-                            <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
-                          </Link>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                            u.systemRole === 'admin'
-                              ? 'bg-[#111214] text-[#E8EE63]'
-                              : 'bg-[#F4F5F7] text-[#525866]'
-                          }`}
-                        >
-                          {u.systemRole === 'admin' ? 'Admin' : 'Usuario'}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <select
-                          aria-label={`Plan de ${u.email}`}
-                          disabled={savingId === u.id}
-                          value={u.subscriptionTier}
-                          onChange={(e) =>
-                            void handleUpdateUser(u.id, {
-                              subscriptionTier: e.target.value as SubscriptionTier,
-                            })
-                          }
-                          className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1.5 text-xs font-semibold text-[#111214]"
-                        >
-                          <option value="free">Base Gratis</option>
-                          <option value="plus">Plan PLUS</option>
-                          <option value="pro">Plan PRO</option>
-                        </select>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <select
-                          aria-label={`Modo de ${u.email}`}
-                          disabled={savingId === u.id}
-                          value={u.roleMode}
-                          onChange={(e) =>
-                            void handleUpdateUser(u.id, {
-                              roleMode: e.target.value as UserRoleMode,
-                            })
-                          }
-                          className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1.5 text-xs font-medium text-[#111214]"
-                        >
-                          <option value="docente">Docente</option>
-                          <option value="estudiante">Estudiante</option>
-                          {u.subscriptionTier === 'pro' && (
-                            <option value="entrenador">Entrenador</option>
+                  {users.map((u) => {
+                    const isConfirming = confirmDeleteUserId === u.id;
+                    const isDeleting = deletingUserId === u.id;
+                    return (
+                      <tr key={u.id} className="hover:bg-[#FAFAFB]">
+                        <td className="py-3.5 pl-6 pr-4">
+                          <p className="font-semibold text-[#111214]">{u.name}</p>
+                          <p className="font-mono text-[11px] text-[#6B7280]">{u.email}</p>
+                          {u.handle && (
+                            <Link
+                              to={publicProfilePath(u.handle)}
+                              className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#6F59DF] hover:underline"
+                            >
+                              <span>{u.handle}</span>
+                              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                            </Link>
                           )}
-                        </select>
-                      </td>
-                      <td className="py-3.5 pl-4 pr-6 text-right font-mono font-semibold text-[#111214] tabular-nums">
-                        {u.plansCount}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-3.5 px-4 font-medium text-[#525866]">
+                          {u.systemRole === 'admin' ? (
+                            <span className="font-semibold text-[#111214]">Admin</span>
+                          ) : (
+                            'Usuario'
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <select
+                            aria-label={`Plan de ${u.email}`}
+                            disabled={savingId === u.id}
+                            value={u.subscriptionTier}
+                            onChange={(e) =>
+                              void handleUpdateUser(u.id, {
+                                subscriptionTier: e.target.value as SubscriptionTier,
+                              })
+                            }
+                            className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1.5 text-xs font-semibold text-[#111214]"
+                          >
+                            <option value="free">Base Gratis</option>
+                            <option value="plus">Plan PLUS</option>
+                            <option value="pro">Plan PRO</option>
+                          </select>
+                          {u.subscriptionRenewsAt && u.subscriptionTier !== 'free' && (
+                            <p className="mt-1 font-mono text-[10px] text-[#6B7280]">
+                              {u.subscriptionAutoRenew ? 'Mensual auto · ' : 'Hasta '}
+                              {formatShortDateEs(u.subscriptionRenewsAt)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <select
+                            aria-label={`Modo de ${u.email}`}
+                            disabled={savingId === u.id}
+                            value={u.roleMode}
+                            onChange={(e) =>
+                              void handleUpdateUser(u.id, {
+                                roleMode: e.target.value as UserRoleMode,
+                              })
+                            }
+                            className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1.5 text-xs font-medium text-[#111214]"
+                          >
+                            <option value="docente">Docente</option>
+                            <option value="estudiante">Estudiante</option>
+                            {u.subscriptionTier === 'pro' && (
+                              <option value="entrenador">Entrenador</option>
+                            )}
+                          </select>
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono font-semibold text-[#111214] tabular-nums">
+                          {u.plansCount}
+                        </td>
+                        <td className="py-3.5 pl-4 pr-6 text-right">
+                          {u.systemRole === 'admin' || u.id === currentUserId ? (
+                            <span className="text-[11px] text-[#9CA3AF]">Protegida</span>
+                          ) : isConfirming ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => void handleDeleteUser(u.id, u.email)}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#B84A47] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#9E3C3A] disabled:opacity-60"
+                              >
+                                {isDeleting ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <span>Confirmar</span>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => setConfirmDeleteUserId(null)}
+                                className="inline-flex min-h-[32px] items-center rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866] hover:text-[#111214]"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Eliminar cuenta ${u.email}`}
+                              onClick={() => setConfirmDeleteUserId(u.id)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#FCEEEC] text-[#B84A47] hover:bg-[#FADFD9]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </section>
+      ) : section === 'payments' ? (
+        <div className="space-y-5" data-testid="admin-payments-panel">
+          {/* Summary Strip */}
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
+              <p className="text-xs text-[#6B7280]">Suscripciones Mercado Pago Chile</p>
+              <p
+                className={`mt-1.5 font-display text-lg font-bold ${
+                  mercadopagoEnabled ? 'text-[#1A6B40]' : 'text-[#9A6700]'
+                }`}
+              >
+                {mercadopagoEnabled ? 'Cobro mensual listo' : 'Pendiente de token'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#6B7280]">
+                {mercadopagoEnabled
+                  ? 'Cobro mensual automático ($1.990 / $2.990). Recuerda tener activos los eventos de Planes y suscripciones en Webhooks.'
+                  : 'Agrega MERCADOPAGO_ACCESS_TOKEN en Secrets y activa Webhooks -> Planes y suscripciones para cobro mensual automático.'}
+              </p>
+            </div>
+            <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
+              <p className="text-xs text-[#6B7280]">Transferencias mensuales por aprobar</p>
+              <p className="mt-1.5 font-display text-2xl font-bold text-[#111214] tabular-nums">
+                {pendingReviewCount}
+              </p>
+              <p className="mt-1 text-[11px] text-[#6B7280]">
+                Al aprobar, el plan Plus o Pro se activa por 1 mes completo al instante.
+              </p>
+            </div>
+            <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
+              <p className="text-xs text-[#6B7280]">Recaudación confirmada</p>
+              <p className="mt-1.5 font-display text-2xl font-bold text-[#111214] tabular-nums">
+                {formatExactCLP(totalRevenueCLP)} CLP
+              </p>
+              <p className="mt-1 text-[11px] text-[#6B7280] tabular-nums">
+                {paidOrders.length} suscripción(es) aprobada(s)
+              </p>
+            </div>
+          </section>
+
+          {/* Payment Orders Table */}
+          <section className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F2F5] px-6 py-4">
+              <div className="flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                <h3 className="font-display text-sm font-bold text-[#111214]">
+                  Suscripciones y pagos mensuales ({paymentOrders.length})
+                </h3>
+              </div>
+              <span className="text-xs text-[#6B7280]">
+                Tarifas mensuales de lanzamiento: Plus $1.990 / mes · Pro $2.990 / mes
+              </span>
+            </div>
+
+            {paymentOrders.length === 0 ? (
+              <div className="px-6 py-12 text-center text-xs text-[#6B7280]">
+                Aún no hay suscripciones registradas. Cuando un usuario autorice un cobro mensual en Mercado Pago o envíe una transferencia mensual, aparecerá aquí.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-[#F6F7F9] text-[#525866]">
+                      <th className="py-3.5 pl-6 pr-4 font-semibold">Usuario</th>
+                      <th className="py-3.5 px-4 font-semibold">Plan y modalidad</th>
+                      <th className="py-3.5 px-4 font-semibold">Referencia / nota</th>
+                      <th className="py-3.5 px-4 font-semibold text-right">Monto mensual</th>
+                      <th className="py-3.5 px-4 font-semibold">Estado</th>
+                      <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Acciones / renovación</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F2F5]">
+                    {paymentOrders.map((order) => {
+                      const statusMeta = getPaymentStatusDisplay(order.status);
+                      const canReview =
+                        order.status === 'awaiting_review' || order.status === 'pending';
+                      return (
+                        <tr key={order.id} className="hover:bg-[#FAFAFB]">
+                          <td className="py-3.5 pl-6 pr-4">
+                            <p className="font-semibold text-[#111214]">
+                              {order.userName || 'Usuario'}
+                            </p>
+                            <p className="font-mono text-[11px] text-[#6B7280]">
+                              {order.userEmail || order.userId}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-semibold text-[#111214]">
+                              Plan {order.targetTier.toUpperCase()}
+                            </p>
+                            <p className="text-[11px] text-[#6B7280]">
+                              {order.provider === 'mercadopago'
+                                ? 'Mercado Pago · Mensual auto'
+                                : 'Transferencia · 1 mes'}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-mono text-[11px] font-semibold text-[#111214]">
+                              {order.externalReference}
+                            </p>
+                            {order.referenceNote && (
+                              <p className="mt-0.5 text-[11px] text-[#525866]">
+                                {order.referenceNote}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-[#111214] tabular-nums">
+                            {formatExactCLP(order.finalAmountCLP)} / mes
+                            {order.discountPercent > 0 && (
+                              <p className="text-[10px] font-normal text-[#1A6B40]">
+                                -{order.discountPercent}% ({order.discountCode})
+                              </p>
+                            )}
+                          </td>
+                          <td className={`py-3.5 px-4 font-semibold ${statusMeta.className}`}>
+                            {statusMeta.label}
+                          </td>
+                          <td className="py-3.5 pl-4 pr-6 text-right">
+                            {canReview ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={busyPaymentId === order.id}
+                                  onClick={() => void handleResolvePayment(order.id, 'approve')}
+                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-50 whitespace-nowrap"
+                                >
+                                  <Check className="h-3 w-3" aria-hidden="true" />
+                                  <span>Aprobar 1 mes</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyPaymentId === order.id}
+                                  onClick={() => void handleResolvePayment(order.id, 'reject')}
+                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#FCEEEC] px-3 py-1 text-[11px] font-semibold text-[#B84A47] hover:bg-[#FADFD9] disabled:opacity-50 whitespace-nowrap"
+                                >
+                                  <X className="h-3 w-3" aria-hidden="true" />
+                                  <span>Rechazar</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="font-mono text-[11px] text-[#8E929B]">
+                                {order.nextPaymentDate
+                                  ? `Próx. ${formatShortDateEs(order.nextPaymentDate)}`
+                                  : order.paidAt
+                                  ? order.paidAt.slice(0, 10)
+                                  : '—'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
       ) : (
         <div className="space-y-6" data-testid="admin-keys-panel">
           {/* Key Generator Form */}
@@ -358,11 +726,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   Generar nueva Key
                 </h3>
                 <p className="text-xs text-[#6B7280]">
-                  Solo el administrador puede crear códigos de activación directa o descuento para Plus y Pro.
+                  Solo el administrador puede crear códigos de activación directa o descuento para Plus ($1.990) y Pro ($2.990).
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F9FBD8] px-3 py-1 font-mono text-[11px] font-semibold text-[#5C5E12]">
-                <KeyRound className="h-3 w-3" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#5C5E12]">
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                 Exclusivo Admin
               </span>
             </div>
@@ -668,22 +1036,10 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             </div>
                             {c.note && <p className="mt-0.5 text-[11px] text-[#6B7280]">{c.note}</p>}
                           </td>
-                          <td className="py-3.5 px-4">
-                            {c.kind === 'activate_plan' ? (
-                              <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                                  c.targetTier === 'pro'
-                                    ? 'bg-[#111214] text-[#E8EE63]'
-                                    : 'bg-[#9884F4] text-white'
-                                }`}
-                              >
-                                Activa Plan {c.targetTier.toUpperCase()}
-                              </span>
-                            ) : (
-                              <span className="inline-flex rounded-full bg-[#DCF9E6] px-2.5 py-0.5 text-[11px] font-bold text-[#1A6B40]">
-                                -{c.discountPercent}% en {c.targetTier.toUpperCase()}
-                              </span>
-                            )}
+                          <td className="py-3.5 px-4 font-semibold text-[#111214]">
+                            {c.kind === 'activate_plan'
+                              ? `Activa Plan ${c.targetTier.toUpperCase()}`
+                              : `-${c.discountPercent}% en ${c.targetTier.toUpperCase()}`}
                           </td>
                           <td className="py-3.5 px-4 font-mono tabular-nums text-[#111214]">
                             {c.usesCount} / {c.maxUses}
@@ -691,15 +1047,15 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           <td className="py-3.5 px-4 font-mono text-[11px] text-[#6B7280]">
                             {c.expiresAt || 'Sin fecha'}
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-3.5 px-4 font-semibold">
                             <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              className={
                                 depleted
-                                  ? 'bg-[#F4F5F7] text-[#6B7280]'
+                                  ? 'text-[#6B7280]'
                                   : c.isActive
-                                  ? 'bg-[#DCF9E6] text-[#1A6B40]'
-                                  : 'bg-[#FCEEEC] text-[#B84A47]'
-                              }`}
+                                  ? 'text-[#1A6B40]'
+                                  : 'text-[#B84A47]'
+                              }
                             >
                               {depleted ? 'Agotada' : c.isActive ? 'Activa' : 'Pausada'}
                             </span>

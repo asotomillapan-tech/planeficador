@@ -5,6 +5,10 @@ export interface PlanCapabilities {
   label: string;
   tagline: string;
   monthlyPriceCLP: string;
+  regularPriceCLP: string | null;
+  monthlyPriceAmountCLP: number;
+  regularPriceAmountCLP: number;
+  launchBadge: string | null;
   monthlyPriceUSD: string;
   targetAudience: string;
   canUseFeed: boolean;
@@ -25,6 +29,10 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     label: 'Base Gratis',
     tagline: 'Esencial para planificar y compartir en comunidad',
     monthlyPriceCLP: '$0',
+    regularPriceCLP: null,
+    monthlyPriceAmountCLP: 0,
+    regularPriceAmountCLP: 0,
+    launchBadge: null,
     monthlyPriceUSD: '$0 / mes',
     targetAudience: 'Profesores y estudiantes que inician',
     canUseFeed: true,
@@ -42,8 +50,12 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     tier: 'plus',
     label: 'Plus',
     tagline: 'Gestión docente completa + Gemini curricular',
-    monthlyPriceCLP: '$4.990 / mes',
-    monthlyPriceUSD: '~$5 USD / mes',
+    monthlyPriceCLP: '$1.990 / mes',
+    regularPriceCLP: '$4.990 / mes',
+    monthlyPriceAmountCLP: 1990,
+    regularPriceAmountCLP: 4990,
+    launchBadge: 'Valor de lanzamiento',
+    monthlyPriceUSD: '~$2 USD / mes',
     targetAudience: 'Profesores de establecimiento y estudiantes avanzados',
     canUseFeed: true,
     canUsePlanner: true,
@@ -60,8 +72,12 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     tier: 'pro',
     label: 'Pro',
     tagline: 'Modo Entrenador + Gemini en tiempo real + analítica',
-    monthlyPriceCLP: '$9.990 / mes',
-    monthlyPriceUSD: '~$10 USD / mes',
+    monthlyPriceCLP: '$2.990 / mes',
+    regularPriceCLP: '$9.990 / mes',
+    monthlyPriceAmountCLP: 2990,
+    regularPriceAmountCLP: 9990,
+    launchBadge: 'Valor de lanzamiento',
+    monthlyPriceUSD: '~$3 USD / mes',
     targetAudience: 'Entrenadores, academias y docentes de alto rendimiento',
     canUseFeed: true,
     canUsePlanner: true,

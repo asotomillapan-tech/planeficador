@@ -8,6 +8,7 @@ import {
   formatPublicHandle,
   isAdminEmail,
   isAllowedRegistrationEmail,
+  isTestAccountEmail,
   isValidEmailFormat,
   isValidPublicHandle,
   normalizeEmail,
@@ -81,4 +82,19 @@ test('profile helper functions derive clean initials and public handles', () => 
   assert.equal(isValidPublicHandle('@prof.ef'), true);
   assert.equal(isValidPublicHandle('ab'), false);
   assert.equal(isValidPublicHandle('bad handle!'), false);
+});
+
+test('isTestAccountEmail detects QA/test accounts while preserving admin and normal users', () => {
+  assert.equal(isTestAccountEmail('qa.guides@ufromail.cl'), true);
+  assert.equal(isTestAccountEmail('qa_keys@ufromail.cl'), true);
+  assert.equal(isTestAccountEmail('test.user@ufromail.cl'), true);
+  assert.equal(isTestAccountEmail('prueba@ufromail.cl'), true);
+  assert.equal(isTestAccountEmail('demo.docente@ufromail.cl'), true);
+  assert.equal(isTestAccountEmail('smoke-1@ufromail.cl'), true);
+  assert.equal(isTestAccountEmail('docente+test@ufromail.cl'), true);
+
+  assert.equal(isTestAccountEmail('a.sotomillapan@gmail.com'), false);
+  assert.equal(isTestAccountEmail('a.soto16@ufromail.cl'), false);
+  assert.equal(isTestAccountEmail('maria.perez@ufromail.cl'), false);
+  assert.equal(isTestAccountEmail('j.castro@ufromail.cl'), false);
 });

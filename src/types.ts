@@ -16,6 +16,20 @@ export type UserRoleMode = 'docente' | 'estudiante' | 'entrenador';
 export type SubscriptionTier = 'free' | 'plus' | 'pro';
 export type SystemRole = 'admin' | 'user';
 
+export type SubscriptionStatus =
+  | 'none'
+  | 'active'
+  | 'pending'
+  | 'paused'
+  | 'cancelled'
+  | 'expired';
+
+export type SubscriptionProvider =
+  | 'mercadopago'
+  | 'bank_transfer'
+  | 'promo_key'
+  | 'admin';
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -31,6 +45,10 @@ export interface AuthUser {
   systemRole: SystemRole;
   roleMode: UserRoleMode;
   subscriptionTier: SubscriptionTier;
+  subscriptionStatus?: SubscriptionStatus;
+  subscriptionProvider?: SubscriptionProvider | null;
+  subscriptionRenewsAt?: string | null;
+  subscriptionAutoRenew?: boolean;
   mustChangePassword: boolean;
   createdAt: string;
 }
@@ -50,6 +68,9 @@ export interface AdminUserSummary {
   systemRole: SystemRole;
   roleMode: UserRoleMode;
   subscriptionTier: SubscriptionTier;
+  subscriptionStatus?: SubscriptionStatus;
+  subscriptionRenewsAt?: string | null;
+  subscriptionAutoRenew?: boolean;
   mustChangePassword: boolean;
   plansCount: number;
   createdAt: string;
@@ -87,6 +108,54 @@ export interface RedeemCodeResponse {
   message: string;
   benefit: UserRedeemedBenefit;
   user: AuthUser;
+}
+
+export type PaymentProvider = 'mercadopago' | 'bank_transfer';
+export type PaymentBillingMode = 'recurring_monthly' | 'manual_monthly';
+
+export type PaymentOrderStatus =
+  | 'pending'
+  | 'awaiting_review'
+  | 'paid'
+  | 'rejected'
+  | 'cancelled'
+  | 'refunded';
+
+export interface PaymentOrderSummary {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  userName?: string;
+  targetTier: PaidSubscriptionTier;
+  billingMonths: number;
+  billingMode: PaymentBillingMode;
+  baseAmountCLP: number;
+  discountCode: string | null;
+  discountPercent: number;
+  finalAmountCLP: number;
+  provider: PaymentProvider;
+  status: PaymentOrderStatus;
+  externalReference: string;
+  providerPaymentId: string | null;
+  providerPreapprovalId: string | null;
+  nextPaymentDate: string | null;
+  checkoutUrl: string | null;
+  referenceNote: string;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface PaymentConfigResponse {
+  mercadopagoEnabled: boolean;
+  recurringMonthlyEnabled: boolean;
+  bankTransferEnabled: boolean;
+  bankInstructions: string | null;
+  launchPricing: {
+    plus: number;
+    pro: number;
+    regularPlus: number;
+    regularPro: number;
+  };
 }
 
 export interface PublicProfileUser {

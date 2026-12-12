@@ -168,3 +168,23 @@ export async function patchAdminUser(
   });
   return parseJsonResponse(res);
 }
+
+export async function deleteAdminUser(userId: string): Promise<{ ok: boolean; id: string }> {
+  const res = await fetch(`/api/auth/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  return parseJsonResponse(res);
+}
+
+export async function cleanupAdminTestUsers(): Promise<{
+  ok: boolean;
+  deletedCount: number;
+  deletedEmails: string[];
+}> {
+  const res = await fetch('/api/auth/admin/users/cleanup-test', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  return parseJsonResponse(res);
+}

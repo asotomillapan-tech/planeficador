@@ -7,6 +7,10 @@ import type {
 
 export const PROMO_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const BASE_MONTHLY_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
+  plus: 1990,
+  pro: 2990,
+};
+export const REGULAR_MONTHLY_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
   plus: 4990,
   pro: 9990,
 };

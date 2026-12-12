@@ -81,9 +81,9 @@ test('expiration, upgrade rank, and CLP discount math work accurately', () => {
   assert.equal(canTierUpgradeTo('pro', 'plus'), false);
   assert.equal(canTierUpgradeTo('pro', 'pro'), false);
 
-  assert.equal(calculateDiscountedCLP('plus', 50), 2495);
-  assert.equal(calculateDiscountedCLP('pro', 20), 7992);
-  assert.ok(formatCLP(2495).includes('2'));
+  assert.equal(calculateDiscountedCLP('plus', 50), 995);
+  assert.equal(calculateDiscountedCLP('pro', 20), 2392);
+  assert.ok(formatCLP(995).includes('995'));
 
   const best = getBestActiveDiscountForTier(
     [

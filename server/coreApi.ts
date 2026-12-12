@@ -9,6 +9,7 @@ import {
   deriveInitialsFromName,
   formatPublicHandle,
   isAllowedRegistrationEmail,
+  isTestAccountEmail,
   isValidEmailFormat,
   isValidPublicHandle,
   normalizeEmail,
@@ -18,6 +19,8 @@ import {
 } from '../src/utils/authValidation.ts';
 import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
 import {
+  BASE_MONTHLY_PRICE_CLP,
+  REGULAR_MONTHLY_PRICE_CLP,
   canTierUpgradeTo,
   formatRandomKeyFromBytes,
   isPromoCodeExpired,
@@ -25,6 +28,18 @@ import {
   normalizePromoCode,
   validateCreatePromoCodeInput,
 } from '../src/utils/promoCodeLogic.ts';
+import {
+  buildMercadoPagoPreapprovalPayload,
+  buildMercadoPagoSignatureManifest,
+  computeCheckoutQuote,
+  computeNextMonthlyRenewalISO,
+  isSubscriptionExpired,
+  mapMercadoPagoPreapprovalStatus,
+  mapMercadoPagoStatus,
+  parseMercadoPagoSignatureHeader,
+  sanitizeTransferReferenceNote,
+  validateCheckoutTarget,
+} from '../src/utils/paymentLogic.ts';
 import {
   MIN_AUTOCOMPLETE_CHARS,
   sanitizeAutocompleteSuggestion,
@@ -38,8 +53,14 @@ import type {
   FriendStatus,
   LessonPlan,
   PaidSubscriptionTier,
+  PaymentBillingMode,
+  PaymentOrderStatus,
+  PaymentOrderSummary,
+  PaymentProvider,
   PromoCodeKind,
   PublicProfileData,
+  SubscriptionProvider,
+  SubscriptionStatus,
   SubscriptionTier,
   SystemRole,
   UserRedeemedBenefit,
@@ -53,6 +74,10 @@ export interface ApiEnv {
   ADMIN_INITIAL_PASSWORD?: string;
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
+  APP_URL?: string;
+  MERCADOPAGO_ACCESS_TOKEN?: string;
+  MERCADOPAGO_WEBHOOK_SECRET?: string;
+  PAYMENT_BANK_INFO?: string;
 }
 
 export interface ApiRuntimeContext {
@@ -161,6 +186,27 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
   ) as UserRoleMode;
   const effectiveRole = resolveEffectiveRoleMode(rawRoleMode, subscriptionTier);
 
+  const rawSubStatus = String(row.subscription_status || 'none');
+  const subscriptionStatus: SubscriptionStatus =
+    rawSubStatus === 'active' ||
+    rawSubStatus === 'pending' ||
+    rawSubStatus === 'paused' ||
+    rawSubStatus === 'cancelled' ||
+    rawSubStatus === 'expired'
+      ? rawSubStatus
+      : subscriptionTier !== 'free'
+      ? 'active'
+      : 'none';
+
+  const rawSubProvider = row.subscription_provider ? String(row.subscription_provider) : null;
+  const subscriptionProvider: SubscriptionProvider | null =
+    rawSubProvider === 'mercadopago' ||
+    rawSubProvider === 'bank_transfer' ||
+    rawSubProvider === 'promo_key' ||
+    rawSubProvider === 'admin'
+      ? rawSubProvider
+      : null;
+
   return {
     id: String(row.id),
     email: String(row.email),
@@ -176,6 +222,10 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
     systemRole: (row.system_role === 'admin' ? 'admin' : 'user') as SystemRole,
     roleMode: effectiveRole,
     subscriptionTier,
+    subscriptionStatus,
+    subscriptionProvider,
+    subscriptionRenewsAt: row.subscription_renews_at ? String(row.subscription_renews_at) : null,
+    subscriptionAutoRenew: Number(row.subscription_auto_renew || 0) === 1,
     mustChangePassword: Number(row.must_change_password) === 1,
     createdAt: String(row.created_at),
   };
@@ -332,27 +382,68 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )`,
         `CREATE INDEX IF NOT EXISTS idx_code_redemptions_user ON code_redemptions(user_id, redeemed_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS payment_orders (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          target_tier TEXT NOT NULL,
+          billing_months INTEGER NOT NULL DEFAULT 1,
+          billing_mode TEXT NOT NULL DEFAULT 'recurring_monthly',
+          base_amount_clp INTEGER NOT NULL,
+          discount_code TEXT,
+          discount_percent INTEGER NOT NULL DEFAULT 0,
+          final_amount_clp INTEGER NOT NULL,
+          provider TEXT NOT NULL DEFAULT 'mercadopago',
+          status TEXT NOT NULL DEFAULT 'pending',
+          external_reference TEXT NOT NULL UNIQUE,
+          provider_preference_id TEXT,
+          provider_preapproval_id TEXT,
+          provider_payment_id TEXT,
+          next_payment_date TEXT,
+          checkout_url TEXT,
+          reference_note TEXT NOT NULL DEFAULT '',
+          payer_email TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          paid_at TEXT,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_payment_orders_user ON payment_orders(user_id, created_at DESC)`,
+        `CREATE INDEX IF NOT EXISTS idx_payment_orders_ext_ref ON payment_orders(external_reference)`,
       ],
       'write'
     );
 
-    // Safe idempotent migrations for existing Turso databases created before profile columns existed
-    const profileColumns = [
+    // Safe idempotent migrations for existing Turso databases
+    const schemaMigrations = [
       `ALTER TABLE users ADD COLUMN role_title TEXT NOT NULL DEFAULT ''`,
       `ALTER TABLE users ADD COLUMN institution TEXT NOT NULL DEFAULT ''`,
       `ALTER TABLE users ADD COLUMN city TEXT NOT NULL DEFAULT ''`,
       `ALTER TABLE users ADD COLUMN specialty TEXT NOT NULL DEFAULT ''`,
       `ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE users ADD COLUMN subscription_status TEXT NOT NULL DEFAULT 'none'`,
+      `ALTER TABLE users ADD COLUMN subscription_provider TEXT`,
+      `ALTER TABLE users ADD COLUMN subscription_preapproval_id TEXT`,
+      `ALTER TABLE users ADD COLUMN subscription_renews_at TEXT`,
+      `ALTER TABLE users ADD COLUMN subscription_auto_renew INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE payment_orders ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'recurring_monthly'`,
+      `ALTER TABLE payment_orders ADD COLUMN provider_preapproval_id TEXT`,
+      `ALTER TABLE payment_orders ADD COLUMN next_payment_date TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_payment_orders_preapproval ON payment_orders(provider_preapproval_id)`,
     ];
-    for (const stmt of profileColumns) {
+    for (const stmt of schemaMigrations) {
       try {
         await client.execute(stmt);
       } catch {
-        // Column already exists
+        // Column or index already exists
       }
     }
 
     await ensureAdminBootstrap(client, env);
+    try {
+      await purgeTestAccounts(client);
+    } catch {
+      // Never block server boot if optional cleanup hits a transient error
+    }
     initializedClients.add(client);
     if (tursoUrlKey) {
       initializedTursoUrls.add(tursoUrlKey);
@@ -424,6 +515,558 @@ async function ensureAdminBootstrap(client: Client, env: ApiEnv): Promise<void> 
   }
 }
 
+async function deleteUserAndRelatedData(client: Client, userId: string): Promise<void> {
+  await client.batch(
+    [
+      { sql: 'DELETE FROM sessions WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM feed_likes WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM feed_comments WHERE author_id = ?', args: [userId] },
+      { sql: 'DELETE FROM feed_posts WHERE author_id = ?', args: [userId] },
+      {
+        sql: 'DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?',
+        args: [userId, userId],
+      },
+      { sql: 'DELETE FROM code_redemptions WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM payment_orders WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM lesson_plans WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM users WHERE id = ?', args: [userId] },
+    ],
+    'write'
+  );
+}
+
+async function purgeTestAccounts(
+  client: Client
+): Promise<{ deletedCount: number; deletedEmails: string[] }> {
+  const res = await client.execute({
+    sql: `SELECT id, email FROM users WHERE system_role != 'admin' AND LOWER(email) != ?`,
+    args: [ADMIN_EMAIL],
+  });
+  const deletedEmails: string[] = [];
+  for (const row of res.rows) {
+    const email = String(row.email || '');
+    const id = String(row.id || '');
+    if (id && isTestAccountEmail(email)) {
+      await deleteUserAndRelatedData(client, id);
+      deletedEmails.push(email);
+    }
+  }
+  return { deletedCount: deletedEmails.length, deletedEmails };
+}
+
+function getConfiguredMercadoPagoToken(env: ApiEnv): string | null {
+  const raw = (env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
+  if (!raw || raw.startsWith('MY_')) return null;
+  return raw;
+}
+
+function getConfiguredBankInstructions(env: ApiEnv): string | null {
+  const raw = (env.PAYMENT_BANK_INFO || '').trim();
+  if (!raw || raw.startsWith('MY_')) return null;
+  return raw.slice(0, 600);
+}
+
+function resolvePublicOrigin(request: Request, env: ApiEnv): string {
+  const envUrl = (env.APP_URL || '').trim();
+  if (envUrl && !envUrl.startsWith('MY_') && /^https?:\/\//i.test(envUrl)) {
+    try {
+      return new URL(envUrl).origin;
+    } catch {
+      // fall through to request origin
+    }
+  }
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return 'http://localhost:3000';
+  }
+}
+
+function mapPaymentOrderRow(row: Record<string, unknown>): PaymentOrderSummary {
+  const rawStatus = String(row.status || 'pending');
+  const status: PaymentOrderStatus =
+    rawStatus === 'paid' ||
+    rawStatus === 'awaiting_review' ||
+    rawStatus === 'rejected' ||
+    rawStatus === 'cancelled' ||
+    rawStatus === 'refunded'
+      ? rawStatus
+      : 'pending';
+  const provider: PaymentProvider =
+    row.provider === 'bank_transfer' ? 'bank_transfer' : 'mercadopago';
+  const billingMode: PaymentBillingMode =
+    row.billing_mode === 'manual_monthly' || provider === 'bank_transfer'
+      ? 'manual_monthly'
+      : 'recurring_monthly';
+
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    userEmail: row.user_email ? String(row.user_email) : row.payer_email ? String(row.payer_email) : undefined,
+    userName: row.user_name ? String(row.user_name) : undefined,
+    targetTier: row.target_tier === 'pro' ? 'pro' : 'plus',
+    billingMonths: Number(row.billing_months || 1),
+    billingMode,
+    baseAmountCLP: Number(row.base_amount_clp || 0),
+    discountCode: row.discount_code ? String(row.discount_code) : null,
+    discountPercent: Number(row.discount_percent || 0),
+    finalAmountCLP: Number(row.final_amount_clp || 0),
+    provider,
+    status,
+    externalReference: String(row.external_reference),
+    providerPaymentId: row.provider_payment_id ? String(row.provider_payment_id) : null,
+    providerPreapprovalId: row.provider_preapproval_id ? String(row.provider_preapproval_id) : null,
+    nextPaymentDate: row.next_payment_date ? String(row.next_payment_date) : null,
+    checkoutUrl: row.checkout_url ? String(row.checkout_url) : null,
+    referenceNote: String(row.reference_note || ''),
+    createdAt: String(row.created_at),
+    paidAt: row.paid_at ? String(row.paid_at) : null,
+  };
+}
+
+async function getBestUserDiscountForTier(
+  client: Client,
+  userId: string,
+  targetTier: PaidSubscriptionTier
+): Promise<{ code: string; discountPercent: number } | null> {
+  const res = await client.execute({
+    sql: `SELECT c.code, r.discount_percent
+          FROM code_redemptions r
+          JOIN promo_codes c ON c.id = r.code_id
+          WHERE r.user_id = ? AND r.kind = 'discount' AND r.target_tier = ?
+            AND r.discount_percent IS NOT NULL AND r.discount_percent > 0
+          ORDER BY r.discount_percent DESC
+          LIMIT 1`,
+    args: [userId, targetTier],
+  });
+  if (res.rows.length === 0) return null;
+  const row = res.rows[0];
+  return {
+    code: String(row.code),
+    discountPercent: Number(row.discount_percent || 0),
+  };
+}
+
+function verifyMercadoPagoWebhookSignature(
+  request: Request,
+  dataId: string,
+  webhookSecret: string
+): boolean {
+  const sigHeader = request.headers.get('x-signature');
+  const requestId = request.headers.get('x-request-id') || '';
+  const parsed = parseMercadoPagoSignatureHeader(sigHeader);
+  if (!parsed || !dataId) return false;
+  const manifest = buildMercadoPagoSignatureManifest({
+    dataId,
+    requestId,
+    ts: parsed.ts,
+  });
+  const expectedHex = crypto.createHmac('sha256', webhookSecret).update(manifest).digest('hex');
+  try {
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    const providedBuf = Buffer.from(parsed.v1, 'hex');
+    if (expectedBuf.length !== providedBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, providedBuf);
+  } catch {
+    return false;
+  }
+}
+
+interface MercadoPagoPaymentRecord {
+  id?: string | number;
+  status?: string;
+  external_reference?: string;
+  currency_id?: string;
+  transaction_amount?: number;
+}
+
+interface MercadoPagoPreapprovalRecord {
+  id?: string;
+  status?: string;
+  external_reference?: string;
+  next_payment_date?: string;
+  init_point?: string;
+  auto_recurring?: {
+    frequency?: number;
+    frequency_type?: string;
+    transaction_amount?: number;
+    currency_id?: string;
+  };
+}
+
+interface MercadoPagoAuthorizedPaymentRecord {
+  id?: string | number;
+  preapproval_id?: string;
+  external_reference?: string;
+  status?: string;
+  payment?: {
+    id?: string | number;
+    status?: string;
+  };
+}
+
+async function fetchMercadoPagoPaymentById(
+  accessToken: string,
+  paymentId: string
+): Promise<MercadoPagoPaymentRecord | null> {
+  const cleanId = paymentId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanId) return null;
+  const res = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(cleanId)}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as MercadoPagoPaymentRecord;
+}
+
+async function searchMercadoPagoPaymentByReference(
+  accessToken: string,
+  externalReference: string
+): Promise<MercadoPagoPaymentRecord | null> {
+  const url = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(
+    externalReference
+  )}&sort=date_created&criteria=desc&limit=5`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { results?: MercadoPagoPaymentRecord[] };
+  const list = Array.isArray(data.results) ? data.results : [];
+  return list.find((p) => p.status === 'approved') ?? list[0] ?? null;
+}
+
+async function fetchMercadoPagoPreapprovalById(
+  accessToken: string,
+  preapprovalId: string
+): Promise<MercadoPagoPreapprovalRecord | null> {
+  const cleanId = preapprovalId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanId) return null;
+  const res = await fetch(`https://api.mercadopago.com/preapproval/${encodeURIComponent(cleanId)}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as MercadoPagoPreapprovalRecord;
+}
+
+async function searchMercadoPagoPreapprovalByReference(
+  accessToken: string,
+  externalReference: string
+): Promise<MercadoPagoPreapprovalRecord | null> {
+  const url = `https://api.mercadopago.com/preapproval/search?external_reference=${encodeURIComponent(
+    externalReference
+  )}&limit=5`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { results?: MercadoPagoPreapprovalRecord[] };
+  const list = Array.isArray(data.results) ? data.results : [];
+  return list.find((p) => p.status === 'authorized') ?? list[0] ?? null;
+}
+
+async function fetchMercadoPagoAuthorizedPaymentById(
+  accessToken: string,
+  authorizedPaymentId: string
+): Promise<MercadoPagoAuthorizedPaymentRecord | null> {
+  const cleanId = authorizedPaymentId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanId) return null;
+  const res = await fetch(
+    `https://api.mercadopago.com/authorized_payments/${encodeURIComponent(cleanId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+    }
+  );
+  if (!res.ok) return null;
+  return (await res.json()) as MercadoPagoAuthorizedPaymentRecord;
+}
+
+async function cancelMercadoPagoPreapproval(
+  accessToken: string,
+  preapprovalId: string
+): Promise<boolean> {
+  const cleanId = preapprovalId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanId) return false;
+  const res = await fetch(`https://api.mercadopago.com/preapproval/${encodeURIComponent(cleanId)}`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ status: 'cancelled' }),
+  });
+  return res.ok;
+}
+
+async function reconcileOrderWithMercadoPagoPreapproval(
+  client: Client,
+  orderRow: Record<string, unknown>,
+  preapproval: MercadoPagoPreapprovalRecord,
+  accessToken?: string | null
+): Promise<PaymentOrderSummary> {
+  const orderId = String(orderRow.id);
+  const expectedRef = String(orderRow.external_reference);
+  if (preapproval.external_reference && preapproval.external_reference !== expectedRef) {
+    return mapPaymentOrderRow(orderRow);
+  }
+
+  const mapped = mapMercadoPagoPreapprovalStatus(preapproval.status);
+  let nextOrderStatus = mapped.orderStatus;
+  let nextSubStatus = mapped.subscriptionStatus;
+  let nextAutoRenew = mapped.autoRenew;
+
+  const expectedAmount = Number(orderRow.final_amount_clp || 0);
+  const recurringAmount = Number(preapproval.auto_recurring?.transaction_amount || 0);
+  const currency = String(preapproval.auto_recurring?.currency_id || '').toUpperCase();
+
+  if (nextOrderStatus === 'paid' && (currency !== 'CLP' || recurringAmount < expectedAmount)) {
+    nextOrderStatus = 'pending';
+    nextSubStatus = 'pending';
+    nextAutoRenew = false;
+  }
+
+  const now = new Date().toISOString();
+  const preapprovalId = preapproval.id
+    ? String(preapproval.id)
+    : orderRow.provider_preapproval_id
+    ? String(orderRow.provider_preapproval_id)
+    : null;
+  const parsedMpNextDate =
+    preapproval.next_payment_date && Number.isFinite(Date.parse(preapproval.next_payment_date))
+      ? new Date(Date.parse(preapproval.next_payment_date)).toISOString()
+      : null;
+  const nextPaymentDate =
+    parsedMpNextDate ||
+    (nextOrderStatus === 'paid'
+      ? String(orderRow.next_payment_date || computeNextMonthlyRenewalISO(now, 1))
+      : orderRow.next_payment_date
+      ? String(orderRow.next_payment_date)
+      : null);
+  const paidAt = nextOrderStatus === 'paid' ? String(orderRow.paid_at || now) : null;
+
+  await client.execute({
+    sql: `UPDATE payment_orders
+          SET status = ?,
+              provider_preapproval_id = COALESCE(?, provider_preapproval_id),
+              next_payment_date = COALESCE(?, next_payment_date),
+              paid_at = COALESCE(?, paid_at),
+              updated_at = ?
+          WHERE id = ?`,
+    args: [nextOrderStatus, preapprovalId, nextPaymentDate, paidAt, now, orderId],
+  });
+
+  const userId = String(orderRow.user_id);
+  const targetTier: PaidSubscriptionTier = orderRow.target_tier === 'pro' ? 'pro' : 'plus';
+  const userRes = await client.execute({
+    sql: `SELECT subscription_tier, role_mode, system_role, subscription_preapproval_id, subscription_renews_at
+          FROM users WHERE id = ? LIMIT 1`,
+    args: [userId],
+  });
+
+  if (userRes.rows.length > 0) {
+    const uRow = userRes.rows[0];
+    const currentTier = String(uRow.subscription_tier || 'free') as SubscriptionTier;
+    const currentRole = String(uRow.role_mode || 'docente') as UserRoleMode;
+    const isAdminUser = String(uRow.system_role || 'user') === 'admin';
+    const existingPreapprovalId = uRow.subscription_preapproval_id
+      ? String(uRow.subscription_preapproval_id)
+      : null;
+
+    if (nextOrderStatus === 'paid') {
+      const shouldApplyTier = canTierUpgradeTo(currentTier, targetTier) || currentTier === targetTier;
+      if (shouldApplyTier) {
+        const nextRole = resolveEffectiveRoleMode(currentRole, targetTier);
+        await client.execute({
+          sql: `UPDATE users
+                SET subscription_tier = ?,
+                    role_mode = ?,
+                    subscription_status = 'active',
+                    subscription_provider = 'mercadopago',
+                    subscription_preapproval_id = COALESCE(?, subscription_preapproval_id),
+                    subscription_renews_at = ?,
+                    subscription_auto_renew = 1,
+                    updated_at = ?
+                WHERE id = ?`,
+          args: [targetTier, nextRole, preapprovalId, nextPaymentDate, now, userId],
+        });
+
+        // If user upgraded from a prior active Mercado Pago preapproval, cancel the older one to prevent double billing
+        if (
+          accessToken &&
+          existingPreapprovalId &&
+          preapprovalId &&
+          existingPreapprovalId !== preapprovalId
+        ) {
+          await cancelMercadoPagoPreapproval(accessToken, existingPreapprovalId).catch(() => false);
+        }
+      }
+    } else if (
+      (nextSubStatus === 'cancelled' || nextSubStatus === 'paused') &&
+      preapprovalId &&
+      existingPreapprovalId === preapprovalId
+    ) {
+      const renewsAt = uRow.subscription_renews_at ? String(uRow.subscription_renews_at) : null;
+      const shouldDowngradeNow =
+        !isAdminUser && (!renewsAt || isSubscriptionExpired(renewsAt, now));
+      const nextTier: SubscriptionTier = shouldDowngradeNow ? 'free' : currentTier;
+      const nextRole = resolveEffectiveRoleMode(currentRole, nextTier);
+
+      await client.execute({
+        sql: `UPDATE users
+              SET subscription_tier = ?,
+                  role_mode = ?,
+                  subscription_status = ?,
+                  subscription_auto_renew = ?,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [nextTier, nextRole, nextSubStatus, nextAutoRenew ? 1 : 0, now, userId],
+      });
+    }
+  }
+
+  const refreshed = await client.execute({
+    sql: 'SELECT * FROM payment_orders WHERE id = ? LIMIT 1',
+    args: [orderId],
+  });
+  return mapPaymentOrderRow(
+    (refreshed.rows[0] as unknown as Record<string, unknown>) || orderRow
+  );
+}
+
+async function reconcileOrderWithMercadoPago(
+  client: Client,
+  orderRow: Record<string, unknown>,
+  mpPayment: MercadoPagoPaymentRecord
+): Promise<PaymentOrderSummary> {
+  const orderId = String(orderRow.id);
+  const expectedRef = String(orderRow.external_reference);
+  if (mpPayment.external_reference && mpPayment.external_reference !== expectedRef) {
+    return mapPaymentOrderRow(orderRow);
+  }
+
+  let nextStatus = mapMercadoPagoStatus(mpPayment.status);
+  const expectedAmount = Number(orderRow.final_amount_clp || 0);
+  const paidAmount = Number(mpPayment.transaction_amount || 0);
+  const currency = String(mpPayment.currency_id || '').toUpperCase();
+
+  if (nextStatus === 'paid' && (currency !== 'CLP' || paidAmount < expectedAmount)) {
+    nextStatus = 'pending';
+  }
+
+  const now = new Date().toISOString();
+  const providerPaymentId = mpPayment.id ? String(mpPayment.id) : null;
+  const paidAt = nextStatus === 'paid' ? String(orderRow.paid_at || now) : null;
+  const nextPaymentDate =
+    nextStatus === 'paid'
+      ? String(orderRow.next_payment_date || computeNextMonthlyRenewalISO(now, 1))
+      : null;
+
+  await client.execute({
+    sql: `UPDATE payment_orders
+          SET status = ?, provider_payment_id = COALESCE(?, provider_payment_id),
+              next_payment_date = COALESCE(?, next_payment_date),
+              paid_at = COALESCE(?, paid_at), updated_at = ?
+          WHERE id = ?`,
+    args: [nextStatus, providerPaymentId, nextPaymentDate, paidAt, now, orderId],
+  });
+
+  if (nextStatus === 'paid') {
+    const userId = String(orderRow.user_id);
+    const targetTier: PaidSubscriptionTier = orderRow.target_tier === 'pro' ? 'pro' : 'plus';
+    const userRes = await client.execute({
+      sql: 'SELECT subscription_tier, role_mode FROM users WHERE id = ? LIMIT 1',
+      args: [userId],
+    });
+    if (userRes.rows.length > 0) {
+      const currentTier = String(userRes.rows[0].subscription_tier || 'free') as SubscriptionTier;
+      const currentRole = String(userRes.rows[0].role_mode || 'docente') as UserRoleMode;
+      if (canTierUpgradeTo(currentTier, targetTier)) {
+        const nextRole = resolveEffectiveRoleMode(currentRole, targetTier);
+        await client.execute({
+          sql: `UPDATE users
+                SET subscription_tier = ?,
+                    role_mode = ?,
+                    subscription_status = 'active',
+                    subscription_provider = 'mercadopago',
+                    subscription_renews_at = ?,
+                    updated_at = ?
+                WHERE id = ?`,
+          args: [targetTier, nextRole, nextPaymentDate, now, userId],
+        });
+      }
+    }
+  }
+
+  const refreshed = await client.execute({
+    sql: 'SELECT * FROM payment_orders WHERE id = ? LIMIT 1',
+    args: [orderId],
+  });
+  return mapPaymentOrderRow(
+    (refreshed.rows[0] as unknown as Record<string, unknown>) || orderRow
+  );
+}
+
+async function syncExpiredSubscriptionIfNeeded(
+  client: Client,
+  row: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const isAdmin = String(row.system_role || 'user') === 'admin';
+  const tier = String(row.subscription_tier || 'free') as SubscriptionTier;
+  const autoRenew = Number(row.subscription_auto_renew || 0) === 1;
+  const renewsAt = row.subscription_renews_at ? String(row.subscription_renews_at) : null;
+  const nowIso = new Date().toISOString();
+
+  if (isAdmin || tier === 'free' || autoRenew || !renewsAt) {
+    return row;
+  }
+
+  if (!isSubscriptionExpired(renewsAt, nowIso)) {
+    return row;
+  }
+
+  const userId = String(row.id);
+  const currentRole = String(row.role_mode || 'docente') as UserRoleMode;
+  const nextRole = resolveEffectiveRoleMode(currentRole, 'free');
+
+  await client.execute({
+    sql: `UPDATE users
+          SET subscription_tier = 'free',
+              role_mode = ?,
+              subscription_status = 'expired',
+              subscription_auto_renew = 0,
+              updated_at = ?
+          WHERE id = ?`,
+    args: [nextRole, nowIso, userId],
+  });
+
+  return {
+    ...row,
+    subscription_tier: 'free',
+    role_mode: nextRole,
+    subscription_status: 'expired',
+    subscription_auto_renew: 0,
+  };
+}
+
 async function createSessionForUser(client: Client, userId: string): Promise<string> {
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashSessionToken(rawToken);
@@ -472,8 +1115,13 @@ async function authenticateRequest(
     };
   }
 
+  const syncedRow = await syncExpiredSubscriptionIfNeeded(
+    client,
+    result.rows[0] as unknown as Record<string, unknown>
+  );
+
   return {
-    user: mapUserRow(result.rows[0] as unknown as Record<string, unknown>),
+    user: mapUserRow(syncedRow),
     tokenHash,
   };
 }
@@ -1012,9 +1660,115 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'Correo o contraseña incorrectos.' }, 401);
       }
 
-      const user = mapUserRow(row);
+      const syncedRow = await syncExpiredSubscriptionIfNeeded(client, row);
+      const user = mapUserRow(syncedRow);
       const token = await createSessionForUser(client, user.id);
       return jsonResponse({ token, user });
+    }
+
+    // 1C. MERCADO PAGO WEBHOOK (SUBSCRIPTIONS + RECURRING CHARGES + LEGACY PAYMENTS)
+    if (pathname === '/api/payments/webhook' && method === 'POST') {
+      const accessToken = getConfiguredMercadoPagoToken(ctx.env);
+      if (!accessToken) {
+        return jsonResponse({ ok: true, ignored: true });
+      }
+      const body = await readJsonBody(request);
+      const queryDataId = url.searchParams.get('data.id') || url.searchParams.get('id') || '';
+      const bodyData =
+        body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : null;
+      const resourceId = String(queryDataId || bodyData?.id || '').trim();
+      const topic = String(
+        body.type || body.topic || url.searchParams.get('type') || url.searchParams.get('topic') || ''
+      ).toLowerCase();
+
+      const webhookSecret = (ctx.env.MERCADOPAGO_WEBHOOK_SECRET || '').trim();
+      if (webhookSecret && !webhookSecret.startsWith('MY_')) {
+        if (!verifyMercadoPagoWebhookSignature(request, resourceId, webhookSecret)) {
+          return jsonResponse({ error: 'Firma de webhook inválida.' }, 401);
+        }
+      }
+
+      if (resourceId) {
+        if (topic === 'subscription_preapproval' || topic === 'preapproval') {
+          const preapproval = await fetchMercadoPagoPreapprovalById(accessToken, resourceId);
+          if (preapproval) {
+            const orderRes = await client.execute({
+              sql: `SELECT * FROM payment_orders
+                    WHERE provider_preapproval_id = ? OR external_reference = ?
+                    LIMIT 1`,
+              args: [String(preapproval.id || resourceId), String(preapproval.external_reference || '')],
+            });
+            if (orderRes.rows.length > 0) {
+              await reconcileOrderWithMercadoPagoPreapproval(
+                client,
+                orderRes.rows[0] as unknown as Record<string, unknown>,
+                preapproval,
+                accessToken
+              );
+            }
+          }
+        } else if (topic === 'subscription_authorized_payment') {
+          const authPayment = await fetchMercadoPagoAuthorizedPaymentById(accessToken, resourceId);
+          const preapprovalId = authPayment?.preapproval_id
+            ? String(authPayment.preapproval_id)
+            : '';
+          if (preapprovalId) {
+            const preapproval = await fetchMercadoPagoPreapprovalById(accessToken, preapprovalId);
+            if (preapproval) {
+              const orderRes = await client.execute({
+                sql: `SELECT * FROM payment_orders
+                      WHERE provider_preapproval_id = ? OR external_reference = ?
+                      LIMIT 1`,
+                args: [
+                  String(preapproval.id || preapprovalId),
+                  String(preapproval.external_reference || authPayment?.external_reference || ''),
+                ],
+              });
+              if (orderRes.rows.length > 0) {
+                await reconcileOrderWithMercadoPagoPreapproval(
+                  client,
+                  orderRes.rows[0] as unknown as Record<string, unknown>,
+                  preapproval,
+                  accessToken
+                );
+              }
+            }
+          }
+        } else if (topic === 'payment' || !topic) {
+          const mpPayment = await fetchMercadoPagoPaymentById(accessToken, resourceId);
+          if (mpPayment?.external_reference) {
+            const orderRes = await client.execute({
+              sql: 'SELECT * FROM payment_orders WHERE external_reference = ? LIMIT 1',
+              args: [String(mpPayment.external_reference)],
+            });
+            if (orderRes.rows.length > 0) {
+              await reconcileOrderWithMercadoPago(
+                client,
+                orderRes.rows[0] as unknown as Record<string, unknown>,
+                mpPayment
+              );
+            }
+          } else {
+            const preapproval = await fetchMercadoPagoPreapprovalById(accessToken, resourceId);
+            if (preapproval?.external_reference) {
+              const orderRes = await client.execute({
+                sql: 'SELECT * FROM payment_orders WHERE provider_preapproval_id = ? OR external_reference = ? LIMIT 1',
+                args: [String(preapproval.id || resourceId), String(preapproval.external_reference)],
+              });
+              if (orderRes.rows.length > 0) {
+                await reconcileOrderWithMercadoPagoPreapproval(
+                  client,
+                  orderRes.rows[0] as unknown as Record<string, unknown>,
+                  preapproval,
+                  accessToken
+                );
+              }
+            }
+          }
+        }
+      }
+
+      return jsonResponse({ ok: true });
     }
 
     // All routes below require authentication
@@ -1102,22 +1856,7 @@ export async function handleApiRequest(
           403
         );
       }
-      await client.batch(
-        [
-          { sql: 'DELETE FROM sessions WHERE user_id = ?', args: [user.id] },
-          { sql: 'DELETE FROM feed_likes WHERE user_id = ?', args: [user.id] },
-          { sql: 'DELETE FROM feed_comments WHERE author_id = ?', args: [user.id] },
-          { sql: 'DELETE FROM feed_posts WHERE author_id = ?', args: [user.id] },
-          {
-            sql: 'DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?',
-            args: [user.id, user.id],
-          },
-          { sql: 'DELETE FROM code_redemptions WHERE user_id = ?', args: [user.id] },
-          { sql: 'DELETE FROM lesson_plans WHERE user_id = ?', args: [user.id] },
-          { sql: 'DELETE FROM users WHERE id = ?', args: [user.id] },
-        ],
-        'write'
-      );
+      await deleteUserAndRelatedData(client, user.id);
       return jsonResponse({ ok: true });
     }
 
@@ -1241,7 +1980,8 @@ export async function handleApiRequest(
       }
       const result = await client.execute({
         sql: `SELECT u.id, u.email, u.name, u.handle, u.system_role, u.role_mode,
-                     u.subscription_tier, u.must_change_password, u.created_at,
+                     u.subscription_tier, u.subscription_status, u.subscription_renews_at,
+                     u.subscription_auto_renew, u.must_change_password, u.created_at,
                      COUNT(p.id) AS plans_count
               FROM users u
               LEFT JOIN lesson_plans p ON p.user_id = u.id
@@ -1258,6 +1998,9 @@ export async function handleApiRequest(
         systemRole: r.system_role === 'admin' ? 'admin' : 'user',
         roleMode: String(r.role_mode || 'docente'),
         subscriptionTier: String(r.subscription_tier || 'free'),
+        subscriptionStatus: String(r.subscription_status || 'none'),
+        subscriptionRenewsAt: r.subscription_renews_at ? String(r.subscription_renews_at) : null,
+        subscriptionAutoRenew: Number(r.subscription_auto_renew || 0) === 1,
         mustChangePassword: Number(r.must_change_password) === 1,
         plansCount: Number(r.plans_count || 0),
         createdAt: String(r.created_at),
@@ -1310,6 +2053,539 @@ export async function handleApiRequest(
       });
 
       return jsonResponse({ ok: true, id: targetId, subscriptionTier: nextTier, roleMode: nextRole });
+    }
+
+    if (adminPatchMatch && method === 'DELETE') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Acceso restringido solo a cuentas administradoras.' }, 403);
+      }
+      const targetId = decodeURIComponent(adminPatchMatch[1]).trim();
+      if (!targetId || targetId === user.id) {
+        return jsonResponse({ error: 'No puedes eliminar tu propia cuenta administradora.' }, 400);
+      }
+      const existing = await client.execute({
+        sql: 'SELECT id, email, system_role FROM users WHERE id = ? LIMIT 1',
+        args: [targetId],
+      });
+      if (existing.rows.length === 0) {
+        return jsonResponse({ error: 'Usuario no encontrado.' }, 404);
+      }
+      const targetEmail = normalizeEmail(String(existing.rows[0].email || ''));
+      if (String(existing.rows[0].system_role) === 'admin' || targetEmail === ADMIN_EMAIL) {
+        return jsonResponse({ error: 'La cuenta administradora principal no se puede eliminar.' }, 403);
+      }
+      await deleteUserAndRelatedData(client, targetId);
+      return jsonResponse({ ok: true, id: targetId });
+    }
+
+    if (pathname === '/api/auth/admin/users/cleanup-test' && method === 'POST') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Acceso restringido solo a cuentas administradoras.' }, 403);
+      }
+      const result = await purgeTestAccounts(client);
+      return jsonResponse({ ok: true, ...result });
+    }
+
+    // 3A-2. PAYMENTS & MONTHLY SUBSCRIPTIONS ROUTES (MERCADO PAGO PREAPPROVAL + TRANSFERENCIA MENSUAL + ADMIN REVIEW)
+    if (pathname === '/api/payments/config' && method === 'GET') {
+      const mpEnabled = Boolean(getConfiguredMercadoPagoToken(ctx.env));
+      return jsonResponse({
+        mercadopagoEnabled: mpEnabled,
+        recurringMonthlyEnabled: mpEnabled,
+        bankTransferEnabled: true,
+        bankInstructions: getConfiguredBankInstructions(ctx.env),
+        launchPricing: {
+          plus: BASE_MONTHLY_PRICE_CLP.plus,
+          pro: BASE_MONTHLY_PRICE_CLP.pro,
+          regularPlus: REGULAR_MONTHLY_PRICE_CLP.plus,
+          regularPro: REGULAR_MONTHLY_PRICE_CLP.pro,
+        },
+      });
+    }
+
+    if (pathname === '/api/payments/my-orders' && method === 'GET') {
+      const res = await client.execute({
+        sql: `SELECT * FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 20`,
+        args: [user.id],
+      });
+      const orders = res.rows.map((r) =>
+        mapPaymentOrderRow(r as unknown as Record<string, unknown>)
+      );
+      return jsonResponse({ orders });
+    }
+
+    if (pathname === '/api/payments/checkout' && method === 'POST') {
+      if (!checkRateLimit(`checkout:${ctx.clientIp}:${user.id}`, 15)) {
+        return jsonResponse(
+          { error: 'Demasiados intentos de pago. Espera unos minutos e intenta nuevamente.' },
+          429
+        );
+      }
+
+      const body = await readJsonBody(request);
+      const targetCheck = validateCheckoutTarget(user.subscriptionTier, body.targetTier);
+      if (!targetCheck.valid) {
+        return jsonResponse({ error: targetCheck.reason }, 400);
+      }
+
+      const accessToken = getConfiguredMercadoPagoToken(ctx.env);
+      if (!accessToken) {
+        return jsonResponse(
+          {
+            error:
+              'La suscripción mensual con Mercado Pago aún no tiene el secreto MERCADOPAGO_ACCESS_TOKEN configurado en el servidor. Puedes solicitar activación mensual por transferencia bancaria o canjear una Key.',
+            code: 'PROVIDER_NOT_CONFIGURED',
+          },
+          503
+        );
+      }
+
+      const discount = await getBestUserDiscountForTier(client, user.id, targetCheck.targetTier);
+      const quote = computeCheckoutQuote({
+        targetTier: targetCheck.targetTier,
+        billingMonths: 1,
+        promoDiscountPercent: discount?.discountPercent ?? 0,
+        promoDiscountCode: discount?.code ?? null,
+      });
+
+      const orderId = `ord_${crypto.randomUUID()}`;
+      const externalReference = `SUB-${targetCheck.targetTier.toUpperCase()}-${orderId.slice(4, 16).toUpperCase()}`;
+      const origin = resolvePublicOrigin(request, ctx.env);
+      const backUrl = `${origin}/app/planes?subscription_return=1&order_id=${encodeURIComponent(orderId)}`;
+
+      const preapprovalPayload = buildMercadoPagoPreapprovalPayload({
+        targetTier: targetCheck.targetTier,
+        externalReference,
+        payerEmail: user.email,
+        monthlyAmountCLP: quote.finalAmountCLP,
+        backUrl,
+        promoDiscountPercent: quote.promoDiscountPercent,
+      });
+
+      const mpRes = await fetch('https://api.mercadopago.com/preapproval', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(preapprovalPayload),
+      });
+
+      if (!mpRes.ok) {
+        return jsonResponse(
+          {
+            error:
+              'No se pudo iniciar la suscripción mensual en Mercado Pago. Verifica las credenciales de producción o intenta por transferencia.',
+          },
+          502
+        );
+      }
+
+      const mpData = (await mpRes.json()) as {
+        id?: string;
+        init_point?: string;
+        sandbox_init_point?: string;
+      };
+      const checkoutUrl = String(mpData.init_point || mpData.sandbox_init_point || '').trim();
+      if (!checkoutUrl || !checkoutUrl.startsWith('https://')) {
+        return jsonResponse(
+          { error: 'Mercado Pago no devolvió un enlace válido para autorizar la suscripción mensual.' },
+          502
+        );
+      }
+
+      const now = new Date().toISOString();
+      await client.execute({
+        sql: `INSERT INTO payment_orders (
+                id, user_id, target_tier, billing_months, billing_mode, base_amount_clp,
+                discount_code, discount_percent, final_amount_clp, provider, status,
+                external_reference, provider_preapproval_id, checkout_url,
+                reference_note, payer_email, created_at, updated_at
+              ) VALUES (?, ?, ?, 1, 'recurring_monthly', ?, ?, ?, ?, 'mercadopago', 'pending', ?, ?, ?, '', ?, ?, ?)`,
+        args: [
+          orderId,
+          user.id,
+          targetCheck.targetTier,
+          quote.launchMonthlyCLP,
+          quote.promoDiscountCode,
+          quote.promoDiscountPercent,
+          quote.finalAmountCLP,
+          externalReference,
+          mpData.id ? String(mpData.id) : null,
+          checkoutUrl,
+          user.email,
+          now,
+          now,
+        ],
+      });
+
+      const createdRes = await client.execute({
+        sql: 'SELECT * FROM payment_orders WHERE id = ? LIMIT 1',
+        args: [orderId],
+      });
+      const order = mapPaymentOrderRow(createdRes.rows[0] as unknown as Record<string, unknown>);
+      return jsonResponse({ order, checkoutUrl }, 201);
+    }
+
+    if (pathname === '/api/payments/verify' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+      const preapprovalIdFromClient =
+        typeof body.preapprovalId === 'string' ? body.preapprovalId.trim() : '';
+      const paymentId = typeof body.paymentId === 'string' ? body.paymentId.trim() : '';
+
+      if (!orderId) {
+        return jsonResponse({ error: 'Falta el identificador de la orden de suscripción.' }, 400);
+      }
+
+      const orderRes = await client.execute({
+        sql: 'SELECT * FROM payment_orders WHERE id = ? AND user_id = ? LIMIT 1',
+        args: [orderId, user.id],
+      });
+      if (orderRes.rows.length === 0) {
+        return jsonResponse({ error: 'Orden de suscripción no encontrada.' }, 404);
+      }
+
+      const orderRow = orderRes.rows[0] as unknown as Record<string, unknown>;
+      let order = mapPaymentOrderRow(orderRow);
+
+      if (order.status !== 'paid' && order.provider === 'mercadopago') {
+        const accessToken = getConfiguredMercadoPagoToken(ctx.env);
+        if (accessToken) {
+          const targetPreapprovalId =
+            order.providerPreapprovalId || preapprovalIdFromClient || '';
+          if (order.billingMode === 'recurring_monthly' || targetPreapprovalId) {
+            const preapproval = targetPreapprovalId
+              ? await fetchMercadoPagoPreapprovalById(accessToken, targetPreapprovalId)
+              : await searchMercadoPagoPreapprovalByReference(
+                  accessToken,
+                  order.externalReference
+                );
+            if (preapproval) {
+              order = await reconcileOrderWithMercadoPagoPreapproval(
+                client,
+                orderRow,
+                preapproval,
+                accessToken
+              );
+            }
+          } else {
+            const mpPayment = paymentId
+              ? await fetchMercadoPagoPaymentById(accessToken, paymentId)
+              : await searchMercadoPagoPaymentByReference(accessToken, order.externalReference);
+            if (mpPayment) {
+              order = await reconcileOrderWithMercadoPago(client, orderRow, mpPayment);
+            }
+          }
+        }
+      }
+
+      const freshUserRes = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      const freshUser = mapUserRow(freshUserRes.rows[0] as unknown as Record<string, unknown>);
+
+      const message =
+        order.status === 'paid'
+          ? `¡Suscripción mensual confirmada! Tu Plan ${order.targetTier.toUpperCase()} ya está activo con renovación automática.`
+          : order.status === 'cancelled'
+          ? 'La suscripción fue cancelada en Mercado Pago. Puedes iniciarla nuevamente cuando quieras.'
+          : order.status === 'rejected'
+          ? 'El cobro fue rechazado por el medio de pago. Puedes intentarlo nuevamente.'
+          : order.status === 'awaiting_review'
+          ? 'Tu solicitud de transferencia mensual está en revisión por administración.'
+          : 'La autorización de la suscripción mensual aún figura pendiente en Mercado Pago.';
+
+      return jsonResponse({ order, user: freshUser, message });
+    }
+
+    if (pathname === '/api/payments/subscription/cancel' && method === 'POST') {
+      const userRes = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      if (userRes.rows.length === 0) {
+        return jsonResponse({ error: 'Cuenta no encontrada.' }, 404);
+      }
+
+      const uRow = userRes.rows[0] as unknown as Record<string, unknown>;
+      const preapprovalId = uRow.subscription_preapproval_id
+        ? String(uRow.subscription_preapproval_id)
+        : null;
+      const autoRenew = Number(uRow.subscription_auto_renew || 0) === 1;
+
+      if (!autoRenew && !preapprovalId) {
+        return jsonResponse(
+          { error: 'Tu cuenta no tiene una renovación mensual automática activa para cancelar.' },
+          400
+        );
+      }
+
+      if (preapprovalId) {
+        const accessToken = getConfiguredMercadoPagoToken(ctx.env);
+        if (!accessToken) {
+          return jsonResponse(
+            {
+              error:
+                'No se pudo contactar a Mercado Pago para cancelar la suscripción. Contacta a administración.',
+            },
+            503
+          );
+        }
+        const cancelledInMp = await cancelMercadoPagoPreapproval(accessToken, preapprovalId);
+        if (!cancelledInMp) {
+          return jsonResponse(
+            {
+              error:
+                'Mercado Pago no pudo procesar la cancelación en este momento. Intenta nuevamente en unos segundos.',
+            },
+            502
+          );
+        }
+      }
+
+      const now = new Date().toISOString();
+      const renewsAt = uRow.subscription_renews_at ? String(uRow.subscription_renews_at) : null;
+      const isAdminUser = String(uRow.system_role || 'user') === 'admin';
+      const keepAccessUntilPeriodEnd =
+        isAdminUser || (Boolean(renewsAt) && !isSubscriptionExpired(renewsAt, now));
+      const nextTier: SubscriptionTier = keepAccessUntilPeriodEnd
+        ? (String(uRow.subscription_tier || 'free') as SubscriptionTier)
+        : 'free';
+      const nextRole = resolveEffectiveRoleMode(
+        String(uRow.role_mode || 'docente') as UserRoleMode,
+        nextTier
+      );
+
+      await client.execute({
+        sql: `UPDATE users
+              SET subscription_tier = ?,
+                  role_mode = ?,
+                  subscription_status = 'cancelled',
+                  subscription_auto_renew = 0,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [nextTier, nextRole, now, user.id],
+      });
+
+      const refreshedUserRes = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      const freshUser = mapUserRow(refreshedUserRes.rows[0] as unknown as Record<string, unknown>);
+
+      return jsonResponse({
+        ok: true,
+        user: freshUser,
+        message: keepAccessUntilPeriodEnd
+          ? 'Renovación automática cancelada. Mantendrás tu plan activo hasta el cierre del ciclo mensual pagado.'
+          : 'Tu suscripción mensual fue cancelada correctamente.',
+      });
+    }
+
+    if (pathname === '/api/payments/transfer-request' && method === 'POST') {
+      if (!checkRateLimit(`transfer:${ctx.clientIp}:${user.id}`, 10)) {
+        return jsonResponse(
+          { error: 'Demasiadas solicitudes seguidas. Intenta nuevamente en unos minutos.' },
+          429
+        );
+      }
+
+      const body = await readJsonBody(request);
+      const targetCheck = validateCheckoutTarget(user.subscriptionTier, body.targetTier);
+      if (!targetCheck.valid) {
+        return jsonResponse({ error: targetCheck.reason }, 400);
+      }
+
+      const openDup = await client.execute({
+        sql: `SELECT id FROM payment_orders
+              WHERE user_id = ? AND target_tier = ? AND status = 'awaiting_review'
+              LIMIT 1`,
+        args: [user.id, targetCheck.targetTier],
+      });
+      if (openDup.rows.length > 0) {
+        return jsonResponse(
+          {
+            error: `Ya tienes una solicitud de transferencia en revisión para el Plan ${targetCheck.targetTier.toUpperCase()}.`,
+          },
+          409
+        );
+      }
+
+      const discount = await getBestUserDiscountForTier(client, user.id, targetCheck.targetTier);
+      const quote = computeCheckoutQuote({
+        targetTier: targetCheck.targetTier,
+        billingMonths: 1,
+        promoDiscountPercent: discount?.discountPercent ?? 0,
+        promoDiscountCode: discount?.code ?? null,
+      });
+
+      const referenceNote = sanitizeTransferReferenceNote(body.referenceNote);
+      const orderId = `ord_${crypto.randomUUID()}`;
+      const externalReference = `TRF-${targetCheck.targetTier.toUpperCase()}-${orderId.slice(4, 14).toUpperCase()}`;
+      const now = new Date().toISOString();
+
+      await client.execute({
+        sql: `INSERT INTO payment_orders (
+                id, user_id, target_tier, billing_months, billing_mode, base_amount_clp,
+                discount_code, discount_percent, final_amount_clp, provider, status,
+                external_reference, reference_note, payer_email, created_at, updated_at
+              ) VALUES (?, ?, ?, 1, 'manual_monthly', ?, ?, ?, ?, 'bank_transfer', 'awaiting_review', ?, ?, ?, ?, ?)`,
+        args: [
+          orderId,
+          user.id,
+          targetCheck.targetTier,
+          quote.launchMonthlyCLP,
+          quote.promoDiscountCode,
+          quote.promoDiscountPercent,
+          quote.finalAmountCLP,
+          externalReference,
+          referenceNote,
+          user.email,
+          now,
+          now,
+        ],
+      });
+
+      const createdRes = await client.execute({
+        sql: 'SELECT * FROM payment_orders WHERE id = ? LIMIT 1',
+        args: [orderId],
+      });
+      const order = mapPaymentOrderRow(createdRes.rows[0] as unknown as Record<string, unknown>);
+      return jsonResponse(
+        {
+          order,
+          message: `Solicitud mensual registrada (${externalReference}). En cuanto administración valide tu transferencia, se activará tu Plan ${targetCheck.targetTier.toUpperCase()} por 1 mes.`,
+        },
+        201
+      );
+    }
+
+    if (pathname === '/api/admin/payments' && method === 'GET') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede revisar los pagos.' }, 403);
+      }
+      const res = await client.execute({
+        sql: `SELECT p.*, u.email AS user_email, u.name AS user_name
+              FROM payment_orders p
+              LEFT JOIN users u ON u.id = p.user_id
+              ORDER BY p.created_at DESC
+              LIMIT 200`,
+        args: [],
+      });
+      const orders = res.rows.map((r) =>
+        mapPaymentOrderRow(r as unknown as Record<string, unknown>)
+      );
+      return jsonResponse({
+        orders,
+        mercadopagoEnabled: Boolean(getConfiguredMercadoPagoToken(ctx.env)),
+      });
+    }
+
+    const adminPaymentMatch = pathname.match(/^\/api\/admin\/payments\/([^/]+)$/);
+    if (adminPaymentMatch && method === 'PATCH') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede aprobar o rechazar pagos.' }, 403);
+      }
+      const orderId = decodeURIComponent(adminPaymentMatch[1]).trim();
+      const body = await readJsonBody(request);
+      const action = body.action === 'approve' || body.action === 'reject' ? body.action : null;
+      if (!action) {
+        return jsonResponse({ error: 'Acción inválida. Usa approve o reject.' }, 400);
+      }
+
+      const existing = await client.execute({
+        sql: `SELECT p.*, u.email AS user_email, u.name AS user_name, u.subscription_tier,
+                     u.role_mode, u.subscription_renews_at
+              FROM payment_orders p
+              LEFT JOIN users u ON u.id = p.user_id
+              WHERE p.id = ?
+              LIMIT 1`,
+        args: [orderId],
+      });
+      if (existing.rows.length === 0) {
+        return jsonResponse({ error: 'Orden de pago no encontrada.' }, 404);
+      }
+
+      const row = existing.rows[0] as unknown as Record<string, unknown>;
+      const now = new Date().toISOString();
+
+      if (action === 'approve') {
+        const targetTier: PaidSubscriptionTier = row.target_tier === 'pro' ? 'pro' : 'plus';
+        const targetUserId = String(row.user_id);
+        const currentTier = String(row.subscription_tier || 'free') as SubscriptionTier;
+        const currentRole = String(row.role_mode || 'docente') as UserRoleMode;
+        const currentRenewsAt = row.subscription_renews_at
+          ? String(row.subscription_renews_at)
+          : null;
+        const billingMonths = Math.max(1, Number(row.billing_months || 1));
+
+        // If renewing same tier with remaining future days, extend from current expiry; otherwise start 1 month from now
+        const baseRenewalFrom =
+          currentTier === targetTier &&
+          currentRenewsAt &&
+          !isSubscriptionExpired(currentRenewsAt, now)
+            ? currentRenewsAt
+            : now;
+        const nextRenewalIso = computeNextMonthlyRenewalISO(baseRenewalFrom, billingMonths);
+
+        const statements: Array<{ sql: string; args: Array<string | number | null> }> = [
+          {
+            sql: `UPDATE payment_orders
+                  SET status = 'paid',
+                      paid_at = COALESCE(paid_at, ?),
+                      next_payment_date = ?,
+                      updated_at = ?
+                  WHERE id = ?`,
+            args: [now, nextRenewalIso, now, orderId],
+          },
+        ];
+
+        if (canTierUpgradeTo(currentTier, targetTier) || currentTier === targetTier) {
+          const nextRole = resolveEffectiveRoleMode(currentRole, targetTier);
+          statements.push({
+            sql: `UPDATE users
+                  SET subscription_tier = ?,
+                      role_mode = ?,
+                      subscription_status = 'active',
+                      subscription_provider = 'bank_transfer',
+                      subscription_renews_at = ?,
+                      subscription_auto_renew = 0,
+                      updated_at = ?
+                  WHERE id = ?`,
+            args: [targetTier, nextRole, nextRenewalIso, now, targetUserId],
+          });
+        }
+
+        await client.batch(statements, 'write');
+      } else {
+        await client.execute({
+          sql: `UPDATE payment_orders SET status = 'rejected', updated_at = ? WHERE id = ?`,
+          args: [now, orderId],
+        });
+      }
+
+      const refreshed = await client.execute({
+        sql: `SELECT p.*, u.email AS user_email, u.name AS user_name
+              FROM payment_orders p
+              LEFT JOIN users u ON u.id = p.user_id
+              WHERE p.id = ?
+              LIMIT 1`,
+        args: [orderId],
+      });
+      const updatedOrder = mapPaymentOrderRow(
+        refreshed.rows[0] as unknown as Record<string, unknown>
+      );
+      return jsonResponse({
+        ok: true,
+        order: updatedOrder,
+        message:
+          action === 'approve'
+            ? `Pago mensual aprobado y Plan ${updatedOrder.targetTier.toUpperCase()} activado por 1 mes.`
+            : 'Solicitud de pago marcada como rechazada.',
+      });
     }
 
     // 3B. ADMIN PROMO / ACTIVATION KEYS (STRICTLY ADMIN-ONLY GENERATION & MANAGEMENT)

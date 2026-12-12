@@ -105,3 +105,23 @@ export function isValidPublicHandle(raw: string): boolean {
   const cleaned = raw.trim().toLowerCase().replace(/^@+/, '');
   return cleaned.length >= 3 && cleaned.length <= 32 && /^[a-z0-9][a-z0-9._-]*$/.test(cleaned);
 }
+
+const TEST_ACCOUNT_LOCAL_PATTERNS = [
+  /^qa(?:[._-].+|\d+)?$/,
+  /^test(?:[._-].+|\d+)?$/,
+  /^prueba(?:[._-].+|\d+)?$/,
+  /^demo(?:[._-].+|\d+)?$/,
+  /^e2e(?:[._-].+|\d+)?$/,
+  /^smoke(?:[._-].+|\d+)?$/,
+  /^verify(?:[._-].+|\d+)?$/,
+  /^fake(?:[._-].+|\d+)?$/,
+  /\+(?:test|qa|e2e|demo)$/,
+];
+
+export function isTestAccountEmail(raw: string): boolean {
+  const email = normalizeEmail(raw);
+  if (!email || email === ADMIN_EMAIL) return false;
+  const [local] = email.split('@');
+  if (!local) return false;
+  return TEST_ACCOUNT_LOCAL_PATTERNS.some((pattern) => pattern.test(local));
+}

@@ -560,11 +560,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
         {/* PLANES DIFERENCIADOS */}
         <section id="planes" className="scroll-mt-24 space-y-6">
           <div className="max-w-xl space-y-2">
+            <p className="font-mono text-xs font-semibold text-[#503BB0]">
+              Valor especial de lanzamiento
+            </p>
             <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111214]">
               Planes claros para cada etapa
             </h2>
             <p className="text-base text-[#525866]">
-              Empieza gratis con tu cuenta @ufromail.cl. Por ahora, los planes Plus y Pro son activados exclusivamente por administración.
+              Empieza gratis con tu cuenta @ufromail.cl y aprovecha el valor de lanzamiento en Plus ($1.990/mes) y Pro ($2.990/mes).
             </p>
           </div>
 
@@ -574,33 +577,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                 tier: 'free' as SubscriptionTier,
                 name: 'Base Gratis',
                 price: '$0 / mes',
+                regularPrice: null as string | null,
+                launchNote: null as string | null,
                 audience: 'Profesores y estudiantes',
                 surface: 'border border-[#ECEEF2] bg-white text-[#111214]',
                 ctaBg: 'bg-[#111214] text-white hover:bg-[#26282E]',
                 ctaLabel: 'Crear cuenta gratis',
-                locked: false,
                 items: ['Feed público, amigos y perfil /u/', 'Planificador + PDF y Excel', 'Sin integraciones de IA'],
               },
               {
                 tier: 'plus' as SubscriptionTier,
                 name: 'Plus',
-                price: '$4.990 / mes',
+                price: '$1.990 / mes',
+                regularPrice: '$4.990',
+                launchNote: 'Lanzamiento · -60%',
                 audience: 'Docentes de establecimiento',
                 surface: 'bg-[#9884F4] text-white',
-                ctaBg: 'bg-white/20 text-white',
-                ctaLabel: 'Activación por administrador',
-                locked: true,
+                ctaBg: 'bg-white text-[#111214] hover:bg-[#F4F5F7]',
+                ctaLabel: 'Elegir Plan Plus',
                 items: ['Cursos, notas 1,0–7,0 y calendario', 'Indicadores automáticos', 'Gemini: revisar, sugerir y corregir'],
               },
               {
                 tier: 'pro' as SubscriptionTier,
                 name: 'Pro',
-                price: '$9.990 / mes',
+                price: '$2.990 / mes',
+                regularPrice: '$9.990',
+                launchNote: 'Lanzamiento · -70%',
                 audience: 'Entrenadores y alto rendimiento',
                 surface: 'bg-[#111214] text-white',
-                ctaBg: 'bg-white/10 text-white/85',
-                ctaLabel: 'Activación por administrador',
-                locked: true,
+                ctaBg: 'bg-[#E8EE63] text-[#111214] hover:bg-[#dfe651]',
+                ctaLabel: 'Elegir Plan Pro',
                 items: ['Todo lo de Plus', 'Modo Entrenador adaptado', 'Asistente Gemini en tiempo real'],
               },
             ].map((p) => (
@@ -609,12 +615,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                 className={`flex flex-col justify-between rounded-[28px] p-6 ${p.surface}`}
               >
                 <div>
-                  <p className={`font-mono text-[11px] ${p.tier === 'free' ? 'text-[#6B7280]' : 'text-white/75'}`}>
-                    {p.audience}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={`font-mono text-[11px] ${p.tier === 'free' ? 'text-[#6B7280]' : 'text-white/75'}`}>
+                      {p.audience}
+                    </p>
+                    {p.launchNote && (
+                      <span
+                        className={`font-mono text-[11px] font-bold ${
+                          p.tier === 'pro' ? 'text-[#E8EE63]' : 'text-white'
+                        }`}
+                      >
+                        {p.launchNote}
+                      </span>
+                    )}
+                  </div>
                   <div className="mt-2 flex items-baseline justify-between gap-2">
                     <h3 className="font-display text-2xl font-bold">{p.name}</h3>
-                    <span className="font-mono text-sm font-bold tabular-nums">{p.price}</span>
+                    <div className="text-right">
+                      {p.regularPrice && (
+                        <span className="mr-1.5 font-mono text-xs line-through opacity-65 tabular-nums">
+                          {p.regularPrice}
+                        </span>
+                      )}
+                      <span className="font-mono text-sm font-bold tabular-nums">{p.price}</span>
+                    </div>
                   </div>
                   <ul className="mt-4 space-y-2">
                     {p.items.map((item) => (
@@ -626,22 +650,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                   </ul>
                 </div>
 
-                {p.locked ? (
-                  <div
-                    className={`mt-6 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-semibold ${p.ctaBg}`}
-                  >
-                    <span>{p.ctaLabel}</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onEnterApp({ authMode: 'register' })}
-                    className={`mt-6 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition-colors ${p.ctaBg}`}
-                  >
-                    <span>{p.ctaLabel}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onEnterApp({ authMode: 'register' })}
+                  className={`mt-6 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition-colors ${p.ctaBg}`}
+                >
+                  <span>{p.ctaLabel}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </article>
             ))}
           </div>
