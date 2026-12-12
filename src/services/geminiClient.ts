@@ -108,3 +108,47 @@ export async function runGeminiRealtimeAssist(params: {
   return payload.data as GeminiRealtimeResult;
 }
 
+export async function runGeminiAutocomplete(params: {
+  authorized: boolean;
+  roleMode: UserRoleMode;
+  fieldName: string;
+  fieldLabel: string;
+  currentText: string;
+  plan: LessonPlan;
+  referenceOAs: CurriculumOA[];
+  signal?: AbortSignal;
+}): Promise<string> {
+  const response = await fetch('/api/gemini/autocomplete', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    signal: params.signal,
+    body: JSON.stringify({
+      authorized: params.authorized,
+      roleMode: params.roleMode,
+      fieldName: params.fieldName,
+      fieldLabel: params.fieldLabel,
+      currentText: params.currentText,
+      plan: params.plan,
+      referenceOAs: params.referenceOAs.map((oa) => ({
+        code: oa.code,
+        level: oa.level,
+        eje: oa.eje,
+        description: oa.description,
+        indicadores: oa.indicadores,
+      })),
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(
+      typeof payload?.error === 'string'
+        ? payload.error
+        : 'No se pudo obtener la sugerencia de autocompletado.'
+    );
+  }
+
+  return typeof payload?.data?.completion === 'string' ? payload.data.completion : '';
+}
+
+

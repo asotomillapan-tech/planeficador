@@ -95,7 +95,7 @@ const COMPARISON_ROWS: Array<{
     feature: 'Asistente Gemini en tiempo real',
     free: 'No incluido',
     plus: 'No incluido',
-    pro: 'Sugerencias en vivo + 1 clic',
+    pro: 'Autocompletado inline + mejoras en vivo',
   },
   {
     feature: 'Modo Entrenador (RPE, cargas, planteles)',

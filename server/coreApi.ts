@@ -25,6 +25,10 @@ import {
   normalizePromoCode,
   validateCreatePromoCodeInput,
 } from '../src/utils/promoCodeLogic.ts';
+import {
+  MIN_AUTOCOMPLETE_CHARS,
+  sanitizeAutocompleteSuggestion,
+} from '../src/utils/autocompleteLogic.ts';
 import type {
   AdminPromoCode,
   AuthUser,
@@ -123,7 +127,7 @@ function hashSessionToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
-function checkRateLimit(bucketKey: string): boolean {
+function checkRateLimit(bucketKey: string, maxAttempts = RATE_LIMIT_MAX_ATTEMPTS): boolean {
   const now = Date.now();
   const entry = attemptBuckets.get(bucketKey);
   if (!entry || entry.resetAt <= now) {
@@ -131,7 +135,7 @@ function checkRateLimit(bucketKey: string): boolean {
     return true;
   }
   entry.count += 1;
-  return entry.count <= RATE_LIMIT_MAX_ATTEMPTS;
+  return entry.count <= maxAttempts;
 }
 
 function escapeLikePattern(raw: string): string {
@@ -734,7 +738,7 @@ function getGeminiClient(env: ApiEnv): GoogleGenAI | null {
     apiKey,
     httpOptions: {
       headers: {
-        'User-Agent': 'planeficador-web',
+        'User-Agent': 'aistudio-build',
       },
     },
   });
@@ -2330,6 +2334,106 @@ REGLAS ESTRICTAS:
         },
       });
       return jsonResponse({ data: JSON.parse((response.text ?? '{}').trim()) });
+    }
+
+    if (pathname === '/api/gemini/autocomplete' && method === 'POST') {
+      const hasRealtimeGemini =
+        user.systemRole === 'admin' || user.subscriptionTier === 'pro';
+      if (!hasRealtimeGemini) {
+        return jsonResponse(
+          { error: 'El autocompletado inteligente en tiempo real requiere Plan PRO.' },
+          403
+        );
+      }
+
+      if (!checkRateLimit(`autocomplete:${user.id}:${ctx.clientIp}`, 90)) {
+        return jsonResponse(
+          { error: 'Has alcanzado temporalmente el límite de autocompletado. Espera unos minutos.' },
+          429
+        );
+      }
+
+      const body = await readJsonBody(request);
+      const authorized = Boolean(body.authorized);
+      if (!authorized) {
+        return jsonResponse(
+          { error: 'Autoriza primero a Google Gemini para usar el autocompletado.' },
+          403
+        );
+      }
+
+      const fieldName = typeof body.fieldName === 'string' ? body.fieldName.trim().slice(0, 80) : '';
+      const fieldLabel = typeof body.fieldLabel === 'string' ? body.fieldLabel.trim().slice(0, 120) : fieldName;
+      const currentText = typeof body.currentText === 'string' ? body.currentText.slice(0, 4000) : '';
+      const roleMode = (body.roleMode as UserRoleMode | undefined) ?? user.roleMode;
+      const plan = body.plan as PlanPromptPayload | undefined;
+      const referenceOAs = Array.isArray(body.referenceOAs) ? (body.referenceOAs as ReferenceOA[]) : [];
+
+      if (!fieldName || currentText.trim().length < MIN_AUTOCOMPLETE_CHARS) {
+        return jsonResponse({ data: { completion: '' } });
+      }
+
+      const ai = getGeminiClient(ctx.env);
+      if (!ai) {
+        return jsonResponse(
+          { error: 'El servicio de Google Gemini no cuenta con una clave configurada en el servidor.' },
+          503
+        );
+      }
+
+      const planPrompt = plan ? serializePlanForPrompt(plan, referenceOAs) : '';
+      const modeContext =
+        roleMode === 'entrenador'
+          ? 'Modo Entrenador Deportivo: usa lenguaje técnico deportivo (series, carga RPE, pausas, estímulos técnico-tácticos).'
+          : roleMode === 'estudiante'
+          ? 'Modo Estudiante de Pedagogía en EF: redacta con claridad didáctica y alineación a las Bases Curriculares MINEDUC.'
+          : 'Modo Docente de Educación Física en Chile: redacta de forma natural, clara y práctica para el patio o gimnasio.';
+
+      const response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: `Campo actual que el usuario está escribiendo: "${fieldLabel}" (${fieldName}).
+Contexto previo de la planificación:
+${planPrompt}
+
+Texto exacto que el usuario lleva escrito en este campo (termina justo donde está el cursor):
+<<<TEXTO_ACTUAL>>>
+${currentText}
+<<<FIN_TEXTO_ACTUAL>>>
+
+Sugiere ÚNICAMENTE la continuación inmediata que completaría la idea actual de forma coherente con el resto de la planificación.`,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction: `Eres el motor de autocompletado inline (estilo Smart Compose) de PlanEFIcador en Chile. ${modeContext}
+REGLAS ESTRICTAS:
+1. Devuelve SOLO la continuación inmediata del texto en el campo "completion" del JSON.
+2. NUNCA repitas palabras que ya estén al final de TEXTO_ACTUAL.
+3. Mantén exactamente el mismo tono, persona gramatical y estilo de redacción del usuario.
+4. Extensión breve y directa: entre 6 y 22 palabras (una frase o cierre de idea natural, máximo 1 oración).
+5. Sin comillas envolventes, sin markdown, sin explicaciones ni prefijos como "Sugerencia:".
+6. Responde únicamente en español de Chile.`,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              completion: { type: Type.STRING },
+            },
+            required: ['completion'],
+          },
+        },
+      });
+
+      let rawCompletion = '';
+      try {
+        const parsed = JSON.parse((response.text ?? '{}').trim()) as { completion?: unknown };
+        if (typeof parsed.completion === 'string') {
+          rawCompletion = parsed.completion;
+        }
+      } catch {
+        rawCompletion = '';
+      }
+
+      const completion = sanitizeAutocompleteSuggestion(currentText, rawCompletion);
+      return jsonResponse({ data: { completion } });
     }
 
     return jsonResponse({ error: 'Ruta API no encontrada.' }, 404);

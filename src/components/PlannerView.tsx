@@ -42,7 +42,12 @@ import {
   SubscriptionTier,
   UserRoleMode,
 } from '../types';
-import { runGeminiPlanAction, runGeminiRealtimeAssist } from '../services/geminiClient';
+import {
+  runGeminiAutocomplete,
+  runGeminiPlanAction,
+  runGeminiRealtimeAssist,
+} from '../services/geminiClient';
+import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
 import { evaluatePlanChecklist } from '../utils/curriculumLogic';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
 import { getPlanCapabilities } from '../utils/subscriptionLogic';
@@ -95,13 +100,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [correctionResult, setCorrectionResult] = useState<GeminiCorrectionResult | null>(null);
   const [activeAIPanel, setActiveAIPanel] = useState<'review' | 'suggest' | 'correct' | null>(null);
 
-  // Pro Realtime Gemini Assistant state
+  // Pro Realtime Gemini Assistant state (inline autocomplete + live sidebar tips)
   const [realtimeEnabled, setRealtimeEnabled] = useState(false);
   const [realtimeLoading, setRealtimeLoading] = useState(false);
   const [realtimeError, setRealtimeError] = useState('');
   const [realtimeResult, setRealtimeResult] = useState<GeminiRealtimeResult | null>(null);
   const [lastEditedField, setLastEditedField] = useState<string>('');
   const realtimeAbortRef = useRef<AbortController | null>(null);
+  const draftRef = useRef<LessonPlan>(draft);
+  draftRef.current = draft;
 
   useEffect(() => {
     setDraft(activePlan);
@@ -219,6 +226,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     draft.adaptacionesDUA,
     triggerRealtimeAssist,
   ]);
+
+  const requestInlineAutocomplete = useCallback(
+    async (params: {
+      fieldName: string;
+      fieldLabel: string;
+      currentText: string;
+      signal: AbortSignal;
+    }) => {
+      return runGeminiAutocomplete({
+        authorized: geminiAuthorized,
+        roleMode,
+        fieldName: params.fieldName,
+        fieldLabel: params.fieldLabel,
+        currentText: params.currentText,
+        plan: {
+          ...draftRef.current,
+          [params.fieldName]: params.currentText,
+        },
+        referenceOAs: matchingOAs,
+        signal: params.signal,
+      });
+    },
+    [geminiAuthorized, roleMode, matchingOAs]
+  );
+
+  const inlineAutocompleteActive = caps.canUseRealtimeGemini && geminiAuthorized && realtimeEnabled;
 
   const applyRealtimeTip = (tip: GeminiRealtimeTip) => {
     setDraft((prev) => ({ ...prev, [tip.field]: tip.suggestedText }));
@@ -759,13 +792,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <label htmlFor="plan-oa-text" className="block text-[11px] font-medium text-[#8E929B]">
                   {isCoachMode ? 'Enfoque técnico-físico del microciclo' : 'Descripción de OA seleccionados'}
                 </label>
-                <textarea
+                <SmartAutocompleteTextarea
                   id="plan-oa-text"
+                  fieldName="oaText"
+                  fieldLabel={isCoachMode ? 'Enfoque técnico-físico del microciclo' : 'Descripción de OA seleccionados'}
                   rows={3}
+                  surfaceVariant="soft"
                   value={draft.oaText}
-                  onChange={(e) => updateField('oaText', e.target.value)}
+                  onChange={(val) => updateField('oaText', val)}
                   placeholder="Selecciona uno o más OA del nivel arriba o redacta el objetivo base..."
-                  className="mt-1 w-full rounded-2xl bg-[#F6F7F9] p-3.5 text-sm leading-relaxed text-[#111214] focus:bg-white focus:outline-2 focus:outline-[#111214]"
+                  autocompleteEnabled={inlineAutocompleteActive}
+                  geminiAuthorized={geminiAuthorized}
+                  requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
 
@@ -773,17 +811,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <label htmlFor="plan-objetivo-clase" className="block text-xs font-semibold text-[#111214]">
                   {isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}
                 </label>
-                <textarea
+                <SmartAutocompleteTextarea
                   id="plan-objetivo-clase"
+                  fieldName="objetivoClase"
+                  fieldLabel={isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}
                   rows={2}
                   value={draft.objetivoClase}
-                  onChange={(e) => updateField('objetivoClase', e.target.value)}
+                  onChange={(val) => updateField('objetivoClase', val)}
                   placeholder={
                     isCoachMode
                       ? 'Qué gesto técnico, decisión táctica o capacidad física entrenarás hoy...'
                       : 'Verbo observable + contenido motriz + contexto + actitud...'
                   }
-                  className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm leading-relaxed text-[#111214] focus:border-[#111214] focus:outline-none"
+                  autocompleteEnabled={inlineAutocompleteActive}
+                  geminiAuthorized={geminiAuthorized}
+                  requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
 
@@ -792,26 +834,34 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <label htmlFor="plan-aptitudes" className="block text-xs font-medium text-[#4B5563]">
                     {isCoachMode ? 'Capacidades Físicas y Técnicas' : 'Aptitudes y Habilidades Motrices'}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="plan-aptitudes"
+                    fieldName="aptitudesHabilidades"
+                    fieldLabel={isCoachMode ? 'Capacidades Físicas y Técnicas' : 'Aptitudes y Habilidades Motrices'}
                     rows={3}
                     value={draft.aptitudesHabilidades}
-                    onChange={(e) => updateField('aptitudesHabilidades', e.target.value)}
+                    onChange={(val) => updateField('aptitudesHabilidades', val)}
                     placeholder="Locomoción, manipulación, coordinación, táctica..."
-                    className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm leading-relaxed text-[#111214] focus:border-[#111214] focus:outline-none"
+                    autocompleteEnabled={inlineAutocompleteActive}
+                    geminiAuthorized={geminiAuthorized}
+                    requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
                 <div>
                   <label htmlFor="plan-actitudes" className="block text-xs font-medium text-[#4B5563]">
                     {isCoachMode ? 'Enfoque Mental y Comunicación' : 'Actitudes (OAA / OAT)'}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="plan-actitudes"
+                    fieldName="actitudes"
+                    fieldLabel={isCoachMode ? 'Enfoque Mental y Comunicación' : 'Actitudes (OAA / OAT)'}
                     rows={3}
                     value={draft.actitudes}
-                    onChange={(e) => updateField('actitudes', e.target.value)}
+                    onChange={(val) => updateField('actitudes', val)}
                     placeholder="Juego limpio, equidad, autocuidado, trabajo en equipo..."
-                    className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm leading-relaxed text-[#111214] focus:border-[#111214] focus:outline-none"
+                    autocompleteEnabled={inlineAutocompleteActive}
+                    geminiAuthorized={geminiAuthorized}
+                    requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
               </div>
@@ -819,13 +869,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
             {/* Section 2: Didactic Sequence */}
             <div className="py-6 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-sm font-semibold text-[#111214]">
                   {isCoachMode ? 'Estructura de Carga y Entrenamiento' : 'Secuencia Didáctica de la Sesión'}
                 </h2>
-                <span className="rounded-full bg-[#F4F5F7] px-3 py-1 font-mono text-[11px] font-semibold text-[#111214] tabular-nums">
-                  {draft.durationMinutes} min
-                </span>
+                <div className="flex items-center gap-2">
+                  {inlineAutocompleteActive && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-2.5 py-0.5 text-[10px] font-semibold text-[#E8EE63]">
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      Autocompletado PRO activo
+                    </span>
+                  )}
+                  <span className="rounded-full bg-[#F4F5F7] px-3 py-1 font-mono text-[11px] font-semibold text-[#111214] tabular-nums">
+                    {draft.durationMinutes} min
+                  </span>
+                </div>
               </div>
 
               <div>
@@ -834,17 +892,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     ? `Calentamiento / Activación Neuromuscular (~${Math.round(draft.durationMinutes * 0.18)} min)`
                     : `Inicio / Activación (~${Math.round(draft.durationMinutes * 0.15)} min)`}
                 </label>
-                <textarea
+                <SmartAutocompleteTextarea
                   id="plan-inicio"
+                  fieldName="inicio"
+                  fieldLabel={isCoachMode ? 'Calentamiento / Activación Neuromuscular' : 'Inicio / Activación'}
                   rows={3}
                   value={draft.inicio}
-                  onChange={(e) => updateField('inicio', e.target.value)}
+                  onChange={(val) => updateField('inicio', val)}
                   placeholder={
                     isCoachMode
                       ? 'Movilidad dinámica, prevención (ej. FIFA 11+), activación neuromuscular...'
                       : 'Saludo, socialización del objetivo, movilidad articular y juego de activación...'
                   }
-                  className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm leading-relaxed text-[#111214] focus:border-[#111214] focus:outline-none"
+                  autocompleteEnabled={inlineAutocompleteActive}
+                  geminiAuthorized={geminiAuthorized}
+                  requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
 
@@ -854,17 +916,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     ? `Bloque Principal de Carga y Tareas (~${Math.round(draft.durationMinutes * 0.67)} min)`
                     : `Desarrollo / Parte Principal (~${Math.round(draft.durationMinutes * 0.7)} min)`}
                 </label>
-                <textarea
+                <SmartAutocompleteTextarea
                   id="plan-desarrollo"
+                  fieldName="desarrollo"
+                  fieldLabel={isCoachMode ? 'Bloque Principal de Carga y Tareas' : 'Desarrollo / Parte Principal'}
                   rows={6}
                   value={draft.desarrollo}
-                  onChange={(e) => updateField('desarrollo', e.target.value)}
+                  onChange={(val) => updateField('desarrollo', val)}
                   placeholder={
                     isCoachMode
                       ? 'Series, repeticiones, tiempos de trabajo/pausa, juegos condicionados...'
                       : 'Progresión de actividades, estaciones, consignas técnicas/tácticas, pausas de hidratación...'
                   }
-                  className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm leading-relaxed text-[#111214] focus:border-[#111214] focus:outline-none"
+                  autocompleteEnabled={inlineAutocompleteActive}
+                  geminiAuthorized={geminiAuthorized}
+                  requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
 
@@ -874,17 +940,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     ? `Regenerativo / Vuelta a la Calma (~${Math.round(draft.durationMinutes * 0.15)} min)`
                     : `Cierre / Vuelta a la Calma (~${Math.round(draft.durationMinutes * 0.15)} min)`}
                 </label>
-                <textarea
+                <SmartAutocompleteTextarea
                   id="plan-cierre"
+                  fieldName="cierre"
+                  fieldLabel={isCoachMode ? 'Regenerativo / Vuelta a la Calma' : 'Cierre / Vuelta a la Calma'}
                   rows={3}
                   value={draft.cierre}
-                  onChange={(e) => updateField('cierre', e.target.value)}
+                  onChange={(val) => updateField('cierre', val)}
                   placeholder={
                     isCoachMode
                       ? 'Trote regenerativo, elongación, feedback breve y toma de RPE...'
                       : 'Respiración, elongación, preguntas de metacognición y retroalimentación...'
                   }
-                  className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm leading-relaxed text-[#111214] focus:border-[#111214] focus:outline-none"
+                  autocompleteEnabled={inlineAutocompleteActive}
+                  geminiAuthorized={geminiAuthorized}
+                  requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
             </div>
@@ -902,17 +972,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <label htmlFor="plan-evaluacion" className="block text-xs font-medium text-[#4B5563]">
                     {isCoachMode ? 'Control de Carga (RPE) y Observación Técnica' : 'Indicadores de Evaluación'}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="plan-evaluacion"
+                    fieldName="evaluacion"
+                    fieldLabel={isCoachMode ? 'Control de Carga (RPE) y Observación Técnica' : 'Indicadores de Evaluación'}
                     rows={3}
                     value={draft.evaluacion}
-                    onChange={(e) => updateField('evaluacion', e.target.value)}
+                    onChange={(val) => updateField('evaluacion', val)}
                     placeholder={
                       isCoachMode
                         ? 'Métricas técnicas, RPE esperado, tiempos de recuperación...'
                         : 'Qué evidencias concretas observarás durante la clase...'
                     }
-                    className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+                    autocompleteEnabled={inlineAutocompleteActive}
+                    geminiAuthorized={geminiAuthorized}
+                    requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
                 <div>
@@ -941,13 +1015,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <label htmlFor="plan-recursos" className="block text-xs font-medium text-[#4B5563]">
                     Recursos Materiales y Espacio
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="plan-recursos"
+                    fieldName="recursos"
+                    fieldLabel="Recursos Materiales y Espacio"
                     rows={2}
                     value={draft.recursos}
-                    onChange={(e) => updateField('recursos', e.target.value)}
+                    onChange={(val) => updateField('recursos', val)}
                     placeholder="Balones, conos, petos, colchonetas, multicancha..."
-                    className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+                    autocompleteEnabled={inlineAutocompleteActive}
+                    geminiAuthorized={geminiAuthorized}
+                    requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
                 <div>
@@ -956,17 +1034,25 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       ? 'Ajustes por Fatiga, Nivel o Prevención'
                       : 'Adaptaciones Curriculares / Inclusión (DUA)'}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="plan-dua"
+                    fieldName="adaptacionesDUA"
+                    fieldLabel={
+                      isCoachMode
+                        ? 'Ajustes por Fatiga, Nivel o Prevención'
+                        : 'Adaptaciones Curriculares / Inclusión (DUA)'
+                    }
                     rows={2}
                     value={draft.adaptacionesDUA}
-                    onChange={(e) => updateField('adaptacionesDUA', e.target.value)}
+                    onChange={(val) => updateField('adaptacionesDUA', val)}
                     placeholder={
                       isCoachMode
                         ? 'Regresiones para atletas con sobrecarga o retorno de lesión...'
                         : 'Variantes de implementos, apoyos visuales, niveles de exigencia...'
                     }
-                    className="mt-1 w-full rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+                    autocompleteEnabled={inlineAutocompleteActive}
+                    geminiAuthorized={geminiAuthorized}
+                    requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
               </div>
@@ -997,19 +1083,23 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id={`custom-${field.id}`}
+                    fieldName={`custom_${field.id}`}
+                    fieldLabel={field.label}
                     rows={2}
                     value={field.value}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setDraft((prev) => ({
                         ...prev,
                         customFields: prev.customFields.map((f) =>
-                          f.id === field.id ? { ...f, value: e.target.value } : f
+                          f.id === field.id ? { ...f, value: val } : f
                         ),
                       }))
                     }
-                    className="w-full rounded-2xl border border-[#ECEEF2] bg-white p-3 text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+                    autocompleteEnabled={inlineAutocompleteActive}
+                    geminiAuthorized={geminiAuthorized}
+                    requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
               ))}
@@ -1097,8 +1187,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="checkbox"
                   checked={geminiAuthorized}
                   onChange={(e) => {
-                    setGeminiAuthorized(e.target.checked);
-                    if (e.target.checked) setGeminiError('');
+                    const checked = e.target.checked;
+                    setGeminiAuthorized(checked);
+                    if (checked) {
+                      setGeminiError('');
+                      if (caps.canUseRealtimeGemini) {
+                        setRealtimeEnabled(true);
+                      }
+                    } else {
+                      setRealtimeEnabled(false);
+                    }
                   }}
                   className="mt-0.5 h-4 w-4 rounded accent-[#111214]"
                 />
@@ -1144,8 +1242,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                   <p className="text-[11px] leading-relaxed text-white/75">
                     {realtimeEnabled
-                      ? 'Escuchando tus cambios: al pausar 2 segundos sugiere mejoras aplicables en 1 clic.'
-                      : 'Actívalo tras autorizar Gemini para recibir sugerencias mientras redactas.'}
+                      ? 'Autocompletado inline activo: al pausar 1 segundo en cualquier cuadro de texto, Gemini sugiere cómo continuar (acepta con Tab o →).'
+                      : 'Actívalo tras autorizar Gemini para recibir autocompletado en los cuadros de texto y sugerencias en vivo.'}
                   </p>
 
                   <button
