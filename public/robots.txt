@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /catalogo
+Allow: /u/
+Allow: /privacidad
+Allow: /terminos
+Disallow: /app
+Disallow: /api/
+
+Sitemap: /sitemap.xml

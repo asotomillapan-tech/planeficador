@@ -96,6 +96,31 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
     tip: 'Gemini solo analiza tu borrador cuando marcas manualmente la casilla de autorización.',
     ctaLabel: 'Empezar a planificar',
   },
+  annual: {
+    tab: 'annual',
+    title: 'Planificación Anual y Carta Gantt',
+    subtitle: 'Organiza tus unidades o mesociclos de marzo a diciembre y visualiza la cobertura de OA.',
+    accentBg: 'bg-[#9884F4]',
+    accentText: 'text-white',
+    badgeBg: 'bg-white/20',
+    badgeText: 'text-white',
+    steps: [
+      {
+        title: 'Crea unidades por semestre',
+        description: 'Define meses de inicio y término, sesiones estimadas y objetivos clave.',
+      },
+      {
+        title: 'Vincula OA y clases guardadas',
+        description: 'Conecta tus planificaciones de clase con cada unidad para medir el avance real.',
+      },
+      {
+        title: 'Exporta tu Carta Gantt',
+        description: 'Descarga el resumen anual en PDF institucional o Excel para presentar en UTP.',
+      },
+    ],
+    tip: 'Tus unidades anuales se sincronizan automáticamente en la nube junto a tu biblioteca.',
+    ctaLabel: 'Abrir Plan Anual',
+  },
   plans: {
     tab: 'plans',
     title: 'Biblioteca de planificaciones',

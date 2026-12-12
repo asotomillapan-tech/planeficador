@@ -8,7 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { EDUCATION_LEVELS } from '../data/curriculum';
-import { Course, EducationLevel, LessonPlan } from '../types';
+import { Course, EducationLevel, InstitutionalBranding, LessonPlan } from '../types';
 import { filterLessonPlans } from '../utils/curriculumLogic';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
 import { getCourseTheme } from '../utils/themeTokens';
@@ -16,6 +16,7 @@ import { getCourseTheme } from '../utils/themeTokens';
 interface PlansLibraryViewProps {
   plans: LessonPlan[];
   courses: Course[];
+  institutionalBranding?: InstitutionalBranding;
   onOpenPlan: (planId: string) => void;
   onStartNewPlan: () => void;
   onDuplicatePlan: (planId: string) => void;
@@ -25,6 +26,7 @@ interface PlansLibraryViewProps {
 export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
   plans,
   courses,
+  institutionalBranding,
   onOpenPlan,
   onStartNewPlan,
   onDuplicatePlan,
@@ -107,7 +109,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           <button
             type="button"
             disabled={filteredPlans.length === 0}
-            onClick={() => exportPlansToExcel(filteredPlans, courses, 'biblioteca-planificaciones')}
+            onClick={() => void exportPlansToExcel(filteredPlans, courses, 'biblioteca-planificaciones')}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50 whitespace-nowrap"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
@@ -214,7 +216,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
         </div>
 
         <p className="mt-3 text-xs text-[#6B7280] tabular-nums">
-          Mostrando <strong className="text-[#111214]">{filteredPlans.length}</strong> de {plans.length} planificaciones guardadas localmente
+          Mostrando <strong className="text-[#111214]">{filteredPlans.length}</strong> de {plans.length} planificaciones guardadas y sincronizadas
         </p>
       </section>
 
@@ -298,7 +300,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                         <button
                           type="button"
                           aria-label={`Exportar ${plan.title} a PDF`}
-                          onClick={() => exportPlanToPDF(plan, courseNameMap.get(plan.courseId))}
+                          onClick={() => exportPlanToPDF(plan, courseNameMap.get(plan.courseId), institutionalBranding)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
                           title="Exportar PDF"
                         >

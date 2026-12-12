@@ -1,0 +1,1484 @@
+import crypto from 'node:crypto';
+import type { Client } from '@libsql/client';
+import {
+  isValidSixDigitCode,
+  normalizeEmail,
+} from '../src/utils/authValidation.ts';
+import { computeNextMonthlyRenewalISO, isSubscriptionExpired } from '../src/utils/paymentLogic.ts';
+import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
+import type {
+  AdminMetricsResponse,
+  AnnualUnit,
+  AuthUser,
+  CalendarEvent,
+  CatalogPlanItem,
+  CollabChatMessage,
+  CollabRoom,
+  Course,
+  LessonPlan,
+  ReferralEntry,
+  ReferralSummary,
+  SubscriptionTier,
+  UserRoleMode,
+} from '../src/types.ts';
+
+export const SESSION_COOKIE_NAME = 'planeficador_session';
+const SESSION_COOKIE_MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
+const OTP_TTL_MS = 15 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+const ALLOWED_ANALYTICS_EVENTS = new Set([
+  'signup',
+  'login',
+  'plan_created',
+  'plan_saved',
+  'plan_exported_pdf',
+  'plan_exported_excel',
+  'rubric_generated',
+  'annual_unit_saved',
+  'course_saved',
+  'checkout_started',
+  'subscription_activated',
+  'catalog_cloned',
+  'referral_copied',
+  'account_deleted',
+]);
+
+export interface EmailEnv {
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+  APP_URL?: string;
+}
+
+function jsonResp(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      ...(extraHeaders || {}),
+    },
+  });
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function isHttpsRequest(request: Request): boolean {
+  const proto = request.headers.get('x-forwarded-proto');
+  if (proto) return proto.split(',')[0].trim().toLowerCase() === 'https';
+  try {
+    return new URL(request.url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function buildSessionCookie(rawToken: string, secure: boolean): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}`,
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function buildClearSessionCookie(secure: boolean): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function extractSessionTokenFromRequest(request: Request): string | null {
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice('Bearer '.length).trim();
+    if (bearer.length >= 32) return bearer;
+  }
+
+  const cookieHeader = request.headers.get('cookie') || '';
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === SESSION_COOKIE_NAME) {
+      const value = decodeURIComponent(part.slice(idx + 1).trim());
+      if (value.length >= 32) return value;
+    }
+  }
+  return null;
+}
+
+export function generateReferralCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(6);
+  let out = 'REF-';
+  for (let i = 0; i < 6; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+export async function ensurePlatformExtensionsSchema(client: Client): Promise<void> {
+  await client.batch(
+    [
+      `CREATE TABLE IF NOT EXISTS courses (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        level TEXT NOT NULL,
+        context TEXT NOT NULL DEFAULT 'escolar',
+        institution TEXT NOT NULL DEFAULT '',
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_courses_user ON courses(user_id, updated_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS calendar_events (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        event_date TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'clase',
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_calendar_events_user ON calendar_events(user_id, event_date ASC)`,
+      `CREATE TABLE IF NOT EXISTS annual_units (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        year INTEGER NOT NULL,
+        semester INTEGER NOT NULL DEFAULT 1,
+        title TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_annual_units_user ON annual_units(user_id, year DESC, semester ASC)`,
+      `CREATE TABLE IF NOT EXISTS collab_rooms (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        collaborator_ids_json TEXT NOT NULL DEFAULT '[]',
+        plan_json TEXT NOT NULL,
+        last_activity TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_collab_rooms_updated ON collab_rooms(updated_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS collab_messages (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        sender_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        section_tag TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (room_id) REFERENCES collab_rooms(id) ON DELETE CASCADE,
+        FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_collab_messages_room ON collab_messages(room_id, created_at ASC)`,
+      `CREATE TABLE IF NOT EXISTS email_verification_codes (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_email_codes_lookup ON email_verification_codes(email, purpose, created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS referrals (
+        id TEXT PRIMARY KEY,
+        referrer_user_id TEXT NOT NULL,
+        referred_user_id TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'registered',
+        created_at TEXT NOT NULL,
+        qualified_at TEXT,
+        rewarded_at TEXT,
+        FOREIGN KEY (referrer_user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (referred_user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_user_id, status)`,
+      `CREATE TABLE IF NOT EXISTS analytics_events (
+        id TEXT PRIMARY KEY,
+        user_id TEXT,
+        event_name TEXT NOT NULL,
+        meta_json TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_analytics_events_created ON analytics_events(created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS client_error_logs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT,
+        source TEXT NOT NULL,
+        message TEXT NOT NULL,
+        route TEXT,
+        stack_snippet TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_client_error_logs_created ON client_error_logs(created_at DESC)`,
+    ],
+    'write'
+  );
+
+  const userMigrations = [
+    `ALTER TABLE users ADD COLUMN avatar_url TEXT`,
+    `ALTER TABLE users ADD COLUMN institution_subtitle TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN institution_logo_url TEXT`,
+    `ALTER TABLE users ADD COLUMN institution_accent_color TEXT NOT NULL DEFAULT '#E8EE63'`,
+    `ALTER TABLE users ADD COLUMN referral_code TEXT`,
+    `ALTER TABLE users ADD COLUMN referred_by_user_id TEXT`,
+    `ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
+  ];
+
+  for (const stmt of userMigrations) {
+    try {
+      await client.execute(stmt);
+    } catch {
+      // Column or index already exists
+    }
+  }
+
+  // Backfill referral_code for existing accounts
+  try {
+    const missing = await client.execute({
+      sql: `SELECT id FROM users WHERE referral_code IS NULL OR referral_code = '' LIMIT 100`,
+      args: [],
+    });
+    for (const row of missing.rows) {
+      const uid = String(row.id);
+      const code = generateReferralCode();
+      try {
+        await client.execute({
+          sql: `UPDATE users SET referral_code = ? WHERE id = ? AND (referral_code IS NULL OR referral_code = '')`,
+          args: [code, uid],
+        });
+      } catch {
+        // Ignore rare collision
+      }
+    }
+  } catch {
+    // Non-blocking backfill
+  }
+}
+
+export function isTransactionalEmailConfigured(_env: EmailEnv): boolean {
+  return false;
+}
+
+export async function sendTransactionalEmail(
+  _env: EmailEnv,
+  _params: { to: string; subject: string; html: string; text: string }
+): Promise<{ sent: boolean; configured: boolean; error?: string }> {
+  return { sent: false, configured: false };
+}
+
+function buildEmailLayout(title: string, bodyHtml: string): string {
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e8eaf0; border-radius: 20px; overflow: hidden;">
+      <div style="background: #E8EE63; padding: 24px 28px; color: #111214;">
+        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em;">PlanEFIcador</div>
+        <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25;">${escapeHtml(title)}</h1>
+      </div>
+      <div style="padding: 26px 28px; color: #1f2329; font-size: 15px; line-height: 1.6;">
+        ${bodyHtml}
+      </div>
+      <div style="padding: 16px 28px; background: #f6f7f9; color: #6b7280; font-size: 12px;">
+        PlanEFIcador · Planificación docente de Educación Física y entrenamiento deportivo.
+      </div>
+    </div>
+  `.trim();
+}
+
+export async function createAndSendEmailOtp(
+  client: Client,
+  env: EmailEnv,
+  params: { email: string; purpose: 'register' | 'password_reset'; recipientName?: string }
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (!isTransactionalEmailConfigured(env)) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'El envío automático de códigos al correo requiere configurar RESEND_API_KEY en el servidor. Mientras tanto, los correos institucionales @ufromail.cl pueden registrarse de forma directa.',
+    };
+  }
+
+  const normalizedEmail = normalizeEmail(params.email);
+  const codeNumber = crypto.randomInt(100000, 1000000);
+  const rawCode = String(codeNumber);
+  const salt = crypto.randomBytes(12).toString('hex');
+  const codeDigest = crypto
+    .createHash('sha256')
+    .update(`${salt}:${normalizedEmail}:${params.purpose}:${rawCode}`)
+    .digest('hex');
+  const storedHash = `${salt}$${codeDigest}`;
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MS).toISOString();
+
+  await client.execute({
+    sql: `INSERT INTO email_verification_codes (id, email, purpose, code_hash, attempts, expires_at, created_at)
+          VALUES (?, ?, ?, ?, 0, ?, ?)`,
+    args: [`otp_${crypto.randomUUID()}`, normalizedEmail, params.purpose, storedHash, expiresAt, now.toISOString()],
+  });
+
+  const isReset = params.purpose === 'password_reset';
+  const subject = isReset
+    ? 'Código para recuperar tu contraseña en PlanEFIcador'
+    : 'Tu código de verificación en PlanEFIcador';
+  const heading = isReset ? 'Recuperación de contraseña' : 'Verifica tu correo electrónico';
+  const greeting = params.recipientName ? `Hola ${escapeHtml(params.recipientName)},` : 'Hola,';
+
+  const html = buildEmailLayout(
+    heading,
+    `
+      <p style="margin-top: 0;">${greeting}</p>
+      <p>${
+        isReset
+          ? 'Usa este código de 6 dígitos para definir una nueva contraseña en PlanEFIcador:'
+          : 'Ingresa este código de 6 dígitos para completar tu registro en PlanEFIcador:'
+      }</p>
+      <div style="margin: 22px 0; text-align: center; background: #111214; color: #E8EE63; font-size: 32px; font-weight: 800; letter-spacing: 8px; padding: 18px 14px; border-radius: 14px;">
+        ${rawCode}
+      </div>
+      <p style="font-size: 13px; color: #6b7280;">Este código vence en 15 minutos. Si no solicitaste este correo, puedes ignorarlo con seguridad.</p>
+    `
+  );
+
+  const text = `${heading}\n\nTu código de 6 dígitos en PlanEFIcador es: ${rawCode}\nVence en 15 minutos.`;
+
+  const delivery = await sendTransactionalEmail(env, {
+    to: normalizedEmail,
+    subject,
+    html,
+    text,
+  });
+
+  if (!delivery.sent) {
+    return {
+      ok: false,
+      status: 502,
+      error: 'No pudimos enviar el correo con tu código en este momento. Intenta nuevamente en unos segundos.',
+    };
+  }
+
+  return { ok: true };
+}
+
+export async function verifyAndConsumeEmailOtp(
+  client: Client,
+  params: { email: string; purpose: 'register' | 'password_reset'; code: string }
+): Promise<{ valid: true } | { valid: false; reason: string }> {
+  const normalizedEmail = normalizeEmail(params.email);
+  const cleanedCode = params.code.trim();
+  if (!isValidSixDigitCode(cleanedCode)) {
+    return { valid: false, reason: 'Ingresa el código numérico de 6 dígitos enviado a tu correo.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const res = await client.execute({
+    sql: `SELECT id, code_hash, attempts, expires_at
+          FROM email_verification_codes
+          WHERE email = ? AND purpose = ? AND used_at IS NULL AND expires_at > ?
+          ORDER BY created_at DESC
+          LIMIT 1`,
+    args: [normalizedEmail, params.purpose, nowIso],
+  });
+
+  if (res.rows.length === 0) {
+    return {
+      valid: false,
+      reason: 'El código expiró o no existe. Solicita un nuevo código de 6 dígitos.',
+    };
+  }
+
+  const row = res.rows[0];
+  const id = String(row.id);
+  const attempts = Number(row.attempts || 0);
+  if (attempts >= OTP_MAX_ATTEMPTS) {
+    return {
+      valid: false,
+      reason: 'Superaste el máximo de intentos para este código. Solicita uno nuevo.',
+    };
+  }
+
+  const stored = String(row.code_hash || '');
+  const [salt, expectedHex] = stored.split('$');
+  if (!salt || !expectedHex) {
+    return { valid: false, reason: 'Código inválido. Solicita uno nuevo.' };
+  }
+
+  const actualHex = crypto
+    .createHash('sha256')
+    .update(`${salt}:${normalizedEmail}:${params.purpose}:${cleanedCode}`)
+    .digest('hex');
+
+  const isMatch =
+    actualHex.length === expectedHex.length &&
+    crypto.timingSafeEqual(Buffer.from(actualHex, 'hex'), Buffer.from(expectedHex, 'hex'));
+
+  if (!isMatch) {
+    await client.execute({
+      sql: `UPDATE email_verification_codes SET attempts = attempts + 1 WHERE id = ?`,
+      args: [id],
+    });
+    return { valid: false, reason: 'El código ingresado no coincide. Revisa tu correo e intenta nuevamente.' };
+  }
+
+  await client.execute({
+    sql: `UPDATE email_verification_codes SET used_at = ? WHERE id = ?`,
+    args: [nowIso, id],
+  });
+  return { valid: true };
+}
+
+export async function sendWelcomeEmailAsync(env: EmailEnv, to: string, name: string): Promise<void> {
+  if (!isTransactionalEmailConfigured(env)) return;
+  await sendTransactionalEmail(env, {
+    to,
+    subject: '¡Bienvenido/a a PlanEFIcador!',
+    html: buildEmailLayout(
+      `¡Te damos la bienvenida, ${name}!`,
+      `
+        <p style="margin-top: 0;">Tu cuenta docente en PlanEFIcador ya está activa y sincronizada en la nube.</p>
+        <p>Ya puedes crear planificaciones alineadas al currículum MINEDUC, generar rúbricas con escala chilena, armar tu planificación anual y compartir recursos con colegas.</p>
+      `
+    ),
+    text: `¡Bienvenido/a ${name} a PlanEFIcador! Tu cuenta ya está activa y sincronizada en la nube.`,
+  });
+}
+
+export async function sendPaymentReceiptEmailAsync(
+  env: EmailEnv,
+  params: { to: string; name: string; tier: string; amountCLP: number; billingLabel: string }
+): Promise<void> {
+  if (!isTransactionalEmailConfigured(env)) return;
+  const formatted = `$${Math.round(params.amountCLP).toLocaleString('es-CL')} CLP`;
+  await sendTransactionalEmail(env, {
+    to: params.to,
+    subject: `Plan ${params.tier.toUpperCase()} activado en PlanEFIcador`,
+    html: buildEmailLayout(
+      `¡Tu Plan ${params.tier.toUpperCase()} ya está activo!`,
+      `
+        <p style="margin-top: 0;">Hola ${escapeHtml(params.name)},</p>
+        <p>Confirmamos la activación de tu <strong>Plan ${escapeHtml(params.tier.toUpperCase())}</strong> (${escapeHtml(params.billingLabel)}) por <strong>${formatted}</strong>.</p>
+        <p>Todas las funciones de tu plan ya se encuentran desbloqueadas en tu cuenta.</p>
+      `
+    ),
+    text: `Hola ${params.name}, tu Plan ${params.tier.toUpperCase()} (${params.billingLabel}) por ${formatted} ya está activo en PlanEFIcador.`,
+  });
+}
+
+export async function recordAnalyticsEvent(
+  client: Client,
+  params: { userId?: string | null; eventName: string; meta?: Record<string, unknown> }
+): Promise<void> {
+  if (!ALLOWED_ANALYTICS_EVENTS.has(params.eventName)) return;
+  try {
+    await client.execute({
+      sql: `INSERT INTO analytics_events (id, user_id, event_name, meta_json, created_at)
+            VALUES (?, ?, ?, ?, ?)`,
+      args: [
+        `evt_${crypto.randomUUID()}`,
+        params.userId || null,
+        params.eventName,
+        params.meta ? JSON.stringify(params.meta).slice(0, 600) : null,
+        new Date().toISOString(),
+      ],
+    });
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
+export async function recordClientError(
+  client: Client,
+  params: {
+    userId?: string | null;
+    source: string;
+    message: string;
+    route?: string;
+    stackSnippet?: string;
+  }
+): Promise<void> {
+  try {
+    await client.execute({
+      sql: `INSERT INTO client_error_logs (id, user_id, source, message, route, stack_snippet, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        `err_${crypto.randomUUID()}`,
+        params.userId || null,
+        params.source.slice(0, 40),
+        params.message.slice(0, 400),
+        params.route ? params.route.slice(0, 160) : null,
+        params.stackSnippet ? params.stackSnippet.slice(0, 600) : null,
+        new Date().toISOString(),
+      ],
+    });
+  } catch {
+    // Never fail caller when logging errors
+  }
+}
+
+export async function maybeQualifyReferralAndReward(
+  client: Client,
+  referredUserId: string,
+  env: EmailEnv
+): Promise<void> {
+  try {
+    const refRes = await client.execute({
+      sql: `SELECT id, referrer_user_id, status FROM referrals WHERE referred_user_id = ? LIMIT 1`,
+      args: [referredUserId],
+    });
+    if (refRes.rows.length === 0) return;
+
+    const row = refRes.rows[0];
+    if (String(row.status) !== 'registered') return;
+
+    const now = new Date().toISOString();
+    const referrerId = String(row.referrer_user_id);
+
+    await client.execute({
+      sql: `UPDATE referrals SET status = 'qualified', qualified_at = ? WHERE id = ?`,
+      args: [now, String(row.id)],
+    });
+
+    const unrewardedRes = await client.execute({
+      sql: `SELECT id FROM referrals
+            WHERE referrer_user_id = ? AND status = 'qualified'
+            ORDER BY qualified_at ASC
+            LIMIT 3`,
+      args: [referrerId],
+    });
+
+    if (unrewardedRes.rows.length < 3) return;
+
+    const idsToReward = unrewardedRes.rows.map((r) => String(r.id));
+    const userRes = await client.execute({
+      sql: `SELECT id, email, name, subscription_tier, role_mode, subscription_renews_at FROM users WHERE id = ? LIMIT 1`,
+      args: [referrerId],
+    });
+    if (userRes.rows.length === 0) return;
+
+    const u = userRes.rows[0];
+    const currentTier = String(u.subscription_tier || 'free') as SubscriptionTier;
+    const targetTier: SubscriptionTier = currentTier === 'pro' ? 'pro' : 'plus';
+    const currentRenewsAt = u.subscription_renews_at ? String(u.subscription_renews_at) : null;
+    const baseFrom =
+      currentRenewsAt && !isSubscriptionExpired(currentRenewsAt, now) ? currentRenewsAt : now;
+    const nextRenewsAt = computeNextMonthlyRenewalISO(baseFrom, 1);
+    const nextRole = resolveEffectiveRoleMode(
+      String(u.role_mode || 'docente') as UserRoleMode,
+      targetTier
+    );
+
+    await client.batch(
+      [
+        ...idsToReward.map((rid) => ({
+          sql: `UPDATE referrals SET status = 'rewarded', rewarded_at = ? WHERE id = ?`,
+          args: [now, rid],
+        })),
+        {
+          sql: `UPDATE users
+                SET subscription_tier = ?,
+                    role_mode = ?,
+                    subscription_status = 'active',
+                    subscription_provider = COALESCE(subscription_provider, 'referral_reward'),
+                    subscription_renews_at = ?,
+                    updated_at = ?
+                WHERE id = ?`,
+          args: [targetTier, nextRole, nextRenewsAt, now, referrerId],
+        },
+      ],
+      'write'
+    );
+  } catch {
+    // Never interrupt plan saving on referral bonus errors
+  }
+}
+
+export async function handlePublicCatalogRequest(
+  request: Request,
+  client: Client,
+  pathname: string
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (pathname === '/api/public/catalog' && request.method.toUpperCase() === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80);
+    const level = (url.searchParams.get('level') || '').trim();
+    const context = (url.searchParams.get('context') || '').trim();
+
+    const res = await client.execute({
+      sql: `SELECT p.id, p.user_id AS author_id, p.payload_json, p.updated_at,
+                   u.name AS author_name, u.handle AS author_handle, u.institution AS author_institution,
+                   u.avatar_initials AS author_initials, u.avatar_color AS author_color, u.avatar_url AS author_avatar_url
+            FROM lesson_plans p
+            INNER JOIN users u ON u.id = p.user_id
+            WHERE p.is_public = 1
+            ORDER BY p.updated_at DESC
+            LIMIT 120`,
+      args: [],
+    });
+
+    const items: CatalogPlanItem[] = [];
+    const seenKeys = new Set<string>();
+    for (const row of res.rows) {
+      try {
+        const plan = JSON.parse(String(row.payload_json || '{}')) as LessonPlan;
+        plan.id = String(row.id);
+        plan.isPublic = true;
+        plan.updatedAt = String(row.updated_at || plan.updatedAt || '');
+
+        if (level && level !== 'Todos' && plan.level !== level) continue;
+        if (context && context !== 'todos' && plan.context !== context) continue;
+        if (q) {
+          const hay = [
+            plan.title,
+            plan.level,
+            plan.subject,
+            plan.unidad,
+            plan.objetivoClase,
+            plan.oaCodes.join(' '),
+            String(row.author_name || ''),
+            String(row.author_institution || ''),
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) continue;
+        }
+
+        const dedupKey = `${(plan.title || '').trim().toLowerCase()}::${(plan.objetivoClase || '').trim().toLowerCase().slice(0, 80)}`;
+        if (seenKeys.has(dedupKey)) continue;
+        seenKeys.add(dedupKey);
+
+        items.push({
+          id: plan.id,
+          plan,
+          authorId: String(row.author_id || ''),
+          authorName: String(row.author_name || 'Docente'),
+          authorHandle: String(row.author_handle || '@docente'),
+          authorInstitution: String(row.author_institution || 'PlanEFIcador'),
+          authorInitials: String(row.author_initials || 'PE'),
+          authorColor: String(row.author_color || '#111214'),
+          authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,
+          updatedAt: plan.updatedAt,
+        });
+      } catch {
+        // Skip invalid payload
+      }
+    }
+
+    return jsonResp({ items: items.slice(0, 60) });
+  }
+
+  const singleMatch = pathname.match(/^\/api\/public\/catalog\/([^/]+)$/);
+  if (singleMatch && request.method.toUpperCase() === 'GET') {
+    const planId = decodeURIComponent(singleMatch[1]).trim();
+    const res = await client.execute({
+      sql: `SELECT p.id, p.user_id AS author_id, p.payload_json, p.updated_at,
+                   u.name AS author_name, u.handle AS author_handle, u.institution AS author_institution,
+                   u.avatar_initials AS author_initials, u.avatar_color AS author_color, u.avatar_url AS author_avatar_url
+            FROM lesson_plans p
+            INNER JOIN users u ON u.id = p.user_id
+            WHERE p.id = ? AND p.is_public = 1
+            LIMIT 1`,
+      args: [planId],
+    });
+    if (res.rows.length === 0) {
+      return jsonResp({ error: 'Planificación pública no encontrada.' }, 404);
+    }
+    const row = res.rows[0];
+    const plan = JSON.parse(String(row.payload_json || '{}')) as LessonPlan;
+    plan.id = String(row.id);
+    plan.isPublic = true;
+    plan.updatedAt = String(row.updated_at || plan.updatedAt || '');
+
+    const item: CatalogPlanItem = {
+      id: plan.id,
+      plan,
+      authorId: String(row.author_id || ''),
+      authorName: String(row.author_name || 'Docente'),
+      authorHandle: String(row.author_handle || '@docente'),
+      authorInstitution: String(row.author_institution || 'PlanEFIcador'),
+      authorInitials: String(row.author_initials || 'PE'),
+      authorColor: String(row.author_color || '#111214'),
+      authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,
+      updatedAt: plan.updatedAt,
+    };
+    return jsonResp({ item });
+  }
+
+  return null;
+}
+
+export async function handleSitemapRequest(
+  request: Request,
+  client: Client,
+  appUrl?: string
+): Promise<Response> {
+  let origin = 'https://planeficador.cl';
+  const configured = (appUrl || '').trim();
+  if (configured && /^https?:\/\//i.test(configured) && !configured.startsWith('MY_')) {
+    try {
+      origin = new URL(configured).origin;
+    } catch {
+      origin = new URL(request.url).origin;
+    }
+  } else {
+    try {
+      origin = new URL(request.url).origin;
+    } catch {
+      // keep default
+    }
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const urls: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [
+    { loc: `${origin}/`, lastmod: today, changefreq: 'weekly', priority: '1.0' },
+    { loc: `${origin}/catalogo`, lastmod: today, changefreq: 'daily', priority: '0.9' },
+    { loc: `${origin}/privacidad`, lastmod: today, changefreq: 'monthly', priority: '0.4' },
+    { loc: `${origin}/terminos`, lastmod: today, changefreq: 'monthly', priority: '0.4' },
+  ];
+
+  try {
+    const [plansRes, profilesRes] = await Promise.all([
+      client.execute({
+        sql: `SELECT id, updated_at FROM lesson_plans WHERE is_public = 1 ORDER BY updated_at DESC LIMIT 200`,
+        args: [],
+      }),
+      client.execute({
+        sql: `SELECT DISTINCT u.handle, u.updated_at
+              FROM users u
+              INNER JOIN lesson_plans p ON p.user_id = u.id AND p.is_public = 1
+              ORDER BY u.updated_at DESC
+              LIMIT 100`,
+        args: [],
+      }),
+    ]);
+
+    for (const row of plansRes.rows) {
+      const id = encodeURIComponent(String(row.id));
+      const lastmod = String(row.updated_at || today).slice(0, 10);
+      urls.push({
+        loc: `${origin}/catalogo/${id}`,
+        lastmod,
+        changefreq: 'weekly',
+        priority: '0.8',
+      });
+    }
+
+    for (const row of profilesRes.rows) {
+      const slug = String(row.handle || '').replace(/^@/, '');
+      if (!slug) continue;
+      const lastmod = String(row.updated_at || today).slice(0, 10);
+      urls.push({
+        loc: `${origin}/u/${encodeURIComponent(slug)}`,
+        lastmod,
+        changefreq: 'weekly',
+        priority: '0.6',
+      });
+    }
+  } catch {
+    // Still return core static URLs if DB query fails
+  }
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls
+  .map(
+    (entry) => `  <url>
+    <loc>${escapeXml(entry.loc)}</loc>
+    <lastmod>${escapeXml(entry.lastmod)}</lastmod>
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
+  </url>`
+  )
+  .join('\n')}
+</urlset>`;
+
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=600',
+    },
+  });
+}
+
+function sanitizeCourse(raw: Partial<Course>, fallbackId: string): Course {
+  return {
+    id: String(raw.id || fallbackId).slice(0, 120),
+    name: String(raw.name || 'Curso sin nombre').trim().slice(0, 100),
+    level: (raw.level || '5° Básico') as Course['level'],
+    context: raw.context === 'academia' ? 'academia' : 'escolar',
+    institution: String(raw.institution || '').trim().slice(0, 120),
+    schedule: Array.isArray(raw.schedule)
+      ? raw.schedule.slice(0, 30).map((slot, idx) => {
+          const day = Number(slot?.dayOfWeek);
+          const safeDay = (day >= 1 && day <= 7 ? Math.round(day) : 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+          return {
+            id: String(slot?.id || `slot-${idx}`).slice(0, 80),
+            dayOfWeek: safeDay,
+            startTime: String(slot?.startTime || '08:00').slice(0, 16),
+            endTime: String(slot?.endTime || '09:30').slice(0, 16),
+            location: String(slot?.location || '').slice(0, 120),
+          };
+        })
+      : [],
+    students: Array.isArray(raw.students)
+      ? raw.students.slice(0, 120).map((s, idx) => ({
+          id: String(s?.id || `st-${idx}`).slice(0, 80),
+          name: String(s?.name || 'Estudiante').slice(0, 100),
+          identifier: String(s?.identifier || '').slice(0, 40),
+          attendancePct: Math.max(0, Math.min(100, Number(s?.attendancePct ?? 100))),
+          notes: String(s?.notes || '').slice(0, 400),
+          grades: Array.isArray(s?.grades)
+            ? s.grades.slice(0, 40).map((g, gi) => ({
+                id: String(g?.id || `g-${gi}`).slice(0, 80),
+                title: String(g?.title || 'Evaluación').slice(0, 100),
+                date: String(g?.date || '').slice(0, 30),
+                score: Math.max(1, Math.min(7, Number(g?.score ?? 4))),
+                category:
+                  g?.category === 'Teórica' ||
+                  g?.category === 'Actitudinal' ||
+                  g?.category === 'Test Físico'
+                    ? g.category
+                    : 'Práctica',
+              }))
+            : [],
+        }))
+      : [],
+  };
+}
+
+function sanitizeCalendarEvent(raw: Partial<CalendarEvent>, fallbackId: string): CalendarEvent {
+  return {
+    id: String(raw.id || fallbackId).slice(0, 120),
+    title: String(raw.title || 'Actividad').trim().slice(0, 160),
+    date: String(raw.date || new Date().toISOString().slice(0, 10)).slice(0, 30),
+    startTime: String(raw.startTime || '09:00').slice(0, 16),
+    endTime: String(raw.endTime || '10:30').slice(0, 16),
+    courseId: raw.courseId ? String(raw.courseId).slice(0, 120) : undefined,
+    planId: raw.planId ? String(raw.planId).slice(0, 120) : undefined,
+    type:
+      raw.type === 'examen' ||
+      raw.type === 'entrenamiento' ||
+      raw.type === 'recordatorio'
+        ? raw.type
+        : 'clase',
+    notes: String(raw.notes || '').slice(0, 1000),
+    reminderDaysBefore: Math.max(0, Math.min(30, Math.round(Number(raw.reminderDaysBefore ?? 1)))),
+    completed: Boolean(raw.completed),
+  };
+}
+
+function sanitizeAnnualUnit(raw: Partial<AnnualUnit>, fallbackId: string): AnnualUnit {
+  const year = Number(raw.year);
+  const startMonth = Math.max(1, Math.min(12, Math.round(Number(raw.startMonth || 3))));
+  const endMonth = Math.max(startMonth, Math.min(12, Math.round(Number(raw.endMonth || startMonth))));
+  const planned = Math.max(1, Math.min(80, Math.round(Number(raw.plannedSessions || 8))));
+  const now = new Date().toISOString();
+
+  return {
+    id: String(raw.id || fallbackId).slice(0, 120),
+    year: Number.isFinite(year) && year >= 2020 && year <= 2035 ? Math.round(year) : new Date().getFullYear(),
+    semester: raw.semester === 2 ? 2 : 1,
+    title: String(raw.title || 'Unidad sin título').trim().slice(0, 140),
+    level: (raw.level || '5° Básico') as AnnualUnit['level'],
+    subject: (raw.subject || 'Educación Física y Salud') as AnnualUnit['subject'],
+    courseId: raw.courseId ? String(raw.courseId).slice(0, 120) : '',
+    startMonth,
+    endMonth,
+    oaCodes: Array.isArray(raw.oaCodes)
+      ? raw.oaCodes.map((c) => String(c).slice(0, 40)).slice(0, 20)
+      : [],
+    objectivesSummary: String(raw.objectivesSummary || '').slice(0, 1200),
+    assessmentStrategy: String(raw.assessmentStrategy || '').slice(0, 400),
+    plannedSessions: planned,
+    linkedPlanIds: Array.isArray(raw.linkedPlanIds)
+      ? raw.linkedPlanIds.map((p) => String(p).slice(0, 120)).slice(0, 50)
+      : [],
+    color: String(raw.color || '#E8EE63').slice(0, 20),
+    updatedAt: now,
+  };
+}
+
+export async function handleWorkspaceCloudRequest(params: {
+  request: Request;
+  client: Client;
+  user: AuthUser;
+  pathname: string;
+  readJsonBody: (req: Request) => Promise<Record<string, unknown>>;
+  formatRelativeTimeEs: (iso: string) => string;
+}): Promise<Response | null> {
+  const { request, client, user, pathname, readJsonBody, formatRelativeTimeEs } = params;
+  const method = request.method.toUpperCase();
+
+  // --- COURSES CRUD ---
+  if (pathname === '/api/courses' && method === 'GET') {
+    const res = await client.execute({
+      sql: `SELECT id, payload_json FROM courses WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100`,
+      args: [user.id],
+    });
+    const courses: Course[] = [];
+    for (const row of res.rows) {
+      try {
+        const parsed = JSON.parse(String(row.payload_json || '{}')) as Course;
+        parsed.id = String(row.id);
+        courses.push(parsed);
+      } catch {
+        // skip
+      }
+    }
+    return jsonResp({ courses });
+  }
+
+  const courseMatch = pathname.match(/^\/api\/courses\/([^/]+)$/);
+  if (courseMatch && method === 'PUT') {
+    const courseId = decodeURIComponent(courseMatch[1]).trim();
+    const ownerCheck = await client.execute({
+      sql: `SELECT user_id FROM courses WHERE id = ? LIMIT 1`,
+      args: [courseId],
+    });
+    if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
+      return jsonResp({ error: 'No tienes permiso para editar este curso.' }, 403);
+    }
+    const body = await readJsonBody(request);
+    const rawCourse = (body.course && typeof body.course === 'object' ? body.course : body) as Partial<Course>;
+    const course = sanitizeCourse(rawCourse, courseId);
+    course.id = courseId;
+    const now = new Date().toISOString();
+    await client.execute({
+      sql: `INSERT INTO courses (id, user_id, name, level, context, institution, payload_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              name = excluded.name,
+              level = excluded.level,
+              context = excluded.context,
+              institution = excluded.institution,
+              payload_json = excluded.payload_json,
+              updated_at = excluded.updated_at
+            WHERE courses.user_id = excluded.user_id`,
+      args: [course.id, user.id, course.name, course.level, course.context, course.institution, JSON.stringify(course), now, now],
+    });
+    await recordAnalyticsEvent(client, { userId: user.id, eventName: 'course_saved' });
+    return jsonResp({ course });
+  }
+
+  if (courseMatch && method === 'DELETE') {
+    const courseId = decodeURIComponent(courseMatch[1]).trim();
+    await client.execute({
+      sql: `DELETE FROM courses WHERE id = ? AND user_id = ?`,
+      args: [courseId, user.id],
+    });
+    return jsonResp({ ok: true, id: courseId });
+  }
+
+  // --- CALENDAR EVENTS CRUD ---
+  if (pathname === '/api/events' && method === 'GET') {
+    const res = await client.execute({
+      sql: `SELECT id, payload_json FROM calendar_events WHERE user_id = ? ORDER BY event_date ASC LIMIT 250`,
+      args: [user.id],
+    });
+    const events: CalendarEvent[] = [];
+    for (const row of res.rows) {
+      try {
+        const parsed = JSON.parse(String(row.payload_json || '{}')) as CalendarEvent;
+        parsed.id = String(row.id);
+        events.push(parsed);
+      } catch {
+        // skip
+      }
+    }
+    return jsonResp({ events });
+  }
+
+  const eventMatch = pathname.match(/^\/api\/events\/([^/]+)$/);
+  if (eventMatch && method === 'PUT') {
+    const eventId = decodeURIComponent(eventMatch[1]).trim();
+    const ownerCheck = await client.execute({
+      sql: `SELECT user_id FROM calendar_events WHERE id = ? LIMIT 1`,
+      args: [eventId],
+    });
+    if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
+      return jsonResp({ error: 'No tienes permiso para editar este evento.' }, 403);
+    }
+    const body = await readJsonBody(request);
+    const rawEvent = (body.event && typeof body.event === 'object' ? body.event : body) as Partial<CalendarEvent>;
+    const event = sanitizeCalendarEvent(rawEvent, eventId);
+    event.id = eventId;
+    const now = new Date().toISOString();
+    await client.execute({
+      sql: `INSERT INTO calendar_events (id, user_id, title, event_date, type, payload_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              title = excluded.title,
+              event_date = excluded.event_date,
+              type = excluded.type,
+              payload_json = excluded.payload_json,
+              updated_at = excluded.updated_at
+            WHERE calendar_events.user_id = excluded.user_id`,
+      args: [event.id, user.id, event.title, event.date, event.type, JSON.stringify(event), now, now],
+    });
+    return jsonResp({ event });
+  }
+
+  if (eventMatch && method === 'DELETE') {
+    const eventId = decodeURIComponent(eventMatch[1]).trim();
+    await client.execute({
+      sql: `DELETE FROM calendar_events WHERE id = ? AND user_id = ?`,
+      args: [eventId, user.id],
+    });
+    return jsonResp({ ok: true, id: eventId });
+  }
+
+  // --- ANNUAL UNITS CRUD ---
+  if (pathname === '/api/annual-units' && method === 'GET') {
+    const res = await client.execute({
+      sql: `SELECT id, payload_json, updated_at FROM annual_units WHERE user_id = ? ORDER BY year DESC, semester ASC, updated_at DESC LIMIT 120`,
+      args: [user.id],
+    });
+    const units: AnnualUnit[] = [];
+    for (const row of res.rows) {
+      try {
+        const parsed = JSON.parse(String(row.payload_json || '{}')) as AnnualUnit;
+        parsed.id = String(row.id);
+        parsed.updatedAt = String(row.updated_at || parsed.updatedAt || '');
+        units.push(parsed);
+      } catch {
+        // skip
+      }
+    }
+    return jsonResp({ units });
+  }
+
+  const unitMatch = pathname.match(/^\/api\/annual-units\/([^/]+)$/);
+  if (unitMatch && method === 'PUT') {
+    const unitId = decodeURIComponent(unitMatch[1]).trim();
+    const ownerCheck = await client.execute({
+      sql: `SELECT user_id FROM annual_units WHERE id = ? LIMIT 1`,
+      args: [unitId],
+    });
+    if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
+      return jsonResp({ error: 'No tienes permiso para editar esta unidad anual.' }, 403);
+    }
+    const body = await readJsonBody(request);
+    const rawUnit = (body.unit && typeof body.unit === 'object' ? body.unit : body) as Partial<AnnualUnit>;
+    const unit = sanitizeAnnualUnit(rawUnit, unitId);
+    unit.id = unitId;
+    await client.execute({
+      sql: `INSERT INTO annual_units (id, user_id, year, semester, title, payload_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              year = excluded.year,
+              semester = excluded.semester,
+              title = excluded.title,
+              payload_json = excluded.payload_json,
+              updated_at = excluded.updated_at
+            WHERE annual_units.user_id = excluded.user_id`,
+      args: [unit.id, user.id, unit.year, unit.semester, unit.title, JSON.stringify(unit), unit.updatedAt, unit.updatedAt],
+    });
+    await recordAnalyticsEvent(client, { userId: user.id, eventName: 'annual_unit_saved' });
+    return jsonResp({ unit });
+  }
+
+  if (unitMatch && method === 'DELETE') {
+    const unitId = decodeURIComponent(unitMatch[1]).trim();
+    await client.execute({
+      sql: `DELETE FROM annual_units WHERE id = ? AND user_id = ?`,
+      args: [unitId, user.id],
+    });
+    return jsonResp({ ok: true, id: unitId });
+  }
+
+  // --- MULTI-USER COLLABORATIVE ROOMS ---
+  if (pathname === '/api/collab/rooms' && method === 'GET') {
+    const roomsRes = await client.execute({
+      sql: `SELECT id, owner_id, title, collaborator_ids_json, plan_json, last_activity, updated_at
+            FROM collab_rooms
+            WHERE owner_id = ? OR collaborator_ids_json LIKE ?
+            ORDER BY updated_at DESC
+            LIMIT 40`,
+      args: [user.id, `%"${user.id}"%`],
+    });
+
+    const rooms: CollabRoom[] = [];
+    for (const row of roomsRes.rows) {
+      try {
+        const roomId = String(row.id);
+        const collaboratorIds = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
+        if (String(row.owner_id) !== user.id && !collaboratorIds.includes(user.id)) continue;
+
+        const plan = JSON.parse(String(row.plan_json || '{}')) as LessonPlan;
+        const msgRes = await client.execute({
+          sql: `SELECT m.id, m.sender_id, m.text, m.section_tag, m.created_at,
+                       u.name AS sender_name, u.avatar_initials AS sender_initials,
+                       u.avatar_color AS sender_color, u.avatar_url AS sender_avatar_url
+                FROM collab_messages m
+                INNER JOIN users u ON u.id = m.sender_id
+                WHERE m.room_id = ?
+                ORDER BY m.created_at ASC
+                LIMIT 100`,
+          args: [roomId],
+        });
+
+        const messages: CollabChatMessage[] = msgRes.rows.map((m) => ({
+          id: String(m.id),
+          senderId: String(m.sender_id),
+          senderName: String(m.sender_name || 'Docente'),
+          senderInitials: String(m.sender_initials || 'PE'),
+          senderColor: String(m.sender_color || '#111214'),
+          senderAvatarUrl: m.sender_avatar_url ? String(m.sender_avatar_url) : null,
+          text: String(m.text),
+          sectionTag: m.section_tag ? String(m.section_tag) : undefined,
+          createdAt: formatRelativeTimeEs(String(m.created_at)),
+        }));
+
+        const updatedAtIso = String(row.updated_at || row.last_activity || new Date().toISOString());
+        rooms.push({
+          id: roomId,
+          ownerId: String(row.owner_id),
+          title: String(row.title),
+          collaboratorIds,
+          plan,
+          messages,
+          updatedAt: updatedAtIso,
+          lastActivity: formatRelativeTimeEs(updatedAtIso),
+        });
+      } catch {
+        // skip
+      }
+    }
+
+    return jsonResp({ rooms });
+  }
+
+  if (pathname === '/api/collab/rooms' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const title = String(body.title || '').trim().slice(0, 140);
+    const rawPlan = body.plan as LessonPlan | undefined;
+    const collaboratorIds = Array.isArray(body.collaboratorIds)
+      ? body.collaboratorIds.map((c) => String(c).slice(0, 120)).slice(0, 20)
+      : [];
+
+    if (!title || !rawPlan) {
+      return jsonResp({ error: 'Ingresa un título y una planificación base para crear la sala.' }, 400);
+    }
+
+    const roomId = `room_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await client.execute({
+      sql: `INSERT INTO collab_rooms (id, owner_id, title, collaborator_ids_json, plan_json, last_activity, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [roomId, user.id, title, JSON.stringify(collaboratorIds), JSON.stringify(rawPlan), now, now, now],
+    });
+
+    const introMsgId = `cmsg_${crypto.randomUUID()}`;
+    await client.execute({
+      sql: `INSERT INTO collab_messages (id, room_id, sender_id, text, section_tag, created_at)
+            VALUES (?, ?, ?, ?, 'Sala creada', ?)`,
+      args: [introMsgId, roomId, user.id, `Sala creada para planificar "${title}" en conjunto.`, now],
+    });
+
+    const room: CollabRoom = {
+      id: roomId,
+      ownerId: user.id,
+      title,
+      collaboratorIds,
+      plan: rawPlan,
+      messages: [
+        {
+          id: introMsgId,
+          senderId: user.id,
+          senderName: user.name,
+          senderInitials: user.avatarInitials,
+          senderColor: user.avatarColor,
+          senderAvatarUrl: user.avatarUrl || null,
+          text: `Sala creada para planificar "${title}" en conjunto.`,
+          sectionTag: 'Sala creada',
+          createdAt: 'Ahora',
+        },
+      ],
+      updatedAt: now,
+      lastActivity: 'Ahora',
+    };
+    return jsonResp({ room }, 201);
+  }
+
+  const collabRoomMatch = pathname.match(/^\/api\/collab\/rooms\/([^/]+)$/);
+  if (collabRoomMatch && method === 'PUT') {
+    const roomId = decodeURIComponent(collabRoomMatch[1]).trim();
+    const existing = await client.execute({
+      sql: `SELECT owner_id, collaborator_ids_json, title, plan_json FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    if (existing.rows.length === 0) {
+      return jsonResp({ error: 'Sala colaborativa no encontrada.' }, 404);
+    }
+    const row = existing.rows[0];
+    const currentCollabs = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
+    const isOwner = String(row.owner_id) === user.id;
+    const isMember = isOwner || currentCollabs.includes(user.id);
+    if (!isMember) {
+      return jsonResp({ error: 'No eres participante de esta sala colaborativa.' }, 403);
+    }
+
+    const body = await readJsonBody(request);
+    const nextTitle = typeof body.title === 'string' && body.title.trim()
+      ? body.title.trim().slice(0, 140)
+      : String(row.title);
+    const nextPlan = body.plan && typeof body.plan === 'object' ? body.plan : JSON.parse(String(row.plan_json));
+    const nextCollabs =
+      isOwner && Array.isArray(body.collaboratorIds)
+        ? body.collaboratorIds.map((c) => String(c).slice(0, 120)).slice(0, 20)
+        : currentCollabs;
+    const now = new Date().toISOString();
+
+    await client.execute({
+      sql: `UPDATE collab_rooms
+            SET title = ?, collaborator_ids_json = ?, plan_json = ?, last_activity = ?, updated_at = ?
+            WHERE id = ?`,
+      args: [nextTitle, JSON.stringify(nextCollabs), JSON.stringify(nextPlan), now, now, roomId],
+    });
+    return jsonResp({ ok: true, id: roomId, updatedAt: now });
+  }
+
+  if (collabRoomMatch && method === 'DELETE') {
+    const roomId = decodeURIComponent(collabRoomMatch[1]).trim();
+    await client.execute({
+      sql: `DELETE FROM collab_rooms WHERE id = ? AND owner_id = ?`,
+      args: [roomId, user.id],
+    });
+    return jsonResp({ ok: true, id: roomId });
+  }
+
+  const collabMsgMatch = pathname.match(/^\/api\/collab\/rooms\/([^/]+)\/messages$/);
+  if (collabMsgMatch && method === 'POST') {
+    const roomId = decodeURIComponent(collabMsgMatch[1]).trim();
+    const existing = await client.execute({
+      sql: `SELECT owner_id, collaborator_ids_json FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    if (existing.rows.length === 0) {
+      return jsonResp({ error: 'Sala no encontrada.' }, 404);
+    }
+    const row = existing.rows[0];
+    const collabs = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
+    if (String(row.owner_id) !== user.id && !collabs.includes(user.id)) {
+      return jsonResp({ error: 'No tienes acceso a esta sala.' }, 403);
+    }
+
+    const body = await readJsonBody(request);
+    const text = String(body.text || '').trim().slice(0, 1000);
+    const sectionTag = body.sectionTag ? String(body.sectionTag).trim().slice(0, 60) : undefined;
+    if (!text) {
+      return jsonResp({ error: 'Escribe un mensaje antes de enviar.' }, 400);
+    }
+
+    const msgId = `cmsg_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await client.batch(
+      [
+        {
+          sql: `INSERT INTO collab_messages (id, room_id, sender_id, text, section_tag, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)`,
+          args: [msgId, roomId, user.id, text, sectionTag || null, now],
+        },
+        {
+          sql: `UPDATE collab_rooms SET last_activity = ?, updated_at = ? WHERE id = ?`,
+          args: [now, now, roomId],
+        },
+      ],
+      'write'
+    );
+
+    const message: CollabChatMessage = {
+      id: msgId,
+      senderId: user.id,
+      senderName: user.name,
+      senderInitials: user.avatarInitials,
+      senderColor: user.avatarColor,
+      senderAvatarUrl: user.avatarUrl || null,
+      text,
+      sectionTag,
+      createdAt: 'Ahora',
+    };
+    return jsonResp({ message }, 201);
+  }
+
+  // --- REFERRALS SUMMARY ---
+  if (pathname === '/api/referrals/me' && method === 'GET') {
+    let referralCode = user.referralCode || '';
+    if (!referralCode) {
+      referralCode = generateReferralCode();
+      await client.execute({
+        sql: `UPDATE users SET referral_code = ? WHERE id = ?`,
+        args: [referralCode, user.id],
+      });
+    }
+
+    const res = await client.execute({
+      sql: `SELECT r.id, r.status, r.created_at, r.qualified_at,
+                   u.name AS referred_name, u.handle AS referred_handle
+            FROM referrals r
+            INNER JOIN users u ON u.id = r.referred_user_id
+            WHERE r.referrer_user_id = ?
+            ORDER BY r.created_at DESC
+            LIMIT 50`,
+      args: [user.id],
+    });
+
+    const entries: ReferralEntry[] = res.rows.map((r) => ({
+      id: String(r.id),
+      referredName: String(r.referred_name || 'Colega'),
+      referredHandle: String(r.referred_handle || '@docente'),
+      status:
+        r.status === 'rewarded'
+          ? 'rewarded'
+          : r.status === 'qualified'
+          ? 'qualified'
+          : 'registered',
+      createdAt: String(r.created_at),
+      qualifiedAt: r.qualified_at ? String(r.qualified_at) : null,
+    }));
+
+    const qualifiedOnly = entries.filter((e) => e.status === 'qualified').length;
+    const rewardedCount = entries.filter((e) => e.status === 'rewarded').length;
+    const summary: ReferralSummary = {
+      referralCode,
+      totalInvited: entries.length,
+      qualifiedCount: qualifiedOnly + rewardedCount,
+      rewardsEarned: Math.floor(rewardedCount / 3),
+      progressTowardNext: qualifiedOnly % 3,
+      nextRewardThreshold: 3,
+      referrals: entries,
+    };
+    return jsonResp(summary);
+  }
+
+  // --- TELEMETRY & PRODUCT METRICS (ADMIN DASHBOARD ONLY) ---
+  if (pathname === '/api/telemetry/event' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const eventName = String(body.eventName || '').trim();
+    const meta = body.meta && typeof body.meta === 'object' ? (body.meta as Record<string, unknown>) : undefined;
+    await recordAnalyticsEvent(client, { userId: user.id, eventName, meta });
+    return jsonResp({ ok: true });
+  }
+
+  if (pathname === '/api/admin/metrics' && method === 'GET') {
+    if (user.systemRole !== 'admin') {
+      return jsonResp({ error: 'Acceso restringido solo a cuentas administradoras.' }, 403);
+    }
+
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const [
+      usersCountRes,
+      paidCountRes,
+      plansCountRes,
+      publicPlansRes,
+      annualUnitsRes,
+      coursesRes,
+      calEventsRes,
+      collabRoomsRes,
+      referralsRes,
+      eventsRes,
+      errorsRes,
+    ] = await Promise.all([
+      client.execute({ sql: `SELECT COUNT(*) AS cnt FROM users`, args: [] }),
+      client.execute({
+        sql: `SELECT COUNT(*) AS cnt FROM users WHERE subscription_tier IN ('plus', 'pro')`,
+        args: [],
+      }),
+      client.execute({ sql: `SELECT COUNT(*) AS cnt FROM lesson_plans`, args: [] }),
+      client.execute({ sql: `SELECT COUNT(*) AS cnt FROM lesson_plans WHERE is_public = 1`, args: [] }),
+      client.execute({ sql: `SELECT COUNT(*) AS cnt FROM annual_units`, args: [] }),
+      client.execute({ sql: `SELECT COUNT(*) AS cnt FROM courses`, args: [] }),
+      client.execute({ sql: `SELECT COUNT(*) AS cnt FROM calendar_events`, args: [] }),
+      client.execute({ sql: `SELECT COUNT(*) AS cnt FROM collab_rooms`, args: [] }),
+      client.execute({
+        sql: `SELECT COUNT(*) AS cnt FROM referrals WHERE status IN ('qualified', 'rewarded')`,
+        args: [],
+      }),
+      client.execute({
+        sql: `SELECT event_name, COUNT(*) AS cnt
+              FROM analytics_events
+              WHERE created_at >= ?
+              GROUP BY event_name
+              ORDER BY cnt DESC`,
+        args: [thirtyDaysAgo],
+      }),
+      client.execute({
+        sql: `SELECT id, source, message, route, created_at
+              FROM client_error_logs
+              ORDER BY created_at DESC
+              LIMIT 30`,
+        args: [],
+      }),
+    ]);
+
+    const funnelLast30Days: Record<string, number> = {};
+    for (const r of eventsRes.rows) {
+      funnelLast30Days[String(r.event_name)] = Number(r.cnt || 0);
+    }
+
+    const payload: AdminMetricsResponse = {
+      totals: {
+        users: Number(usersCountRes.rows[0]?.cnt || 0),
+        paidUsers: Number(paidCountRes.rows[0]?.cnt || 0),
+        plans: Number(plansCountRes.rows[0]?.cnt || 0),
+        publicPlans: Number(publicPlansRes.rows[0]?.cnt || 0),
+        annualUnits: Number(annualUnitsRes.rows[0]?.cnt || 0),
+        courses: Number(coursesRes.rows[0]?.cnt || 0),
+        events: Number(calEventsRes.rows[0]?.cnt || 0),
+        collabRooms: Number(collabRoomsRes.rows[0]?.cnt || 0),
+        referralsQualified: Number(referralsRes.rows[0]?.cnt || 0),
+      },
+      funnelLast30Days,
+      recentErrors: errorsRes.rows.map((r) => ({
+        id: String(r.id),
+        source: String(r.source),
+        message: String(r.message),
+        route: r.route ? String(r.route) : '',
+        createdAt: String(r.created_at),
+      })),
+    };
+
+    return jsonResp(payload);
+  }
+
+  return null;
+}

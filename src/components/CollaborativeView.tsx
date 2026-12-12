@@ -11,16 +11,19 @@ import {
 import {
   CollabRoom,
   FriendConnection,
+  InstitutionalBranding,
   LessonPlan,
   TeacherProfile,
 } from '../types';
 import { exportPlanToPDF } from '../utils/exporters';
+import { UserAvatar } from './UserAvatar';
 
 interface CollaborativeViewProps {
   profile: TeacherProfile;
   friends: FriendConnection[];
   rooms: CollabRoom[];
   activeRoomId: string;
+  institutionalBranding?: InstitutionalBranding;
   onSelectRoom: (roomId: string) => void;
   onCreateRoom: (title: string, collaboratorIds: string[]) => void;
   onUpdateRoomPlan: (roomId: string, updatedPlan: LessonPlan, sectionChanged: string) => void;
@@ -36,6 +39,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   friends,
   rooms,
   activeRoomId,
+  institutionalBranding,
   onSelectRoom,
   onCreateRoom,
   onUpdateRoomPlan,
@@ -248,7 +252,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => exportPlanToPDF(activeRoom.plan)}
+                  onClick={() => exportPlanToPDF(activeRoom.plan, undefined, institutionalBranding)}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3.5 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE]"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -442,20 +446,13 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                       key={msg.id}
                       className={`flex items-end gap-2 ${isMine ? 'flex-row-reverse' : ''}`}
                     >
-                      <span
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-                        style={{
-                          backgroundColor: msg.senderColor,
-                          color:
-                            msg.senderColor === '#7CD4FA' ||
-                            msg.senderColor === '#85E8A8' ||
-                            msg.senderColor === '#E8EE63'
-                              ? '#111214'
-                              : '#FFFFFF',
-                        }}
-                      >
-                        {msg.senderInitials}
-                      </span>
+                      <UserAvatar
+                        name={msg.senderName}
+                        initials={msg.senderInitials}
+                        color={msg.senderColor}
+                        avatarUrl={msg.senderAvatarUrl || (isMine ? profile.avatarUrl : undefined)}
+                        size="xs"
+                      />
                       <div
                         className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs ${
                           isMine

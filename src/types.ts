@@ -2,6 +2,7 @@ export type AppTab =
   | 'home'
   | 'feed'
   | 'planner'
+  | 'annual'
   | 'collaborate'
   | 'plans'
   | 'curriculum'
@@ -28,7 +29,15 @@ export type SubscriptionProvider =
   | 'mercadopago'
   | 'bank_transfer'
   | 'promo_key'
+  | 'referral_reward'
   | 'admin';
+
+export interface InstitutionalBranding {
+  institutionName: string;
+  institutionSubtitle: string;
+  institutionLogoUrl: string | null;
+  institutionAccentColor: string;
+}
 
 export interface AuthUser {
   id: string;
@@ -37,11 +46,17 @@ export interface AuthUser {
   handle: string;
   roleTitle: string;
   institution: string;
+  institutionSubtitle?: string;
+  institutionLogoUrl?: string | null;
+  institutionAccentColor?: string;
   city: string;
   specialty: string;
   bio: string;
   avatarInitials: string;
   avatarColor: string;
+  avatarUrl?: string | null;
+  referralCode?: string;
+  emailVerified?: boolean;
   systemRole: SystemRole;
   roleMode: UserRoleMode;
   subscriptionTier: SubscriptionTier;
@@ -57,6 +72,8 @@ export interface AuthBootstrapStatus {
   adminEmail: string;
   adminNeedsSetup: boolean;
   allowedDomain: string;
+  openRegistrationEnabled?: boolean;
+  transactionalEmailEnabled?: boolean;
   storageEngine: 'turso' | 'local-sqlite';
 }
 
@@ -111,7 +128,12 @@ export interface RedeemCodeResponse {
 }
 
 export type PaymentProvider = 'mercadopago' | 'bank_transfer';
-export type PaymentBillingMode = 'recurring_monthly' | 'manual_monthly';
+export type PaymentBillingCycle = 'monthly' | 'annual';
+export type PaymentBillingMode =
+  | 'recurring_monthly'
+  | 'recurring_annual'
+  | 'manual_monthly'
+  | 'manual_annual';
 
 export type PaymentOrderStatus =
   | 'pending'
@@ -155,6 +177,8 @@ export interface PaymentConfigResponse {
     pro: number;
     regularPlus: number;
     regularPro: number;
+    annualPlus: number;
+    annualPro: number;
   };
 }
 
@@ -170,6 +194,7 @@ export interface PublicProfileUser {
   bio: string;
   avatarInitials: string;
   avatarColor: string;
+  avatarUrl?: string | null;
   createdAt: string;
 }
 
@@ -184,6 +209,61 @@ export interface PublicProfileData {
     institution: string;
     avatarInitials: string;
     avatarColor: string;
+    avatarUrl?: string | null;
+  }>;
+}
+
+export interface CatalogPlanItem {
+  id: string;
+  plan: LessonPlan;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  authorInstitution: string;
+  authorInitials: string;
+  authorColor: string;
+  authorAvatarUrl?: string | null;
+  updatedAt: string;
+}
+
+export interface ReferralEntry {
+  id: string;
+  referredName: string;
+  referredHandle: string;
+  status: 'registered' | 'qualified' | 'rewarded';
+  createdAt: string;
+  qualifiedAt: string | null;
+}
+
+export interface ReferralSummary {
+  referralCode: string;
+  qualifiedCount: number;
+  totalInvited: number;
+  rewardsEarned: number;
+  nextRewardThreshold: number;
+  progressTowardNext: number;
+  referrals: ReferralEntry[];
+}
+
+export interface AdminMetricsResponse {
+  totals: {
+    users: number;
+    paidUsers: number;
+    plans: number;
+    publicPlans: number;
+    courses: number;
+    events: number;
+    collabRooms: number;
+    annualUnits: number;
+    referralsQualified: number;
+  };
+  funnelLast30Days: Record<string, number>;
+  recentErrors: Array<{
+    id: string;
+    source: string;
+    message: string;
+    route: string;
+    createdAt: string;
   }>;
 }
 
@@ -297,6 +377,44 @@ export interface LessonPlan {
   createdAt: string;
   lastGeminiVerdict?: GeminiQualityVerdict;
   isPublic?: boolean;
+}
+
+export interface RubricCriterion {
+  id: string;
+  indicator: string;
+  destacado: string; // 4 pts
+  logrado: string; // 3 pts
+  medianamente: string; // 2 pts
+  porLograr: string; // 1 pt
+}
+
+export interface RubricDocument {
+  title: string;
+  level: EducationLevel;
+  subject: CurriculumSubject;
+  instrumentType: 'Rúbrica analítica' | 'Escala de apreciación' | 'Lista de cotejo';
+  exigenciaPct: number;
+  oaCodes: string[];
+  criteria: RubricCriterion[];
+}
+
+export interface AnnualUnit {
+  id: string;
+  year: number;
+  semester: 1 | 2;
+  title: string;
+  level: EducationLevel;
+  subject: CurriculumSubject;
+  courseId: string;
+  startMonth: number; // 1..12
+  endMonth: number; // 1..12
+  plannedSessions: number;
+  oaCodes: string[];
+  linkedPlanIds: string[];
+  objectivesSummary: string;
+  assessmentStrategy: string;
+  color: string;
+  updatedAt: string;
 }
 
 export type GeminiQualityVerdict =
@@ -422,11 +540,16 @@ export interface TeacherProfile {
   handle: string;
   roleTitle: string;
   institution: string;
+  institutionSubtitle?: string;
+  institutionLogoUrl?: string | null;
+  institutionAccentColor?: string;
   city: string;
   specialty: string;
   bio: string;
   avatarInitials: string;
   avatarColor: string;
+  avatarUrl?: string | null;
+  referralCode?: string;
   levelsTaught: string[];
 }
 
@@ -442,6 +565,7 @@ export interface FriendConnection {
   specialty: string;
   avatarInitials: string;
   avatarColor: string;
+  avatarUrl?: string | null;
   status: FriendStatus;
   publicPlansCount: number;
   mutualFriends: number;
@@ -454,6 +578,7 @@ export interface FeedComment {
   authorHandle?: string;
   authorInitials: string;
   authorColor: string;
+  authorAvatarUrl?: string | null;
   text: string;
   createdAt: string;
 }
@@ -467,6 +592,7 @@ export interface FeedPost {
   authorInstitution: string;
   authorInitials: string;
   authorColor: string;
+  authorAvatarUrl?: string | null;
   createdAt: string;
   commentary: string;
   planSnapshot: LessonPlan;
@@ -482,6 +608,7 @@ export interface CollabChatMessage {
   senderName: string;
   senderInitials: string;
   senderColor: string;
+  senderAvatarUrl?: string | null;
   text: string;
   sectionTag?: string;
   createdAt: string;
@@ -490,6 +617,7 @@ export interface CollabChatMessage {
 export interface CollabRoom {
   id: string;
   title: string;
+  ownerId?: string;
   updatedAt: string;
   lastActivity: string;
   collaboratorIds: string[];
@@ -497,8 +625,15 @@ export interface CollabRoom {
   messages: CollabChatMessage[];
 }
 
+export interface ToastItem {
+  id: string;
+  message: string;
+  tone: 'success' | 'info' | 'warning' | 'error';
+}
+
 export interface AppState {
   plans: LessonPlan[];
+  annualUnits: AnnualUnit[];
   templates: PlanTemplate[];
   courses: Course[];
   events: CalendarEvent[];

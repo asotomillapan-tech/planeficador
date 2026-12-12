@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { reportClientError } from '../services/workspaceCloudClient';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
@@ -24,6 +25,12 @@ export class AppErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     console.error('PlanEFIcador unexpected UI error:', error, info.componentStack);
+    reportClientError({
+      source: 'error-boundary',
+      message: error?.message || 'Unexpected React render error',
+      route: typeof window !== 'undefined' ? window.location.pathname : undefined,
+      stackSnippet: (info.componentStack || error?.stack || '').slice(0, 600),
+    });
   }
 
   render(): React.ReactNode {

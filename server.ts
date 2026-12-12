@@ -3,7 +3,7 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureDatabaseReady, handleApiRequest } from './server/coreApi.ts';
+import { ensureDatabaseReady, handleApiRequest, handleSitemapRequest } from './server/coreApi.ts';
 import { getDbClient, getStorageEngine } from './server/db.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT) || 3000;
 async function createServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -28,8 +28,25 @@ async function createServer() {
     console.error('Database initialization warning:', err);
   }
 
+  // Dynamic SEO Sitemap XML
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const protocol = req.protocol === 'https' ? 'https' : 'http';
+      const origin = `${protocol}://${req.headers.host || `localhost:${PORT}`}`;
+      const webRequest = new Request(`${origin}/sitemap.xml`, { method: 'GET' });
+      const client = getDbClient();
+      await ensureDatabaseReady(client, process.env);
+      const xmlRes = await handleSitemapRequest(webRequest, client, process.env.APP_URL);
+      res.status(xmlRes.status);
+      xmlRes.headers.forEach((value, key) => res.setHeader(key, value));
+      res.send(await xmlRes.text());
+    } catch (err) {
+      console.error('Sitemap generation error:', err);
+      res.status(500).send('Error generating sitemap');
+    }
+  });
+
   // Forward all /api/* requests through the unified Web-Fetch API handler
-  // (shared identically with Cloudflare Pages Functions)
   app.all('/api/*', async (req, res) => {
     try {
       const protocol = req.protocol === 'https' ? 'https' : 'http';
@@ -62,9 +79,18 @@ async function createServer() {
       });
 
       res.status(webResponse.status);
+      const getSetCookie = (webResponse.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;
+      const setCookies = typeof getSetCookie === 'function' ? getSetCookie.call(webResponse.headers) : [];
       webResponse.headers.forEach((value, key) => {
+        if (key.toLowerCase() === 'set-cookie') return;
         res.setHeader(key, value);
       });
+      if (setCookies.length > 0) {
+        res.setHeader('Set-Cookie', setCookies);
+      } else {
+        const singleCookie = webResponse.headers.get('set-cookie');
+        if (singleCookie) res.setHeader('Set-Cookie', singleCookie);
+      }
       const text = await webResponse.text();
       res.send(text);
     } catch (err) {

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
+import { TERMS_ROUTE } from '../utils/routingAndOnboarding';
 
 interface PrivacyPolicyPageProps {
   onEnterApp: () => void;
@@ -10,8 +11,8 @@ interface PrivacyPolicyPageProps {
 const SECTIONS = [
   {
     num: '01',
-    title: 'Sincronización en la nube y almacenamiento local',
-    text: 'Tu cuenta, perfil, planificaciones, amistades, feed público e historial de suscripciones se guardan de forma segura en la base de datos en la nube (Turso). Tus cursos, calificaciones, calendario y borradores colaborativos se almacenan localmente en tu navegador.',
+    title: 'Sincronización en la nube y modo offline en cancha',
+    text: 'Tu cuenta, foto de perfil, plantilla institucional, planificaciones, planificación anual, cursos, notas, calendario, salas colaborativas, amistades y feed público se sincronizan de forma segura en la nube (Turso). Además se conserva una copia local para trabajar sin señal en cancha o gimnasio y sincronizar al reconectar.',
   },
   {
     num: '02',
@@ -21,17 +22,17 @@ const SECTIONS = [
   {
     num: '03',
     title: 'Planificaciones públicas y privacidad estudiantil',
-    text: 'Tú decides qué planificaciones mostrar en tu perfil público (/u/) o en el feed comunitario. Tus listas de cursos, asistencia y calificaciones de estudiantes permanecen siempre privadas en tu dispositivo.',
+    text: 'Tú decides qué planificaciones mostrar en tu perfil público (/u/), en el catálogo público (/catalogo) o en el feed comunitario. Tus listas de cursos, asistencia y calificaciones de estudiantes permanecen siempre privadas y accesibles solo desde tu cuenta.',
   },
   {
     num: '04',
     title: 'Suscripciones y pagos seguros',
-    text: 'Los pagos mensuales con tarjeta o débito se procesan directamente en la plataforma certificada de Mercado Pago. PlanEFIcador nunca almacena ni tiene acceso a los números de tu tarjeta ni códigos de seguridad.',
+    text: 'Los pagos mensuales o anuales con tarjeta o débito se procesan directamente en la plataforma certificada de Mercado Pago. PlanEFIcador nunca almacena ni tiene acceso a los números de tu tarjeta ni códigos de seguridad.',
   },
   {
     num: '05',
-    title: 'Control total, exportación y eliminación',
-    text: 'Puedes exportar tus planificaciones y libros de curso a PDF o Excel en cualquier momento, cancelar la renovación automática de tu plan cuando quieras o solicitar la eliminación de tu cuenta.',
+    title: 'Control total, exportación y auto-eliminación',
+    text: 'Puedes exportar tus planificaciones, rúbricas, cartas Gantt y libros de curso a PDF o Excel en cualquier momento, cancelar la renovación automática o eliminar tu cuenta y todos tus datos de forma inmediata desde Mi Perfil.',
   },
 ];
 
@@ -99,9 +100,14 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onEnterApp
 
         <footer className="border-t border-[#ECEEF2] pt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-[#6B7280]">
           <span>PlanEFIcador · Última actualización: 2026</span>
-          <Link to="/" className="font-medium text-[#111214] hover:underline">
-            Ir a la página principal
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link to={TERMS_ROUTE} className="font-medium text-[#111214] hover:underline">
+              Términos de uso
+            </Link>
+            <Link to="/" className="font-medium text-[#111214] hover:underline">
+              Ir a la página principal
+            </Link>
+          </div>
         </footer>
       </main>
     </div>

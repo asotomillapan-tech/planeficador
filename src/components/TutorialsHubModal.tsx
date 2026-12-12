@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
   Calendar,
+  CalendarRange,
   CheckCircle2,
   Compass,
   Crown,
@@ -39,6 +40,7 @@ const FEATURE_ORDER: AppTab[] = [
   'feed',
   'planner',
   'plans',
+  'annual',
   'curriculum',
   'collaborate',
   'calendar',
@@ -60,6 +62,8 @@ function getTutorialIcon(
       return FilePenLine;
     case 'plans':
       return FolderOpen;
+    case 'annual':
+      return CalendarRange;
     case 'curriculum':
       return BookOpen;
     case 'collaborate':

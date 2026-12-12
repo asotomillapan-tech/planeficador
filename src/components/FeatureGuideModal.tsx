@@ -5,6 +5,7 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
+  CalendarRange,
   Crown,
   Dumbbell,
   FilePenLine,
@@ -45,6 +46,8 @@ function getTabIcon(
       return FilePenLine;
     case 'plans':
       return FolderOpen;
+    case 'annual':
+      return CalendarRange;
     case 'curriculum':
       return BookOpen;
     case 'collaborate':

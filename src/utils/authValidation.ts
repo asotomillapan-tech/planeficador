@@ -26,6 +26,26 @@ export function isAllowedRegistrationEmail(raw: string): boolean {
   return domain === ALLOWED_REGISTRATION_DOMAIN;
 }
 
+export function isUfroInstitutionalEmail(raw: string): boolean {
+  return isAllowedRegistrationEmail(raw);
+}
+
+export function isValidSixDigitCode(raw: string): boolean {
+  return /^\d{6}$/.test(raw.trim());
+}
+
+export function normalizeReferralCode(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .slice(0, 16);
+}
+
+export function isValidReferralCode(raw: string): boolean {
+  return /^REF-[A-Z0-9]{4,10}$/.test(normalizeReferralCode(raw));
+}
+
 export function isAdminEmail(raw: string): boolean {
   return normalizeEmail(raw) === ADMIN_EMAIL;
 }

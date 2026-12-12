@@ -19,6 +19,7 @@ export async function fetchAdminPromoCodes(): Promise<AdminPromoCode[]> {
   const res = await fetch('/api/admin/codes', {
     method: 'GET',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   const data = await parseJson<{ codes: AdminPromoCode[] }>(res);
   return data.codes ?? [];
@@ -36,6 +37,7 @@ export async function createAdminPromoCode(params: {
   const res = await fetch('/api/admin/codes', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   const data = await parseJson<{ code: AdminPromoCode }>(res);
@@ -49,6 +51,7 @@ export async function toggleAdminPromoCode(
   const res = await fetch(`/api/admin/codes/${encodeURIComponent(codeId)}`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({ isActive }),
   });
   return parseJson(res);
@@ -58,6 +61,7 @@ export async function deleteAdminPromoCode(codeId: string): Promise<void> {
   const res = await fetch(`/api/admin/codes/${encodeURIComponent(codeId)}`, {
     method: 'DELETE',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   await parseJson(res);
 }
@@ -66,6 +70,7 @@ export async function fetchMyRedeemedBenefits(): Promise<UserRedeemedBenefit[]> 
   const res = await fetch('/api/codes/my-benefits', {
     method: 'GET',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   const data = await parseJson<{ benefits: UserRedeemedBenefit[] }>(res);
   return data.benefits ?? [];
@@ -75,6 +80,7 @@ export async function redeemPromoCode(code: string): Promise<RedeemCodeResponse>
   const res = await fetch('/api/codes/redeem', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({ code }),
   });
   return parseJson<RedeemCodeResponse>(res);

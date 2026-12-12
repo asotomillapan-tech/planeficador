@@ -19,6 +19,7 @@ import {
   CourseScheduleSlot,
   EducationLevel,
   GradeEntry,
+  InstitutionalBranding,
   Student,
   SubscriptionTier,
   UserRoleMode,
@@ -47,6 +48,7 @@ interface CoursesViewProps {
   selectedCourseId: string;
   roleMode: UserRoleMode;
   subscriptionTier: SubscriptionTier;
+  institutionalBranding?: InstitutionalBranding;
   onSelectCourse: (courseId: string) => void;
   onAddCourse: (course: Omit<Course, 'id'>) => void;
   onUpdateCourse: (course: Course) => void;
@@ -60,6 +62,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   selectedCourseId,
   roleMode,
   subscriptionTier,
+  institutionalBranding,
   onSelectCourse,
   onAddCourse,
   onUpdateCourse,
@@ -278,7 +281,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <>
               <button
                 type="button"
-                onClick={() => exportCourseGradesToPDF(activeCourse)}
+                onClick={() => exportCourseGradesToPDF(activeCourse, institutionalBranding)}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
@@ -286,7 +289,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => exportCourseGradesToExcel(activeCourse)}
+                onClick={() => void exportCourseGradesToExcel(activeCourse)}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />

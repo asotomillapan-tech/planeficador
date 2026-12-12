@@ -9,6 +9,7 @@ import {
   Database,
   Eye,
   EyeOff,
+  Gift,
   KeyRound,
   Loader2,
   Lock,
@@ -21,6 +22,9 @@ import {
   ADMIN_EMAIL,
   ALLOWED_REGISTRATION_DOMAIN,
   isAllowedRegistrationEmail,
+  isUfroInstitutionalEmail,
+  isValidEmailFormat,
+  normalizeReferralCode,
   validatePasswordRotation,
   validatePasswordStrength,
 } from '../utils/authValidation';
@@ -31,7 +35,12 @@ import {
   registerWithUfroEmail,
   rotatePassword,
 } from '../services/authClient';
-import { LANDING_ROUTE, PRIVACY_ROUTE } from '../utils/routingAndOnboarding';
+import {
+  CATALOG_ROUTE,
+  LANDING_ROUTE,
+  PRIVACY_ROUTE,
+  TERMS_ROUTE,
+} from '../utils/routingAndOnboarding';
 
 type AuthMode = 'login' | 'register' | 'admin_setup';
 
@@ -59,6 +68,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [name, setName] = useState('');
   const [roleMode, setRoleMode] = useState<'docente' | 'estudiante'>('docente');
   const [showPassword, setShowPassword] = useState(false);
+
+  // Optional referral code from invite link
+  const [referralCode, setReferralCode] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    const refParam = new URLSearchParams(window.location.search).get('ref') || '';
+    return normalizeReferralCode(refParam);
+  });
 
   // Admin first-setup / password change fields
   const [currentPassword, setCurrentPassword] = useState('');
@@ -121,6 +137,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
+  const emailIsUfro = isUfroInstitutionalEmail(email);
+
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -130,9 +148,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setError('Ingresa tu nombre y apellido.');
       return;
     }
+    if (!isValidEmailFormat(email)) {
+      setError('Ingresa un correo electrónico válido.');
+      return;
+    }
     if (!isAllowedRegistrationEmail(email)) {
       setError(
-        `Por ahora el registro está habilitado únicamente para correos @${ALLOWED_REGISTRATION_DOMAIN}.`
+        `Por ahora el registro está habilitado solo para correos institucionales @${ALLOWED_REGISTRATION_DOMAIN}.`
       );
       return;
     }
@@ -149,6 +171,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         email: email.trim(),
         password,
         roleMode,
+        referralCode: referralCode.trim() ? normalizeReferralCode(referralCode) : undefined,
       });
       onAuthSuccess(user);
     } catch (err) {
@@ -357,12 +380,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <span>Volver al inicio</span>
         </Link>
 
-        <Link
-          to={PRIVACY_ROUTE}
-          className="text-xs font-medium text-[#6B7280] hover:text-[#111214] transition-colors"
-        >
-          Privacidad
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link
+            to={CATALOG_ROUTE}
+            className="text-xs font-medium text-[#6B7280] hover:text-[#111214] transition-colors"
+          >
+            Catálogo público
+          </Link>
+          <Link
+            to={PRIVACY_ROUTE}
+            className="text-xs font-medium text-[#6B7280] hover:text-[#111214] transition-colors"
+          >
+            Privacidad
+          </Link>
+          <Link
+            to={TERMS_ROUTE}
+            className="text-xs font-medium text-[#6B7280] hover:text-[#111214] transition-colors"
+          >
+            Términos
+          </Link>
+        </div>
       </header>
 
       <main className="mx-auto flex flex-1 w-full max-w-[1060px] items-center px-4 py-6 sm:px-8 sm:py-10">
@@ -381,27 +418,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 Tus clases sincronizadas en la nube.
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#111214]/80">
-                Inicia sesión para guardar tus planificaciones directamente en Turso y acceder desde web o móvil.
+                Guarda tus planificaciones, cursos, notas, calendario y Carta Gantt anual en la nube y úsalos incluso sin conexión en cancha.
               </p>
 
               <ul className="mt-6 space-y-3 text-xs font-medium text-[#111214]/85">
                 <li className="flex items-start gap-2.5">
                   <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Registro inicial exclusivo para correos{' '}
+                    Registro institucional directo para correos{' '}
                     <strong className="font-mono">@{ALLOWED_REGISTRATION_DOMAIN}</strong>.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Database className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Planificaciones indexadas y guardadas por cambio individual para máxima velocidad.
+                    Sesión persistente segura, respaldo automático en la nube y soporte offline en gimnasio.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Exportación inmediata a PDF orgánico y Excel siempre disponible.
+                    Rúbricas MINEDUC, planificación anual y exportación a PDF institucional y Excel.
                   </span>
                 </li>
               </ul>
@@ -513,7 +550,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     Bienvenido de vuelta
                   </h2>
                   <p className="mt-1 text-xs text-[#6B7280]">
-                    Ingresa con tu correo <span className="font-mono">@{ALLOWED_REGISTRATION_DOMAIN}</span> o tu cuenta administradora.
+                    Ingresa con tu correo registrado para sincronizar tus planificaciones y cursos.
                   </p>
                 </div>
 
@@ -592,7 +629,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </form>
             )}
 
-            {/* REGISTER FORM (@ufromail.cl ONLY) */}
+            {/* REGISTER FORM (@ufromail.cl INSTITUTIONAL REGISTRATION) */}
             {mode === 'register' && (
               <form
                 onSubmit={handleRegisterSubmit}
@@ -601,10 +638,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               >
                 <div>
                   <h2 className="font-display text-2xl font-bold text-[#111214]">
-                    Crea tu cuenta institucional
+                    Crea tu cuenta gratuita
                   </h2>
                   <p className="mt-1 text-xs text-[#6B7280]">
-                    Acceso abierto solo para correos{' '}
+                    Registro directo para correos institucionales{' '}
                     <strong className="font-mono text-[#111214]">@{ALLOWED_REGISTRATION_DOMAIN}</strong>.
                   </p>
                 </div>
@@ -639,7 +676,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     htmlFor="reg-email"
                     className="mb-1.5 block text-xs font-semibold text-[#374151]"
                   >
-                    Correo institucional (@{ALLOWED_REGISTRATION_DOMAIN})
+                    Correo electrónico
                   </label>
                   <div className="relative">
                     <Mail
@@ -650,13 +687,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="reg-email"
                       type="email"
                       autoComplete="email"
-                      placeholder={`nombre@${ALLOWED_REGISTRATION_DOMAIN}`}
+                      placeholder={`tu.nombre@${ALLOWED_REGISTRATION_DOMAIN}`}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
                       className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] py-3 pl-10 pr-4 text-sm text-[#111214] placeholder:text-[#9CA3AF] focus:border-[#111214] focus:bg-white focus:outline-none"
                     />
                   </div>
+
+                  {emailIsUfro && (
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1A6B40]">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Correo institucional UFRO válido</span>
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -719,6 +763,41 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     </button>
                   </div>
                 </div>
+
+                <div>
+                  <label
+                    htmlFor="reg-referral"
+                    className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                  >
+                    Código de referido de un colega (opcional)
+                  </label>
+                  <div className="relative">
+                    <Gift
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E929B]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="reg-referral"
+                      type="text"
+                      placeholder="Ej. REF-AB12CD"
+                      value={referralCode}
+                      onChange={(e) => setReferralCode(normalizeReferralCode(e.target.value))}
+                      className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] py-2.5 pl-10 pr-4 font-mono text-xs uppercase text-[#111214] placeholder:font-sans placeholder:normal-case placeholder:text-[#9CA3AF] focus:border-[#111214] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] leading-relaxed text-[#6B7280]">
+                  Al crear tu cuenta aceptas nuestros{' '}
+                  <Link to={TERMS_ROUTE} className="font-semibold text-[#111214] underline">
+                    Términos de Uso
+                  </Link>{' '}
+                  y la{' '}
+                  <Link to={PRIVACY_ROUTE} className="font-semibold text-[#111214] underline">
+                    Política de Privacidad
+                  </Link>
+                  .
+                </p>
 
                 <button
                   type="submit"

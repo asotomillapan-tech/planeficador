@@ -1,18 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
+  Building2,
+  Camera,
   Check,
   Copy,
   Download,
   Edit3,
   ExternalLink,
+  Gift,
   Globe,
+  ImagePlus,
   Loader2,
   Lock,
   MapPin,
   MessageSquare,
   Search,
   Share2,
+  Trash2,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -23,11 +29,15 @@ import {
   FeedPost,
   FriendConnection,
   LessonPlan,
+  ReferralSummary,
   TeacherProfile,
 } from '../types';
 import { searchUsersByName } from '../services/socialClient';
+import { fetchMyReferrals } from '../services/workspaceCloudClient';
 import { exportPlanToPDF } from '../utils/exporters';
+import { processImageFileToDataUrl } from '../utils/imageUpload';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
+import { UserAvatar } from './UserAvatar';
 
 interface ProfileViewProps {
   profile: TeacherProfile;
@@ -35,7 +45,9 @@ interface ProfileViewProps {
   friends: FriendConnection[];
   feedPosts: FeedPost[];
   canUseCollaborate: boolean;
+  isAdmin?: boolean;
   onUpdateProfile: (profile: TeacherProfile) => Promise<void>;
+  onDeleteAccount?: (password: string) => Promise<void>;
   onTogglePlanPublic: (planId: string) => void;
   onOpenPlan: (planId: string) => void;
   onPublishToFeed: (planId: string) => void;
@@ -44,13 +56,11 @@ interface ProfileViewProps {
   onRemoveFriend: (targetUserId: string) => Promise<void>;
   onStartCollabWithFriend: (friendId: string) => void;
   onOpenFeed: () => void;
+  onNotify?: (kind: 'success' | 'info' | 'error', text: string) => void;
 }
 
 const AVATAR_COLORS = ['#111214', '#F26666', '#9884F4', '#7CD4FA', '#85E8A8', '#E8EE63'];
-
-function getContrastText(hex: string): string {
-  return hex === '#7CD4FA' || hex === '#85E8A8' || hex === '#E8EE63' ? '#111214' : '#FFFFFF';
-}
+const BRAND_ACCENT_COLORS = ['#111214', '#2F46C5', '#1F7A4C', '#9E3C3A', '#6F59DF', '#C2590A'];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
@@ -58,7 +68,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   friends,
   feedPosts,
   canUseCollaborate,
+  isAdmin = false,
   onUpdateProfile,
+  onDeleteAccount,
   onTogglePlanPublic,
   onOpenPlan,
   onPublishToFeed,
@@ -67,14 +79,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onRemoveFriend,
   onStartCollabWithFriend,
   onOpenFeed,
+  onNotify,
 }) => {
-  const [section, setSection] = useState<'public_plans' | 'friends'>('public_plans');
+  const [section, setSection] = useState<'public_plans' | 'friends' | 'branding' | 'referrals'>('public_plans');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<TeacherProfile>(profile);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [sharedPlanId, setSharedPlanId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedRefLink, setCopiedRefLink] = useState(false);
+
+  const avatarFileInputRef = useRef<HTMLInputElement>(null);
+  const logoFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Referrals summary
+  const [referrals, setReferrals] = useState<ReferralSummary | null>(null);
+  const [loadingReferrals, setLoadingReferrals] = useState(false);
+
+  // Account self-deletion state
+  const [showDeleteZone, setShowDeleteZone] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmWord, setDeleteConfirmWord] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Real Turso friend search by name
   const [friendSearchQuery, setFriendSearchQuery] = useState('');
@@ -86,6 +116,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   useEffect(() => {
     setDraft(profile);
   }, [profile]);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingReferrals(true);
+    fetchMyReferrals()
+      .then((summary) => {
+        if (active) setReferrals(summary);
+      })
+      .catch(() => {
+        // Non-blocking
+      })
+      .finally(() => {
+        if (active) setLoadingReferrals(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const publicPlans = useMemo(() => plans.filter((p) => p.isPublic), [plans]);
   const privatePlans = useMemo(() => plans.filter((p) => !p.isPublic), [plans]);
@@ -196,20 +244,169 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const avatarTextColor = getContrastText(profile.avatarColor);
+  const handleAvatarFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProfileError('');
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await processImageFileToDataUrl(file, { mode: 'avatar' });
+      const updated = { ...draft, avatarUrl: dataUrl };
+      setDraft(updated);
+      await onUpdateProfile(updated);
+      onNotify?.('success', 'Foto de perfil actualizada en tu cuenta.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo subir la foto.';
+      setProfileError(msg);
+      onNotify?.('error', msg);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemoveAvatarPhoto = async () => {
+    setUploadingPhoto(true);
+    setProfileError('');
+    try {
+      const updated = { ...draft, avatarUrl: null };
+      setDraft(updated);
+      await onUpdateProfile(updated);
+      onNotify?.('info', 'Foto de perfil eliminada.');
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'No se pudo quitar la foto.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleLogoFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProfileError('');
+    setUploadingLogo(true);
+    try {
+      const dataUrl = await processImageFileToDataUrl(file, { mode: 'logo' });
+      setDraft((prev) => ({ ...prev, institutionLogoUrl: dataUrl }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo procesar la insignia.';
+      setProfileError(msg);
+      onNotify?.('error', msg);
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleSaveBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileError('');
+    try {
+      await onUpdateProfile(draft);
+      onNotify?.('success', 'Plantilla institucional guardada para tus PDF.');
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'No se pudo guardar la plantilla.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleCopyReferralLink = async () => {
+    if (!referrals?.referralCode) return;
+    try {
+      const url = `${window.location.origin}/registro?ref=${encodeURIComponent(referrals.referralCode)}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedRefLink(true);
+      onNotify?.('success', 'Enlace de invitación copiado.');
+      window.setTimeout(() => setCopiedRefLink(false), 2200);
+    } catch {
+      setCopiedRefLink(false);
+    }
+  };
+
+  const handleSelfDeleteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onDeleteAccount) return;
+    setDeleteError('');
+    if (deleteConfirmWord.trim().toUpperCase() !== 'ELIMINAR') {
+      setDeleteError('Escribe la palabra ELIMINAR para confirmar.');
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError('Ingresa tu contraseña actual para confirmar.');
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await onDeleteAccount(deletePassword);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'No se pudo eliminar la cuenta.');
+      setDeletingAccount(false);
+    }
+  };
+
+  const institutionalBranding = useMemo(
+    () => ({
+      institutionName: profile.institution || '',
+      institutionSubtitle: profile.institutionSubtitle || '',
+      institutionLogoUrl: profile.institutionLogoUrl ?? null,
+      institutionAccentColor: profile.institutionAccentColor || '#111214',
+    }),
+    [profile]
+  );
 
   return (
     <div className="space-y-6">
+      {/* Hidden file inputs for profile photo & institutional logo */}
+      <input
+        ref={avatarFileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        aria-label="Subir fotografía de perfil"
+        data-testid="avatar-file-input"
+        onChange={(e) => void handleAvatarFileSelected(e)}
+      />
+      <input
+        ref={logoFileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        aria-label="Subir insignia institucional"
+        data-testid="institution-logo-input"
+        onChange={(e) => void handleLogoFileSelected(e)}
+      />
+
       {/* Public Profile Hero Card */}
       <section className="rounded-[32px] bg-[#F6F7F9] p-6 sm:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
           <div className="flex items-start gap-4 sm:gap-5">
-            <span
-              className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-3xl font-display text-xl sm:text-2xl font-bold"
-              style={{ backgroundColor: profile.avatarColor, color: avatarTextColor }}
-            >
-              {profile.avatarInitials}
-            </span>
+            <div className="relative shrink-0">
+              <UserAvatar
+                name={profile.name}
+                initials={profile.avatarInitials}
+                color={profile.avatarColor}
+                avatarUrl={profile.avatarUrl}
+                size="xl"
+                className="rounded-3xl"
+              />
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                data-testid="upload-avatar-btn"
+                aria-label="Cambiar foto de perfil"
+                onClick={() => avatarFileInputRef.current?.click()}
+                className="absolute -bottom-1.5 -right-1.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#F6F7F9] bg-[#111214] text-[#E8EE63] hover:bg-black disabled:opacity-60 transition-colors"
+                title="Subir foto de perfil"
+              >
+                {uploadingPhoto ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-baseline gap-2">
                 <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111214]">
@@ -418,21 +615,45 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[#4B5563]">Color de avatar:</span>
-                {AVATAR_COLORS.map((hex) => (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-[#4B5563]">Color de avatar:</span>
+                  {AVATAR_COLORS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      aria-label={`Color ${hex}`}
+                      onClick={() => setDraft({ ...draft, avatarColor: hex })}
+                      className={`h-7 w-7 rounded-full border-2 ${
+                        draft.avatarColor === hex ? 'border-[#111214] scale-110' : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
                   <button
-                    key={hex}
                     type="button"
-                    aria-label={`Color ${hex}`}
-                    onClick={() => setDraft({ ...draft, avatarColor: hex })}
-                    className={`h-7 w-7 rounded-full border-2 ${
-                      draft.avatarColor === hex ? 'border-[#111214] scale-110' : 'border-transparent'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
+                    disabled={uploadingPhoto}
+                    onClick={() => avatarFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                  >
+                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{draft.avatarUrl ? 'Cambiar foto' : 'Subir foto'}</span>
+                  </button>
+                  {draft.avatarUrl && (
+                    <button
+                      type="button"
+                      disabled={uploadingPhoto}
+                      onClick={() => void handleRemoveAvatarPhoto()}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#FCEEEC] px-3 py-1.5 text-xs font-semibold text-[#B84A47] hover:bg-[#FADFD9]"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Quitar foto</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <button
                 type="submit"
@@ -448,7 +669,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </section>
 
       {/* Section Tabs */}
-      <div className="flex items-center gap-1 rounded-full bg-[#F4F5F7] p-1 w-fit">
+      <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#F4F5F7] p-1 w-fit">
         <button
           type="button"
           onClick={() => setSection('public_plans')}
@@ -459,7 +680,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           }`}
         >
           <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Planificaciones públicas ({publicPlans.length})</span>
+          <span>Planificaciones ({publicPlans.length})</span>
         </button>
         <button
           type="button"
@@ -475,6 +696,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             Amigos ({connectedFriends.length})
             {pendingIncoming.length > 0 ? ` · ${pendingIncoming.length} nueva(s)` : ''}
           </span>
+        </button>
+        <button
+          type="button"
+          data-testid="profile-branding-tab"
+          onClick={() => setSection('branding')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+            section === 'branding'
+              ? 'bg-[#111214] text-white'
+              : 'text-[#525866] hover:text-[#111214]'
+          }`}
+        >
+          <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Plantilla PDF</span>
+        </button>
+        <button
+          type="button"
+          data-testid="profile-referrals-tab"
+          onClick={() => setSection('referrals')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+            section === 'referrals'
+              ? 'bg-[#111214] text-[#E8EE63]'
+              : 'text-[#525866] hover:text-[#111214]'
+          }`}
+        >
+          <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Referidos</span>
         </button>
       </div>
 
@@ -519,7 +766,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => exportPlanToPDF(plan)}
+                        onClick={() => exportPlanToPDF(plan, undefined, institutionalBranding)}
                         className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE]"
                       >
                         <Download className="h-3 w-3" aria-hidden="true" />
@@ -663,15 +910,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       to={publicProfilePath(person.handle)}
                       className="flex items-center gap-3 min-w-0 group"
                     >
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold"
-                        style={{
-                          backgroundColor: person.avatarColor,
-                          color: getContrastText(person.avatarColor),
-                        }}
-                      >
-                        {person.avatarInitials}
-                      </span>
+                      <UserAvatar
+                        name={person.name}
+                        initials={person.avatarInitials}
+                        color={person.avatarColor}
+                        avatarUrl={person.avatarUrl}
+                        size="sm"
+                        className="rounded-xl"
+                      />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
                           {person.name}
@@ -765,15 +1011,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       to={publicProfilePath(person.handle)}
                       className="flex items-center gap-3 min-w-0 group"
                     >
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold"
-                        style={{
-                          backgroundColor: person.avatarColor,
-                          color: getContrastText(person.avatarColor),
-                        }}
-                      >
-                        {person.avatarInitials}
-                      </span>
+                      <UserAvatar
+                        name={person.name}
+                        initials={person.avatarInitials}
+                        color={person.avatarColor}
+                        avatarUrl={person.avatarUrl}
+                        size="sm"
+                        className="rounded-xl"
+                      />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
                           {person.name}
@@ -831,15 +1076,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     to={publicProfilePath(friend.handle)}
                     className="flex items-start gap-3 group"
                   >
-                    <span
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl font-display text-xs font-bold"
-                      style={{
-                        backgroundColor: friend.avatarColor,
-                        color: getContrastText(friend.avatarColor),
-                      }}
-                    >
-                      {friend.avatarInitials}
-                    </span>
+                    <UserAvatar
+                      name={friend.name}
+                      initials={friend.avatarInitials}
+                      color={friend.avatarColor}
+                      avatarUrl={friend.avatarUrl}
+                      size="md"
+                      className="rounded-2xl"
+                    />
                     <div className="min-w-0">
                       <p className="font-display text-sm font-bold text-[#111214] truncate group-hover:underline">
                         {friend.name}
@@ -913,6 +1157,373 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB 3: INSTITUTIONAL PDF BRANDING */}
+      {section === 'branding' && (
+        <section
+          data-testid="institutional-branding-section"
+          className="rounded-[28px] border border-[#ECEEF2] bg-white p-6 space-y-5"
+        >
+          <div className="space-y-1">
+            <h3 className="font-display text-lg font-bold text-[#111214]">
+              Plantilla institucional para PDF
+            </h3>
+            <p className="text-xs text-[#6B7280]">
+              Agrega la insignia de tu colegio, departamento o club y personaliza el encabezado que aparecerá en tus planificaciones, rúbricas y Carta Gantt anual exportadas en PDF.
+            </p>
+          </div>
+
+          {/* Live PDF Header Mini Preview */}
+          <div
+            className="rounded-2xl p-5 text-white flex items-center justify-between gap-4"
+            style={{ backgroundColor: draft.institutionAccentColor || '#111214' }}
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              {draft.institutionLogoUrl ? (
+                <img
+                  src={draft.institutionLogoUrl}
+                  alt="Insignia institucional"
+                  className="h-12 max-w-[96px] rounded-xl bg-white p-1.5 object-contain shrink-0"
+                />
+              ) : (
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 font-display text-sm font-bold text-[#E8EE63]">
+                  PE
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="font-display text-sm font-bold truncate">
+                  {draft.institution || 'Tu Establecimiento o Club'}
+                </p>
+                <p className="text-[11px] text-white/80 truncate">
+                  {draft.institutionSubtitle || 'Departamento de Educación Física y Salud'}
+                </p>
+              </div>
+            </div>
+            <span className="hidden sm:inline font-mono text-[10px] text-white/75">
+              Vista previa de membrete PDF
+            </span>
+          </div>
+
+          <form onSubmit={(e) => void handleSaveBranding(e)} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="brand-institution"
+                  className="mb-1.5 block text-xs font-semibold text-[#4B5563]"
+                >
+                  Nombre del establecimiento / club
+                </label>
+                <input
+                  id="brand-institution"
+                  type="text"
+                  value={draft.institution}
+                  onChange={(e) => setDraft({ ...draft, institution: e.target.value })}
+                  placeholder="Ej. Colegio Bicentenario Temuco"
+                  className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="brand-subtitle"
+                  className="mb-1.5 block text-xs font-semibold text-[#4B5563]"
+                >
+                  Subtítulo o departamento
+                </label>
+                <input
+                  id="brand-subtitle"
+                  type="text"
+                  value={draft.institutionSubtitle || ''}
+                  onChange={(e) => setDraft({ ...draft, institutionSubtitle: e.target.value })}
+                  placeholder="Ej. Depto. de Educación Física y Deporte"
+                  className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={uploadingLogo}
+                  onClick={() => logoFileInputRef.current?.click()}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                >
+                  {uploadingLogo ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{draft.institutionLogoUrl ? 'Cambiar insignia' : 'Subir insignia (PNG/JPG)'}</span>
+                </button>
+                {draft.institutionLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, institutionLogoUrl: null })}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-[#FCEEEC] px-3.5 py-2 text-xs font-semibold text-[#B84A47] hover:bg-[#FADFD9]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Quitar insignia</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[#4B5563]">Color membrete:</span>
+                {BRAND_ACCENT_COLORS.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Color membrete ${hex}`}
+                    onClick={() => setDraft({ ...draft, institutionAccentColor: hex })}
+                    className={`h-7 w-7 rounded-full border-2 ${
+                      (draft.institutionAccentColor || '#111214') === hex
+                        ? 'border-[#111214] scale-110'
+                        : 'border-transparent'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                data-testid="save-branding-btn"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-white hover:bg-black disabled:opacity-60"
+              >
+                {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                <span>Guardar plantilla institucional</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* TAB 4: REFERRAL PROGRAM */}
+      {section === 'referrals' && (
+        <section
+          data-testid="referrals-section"
+          className="rounded-[28px] border border-[#ECEEF2] bg-white p-6 space-y-5"
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1 max-w-xl">
+              <p className="font-mono text-[11px] font-semibold text-[#503BB0]">
+                PROGRAMA DE REFERIDOS
+              </p>
+              <h3 className="font-display text-xl font-bold text-[#111214]">
+                Invita 3 colegas y gana 1 mes gratis de Plan PLUS
+              </h3>
+              <p className="text-xs leading-relaxed text-[#525866]">
+                Comparte tu enlace personal. Cada vez que 3 colegas se registren con tu código y guarden su primera planificación, tu cuenta recibe automáticamente 30 días de Plan PLUS sin costo.
+              </p>
+            </div>
+            {referrals && (
+              <div className="rounded-2xl bg-[#F9FBD8] border border-[#E8EE63] px-4 py-3 text-right shrink-0">
+                <p className="text-[11px] font-semibold text-[#5C5E12]">Tu código personal</p>
+                <p
+                  data-testid="my-referral-code"
+                  className="font-mono text-lg font-bold tracking-wider text-[#111214]"
+                >
+                  {referrals.referralCode}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {loadingReferrals && !referrals ? (
+            <div className="flex items-center gap-2 py-6 text-xs text-[#6B7280]">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Cargando tu panel de referidos...</span>
+            </div>
+          ) : referrals ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F6F7F9] p-4">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-[#525866]">Enlace de invitación</p>
+                  <p className="font-mono text-xs text-[#111214] truncate">
+                    {`${window.location.origin}/registro?ref=${referrals.referralCode}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyReferralLink()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-black shrink-0"
+                >
+                  {copiedRefLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copiar enlace</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Progress bar towards next free month */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#111214]">
+                    Progreso hacia tu próximo mes gratis de Plan PLUS
+                  </span>
+                  <span className="font-mono font-bold text-[#503BB0] tabular-nums">
+                    {referrals.progressTowardNext} / {referrals.nextRewardThreshold} colegas validados
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F2F5]">
+                  <div
+                    className="h-full rounded-full bg-[#9884F4] transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        (referrals.progressTowardNext / Math.max(1, referrals.nextRewardThreshold)) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-[11px] text-[#6B7280]">
+                  Total referidos: {referrals.totalInvited} · Validados: {referrals.qualifiedCount} · Meses PLUS ganados: {referrals.rewardsEarned}
+                </p>
+              </div>
+
+              {referrals.referrals.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <p className="text-xs font-bold text-[#111214]">Colegas invitados</p>
+                  <div className="divide-y divide-[#F1F2F5] rounded-2xl border border-[#ECEEF2]">
+                    {referrals.referrals.map((refUser) => (
+                      <div
+                        key={refUser.id}
+                        className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-[#111214]">{refUser.referredName}</p>
+                          <p className="font-mono text-[11px] text-[#6B7280]">
+                            {refUser.referredHandle} · {refUser.createdAt.slice(0, 10)}
+                          </p>
+                        </div>
+                        <span
+                          className={`font-semibold text-[11px] ${
+                            refUser.status === 'registered' ? 'text-[#9A6700]' : 'text-[#1A6B40]'
+                          }`}
+                        >
+                          {refUser.status === 'registered'
+                            ? 'Pendiente (falta 1ra clase)'
+                            : refUser.status === 'rewarded'
+                            ? 'Validado y premiado'
+                            : 'Validado'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </section>
+      )}
+
+      {/* Danger Zone: Self-Delete Account (Hidden for Admin) */}
+      {!isAdmin && onDeleteAccount && (
+        <section
+          data-testid="danger-zone-delete-account"
+          className="rounded-[28px] border border-[#F5D0CE] bg-[#FFF9F9] p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FCEEEC] text-[#B84A47]">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="font-display text-base font-bold text-[#111214]">
+                  Eliminar mi cuenta y mis datos
+                </h3>
+                <p className="text-xs text-[#6B7280]">
+                  Esta acción es irreversible. Se borrarán permanentemente tus planificaciones, cursos, notas, calendario, salas colaborativas y perfil público.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-delete-account-btn"
+              onClick={() => {
+                setShowDeleteZone((prev) => !prev);
+                setDeleteError('');
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#FCEEEC] px-4 py-1.5 text-xs font-bold text-[#B84A47] hover:bg-[#FADFD9]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{showDeleteZone ? 'Cancelar' : 'Eliminar mi cuenta'}</span>
+            </button>
+          </div>
+
+          {showDeleteZone && (
+            <form
+              onSubmit={(e) => void handleSelfDeleteSubmit(e)}
+              className="rounded-2xl bg-white border border-[#F5D0CE] p-4 space-y-3"
+              data-testid="confirm-delete-account-form"
+            >
+              {deleteError && (
+                <div role="alert" className="rounded-xl bg-[#FCEEEC] px-3.5 py-2 text-xs font-semibold text-[#B84A47]">
+                  {deleteError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="delete-acc-password" className="block text-xs font-semibold text-[#374151]">
+                    Confirma tu contraseña actual
+                  </label>
+                  <input
+                    id="delete-acc-password"
+                    data-testid="delete-account-password-input"
+                    type="password"
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    required
+                    className="mt-1 w-full rounded-xl border border-[#E5E7EB] px-3.5 py-2 text-sm text-[#111214]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="delete-acc-word" className="block text-xs font-semibold text-[#374151]">
+                    Escribe ELIMINAR para confirmar
+                  </label>
+                  <input
+                    id="delete-acc-word"
+                    data-testid="delete-account-confirm-word"
+                    type="text"
+                    value={deleteConfirmWord}
+                    onChange={(e) => setDeleteConfirmWord(e.target.value)}
+                    placeholder="ELIMINAR"
+                    required
+                    className="mt-1 w-full rounded-xl border border-[#E5E7EB] px-3.5 py-2 font-mono text-sm uppercase text-[#111214]"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={deletingAccount}
+                  data-testid="confirm-delete-account-submit"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#B84A47] px-5 py-2 text-xs font-bold text-white hover:bg-[#9E3C3A] disabled:opacity-60"
+                >
+                  {deletingAccount ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>Confirmar eliminación permanente</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
       )}
     </div>
   );

@@ -20,6 +20,7 @@ import {
 import type {
   AuthUser,
   PaidSubscriptionTier,
+  PaymentBillingCycle,
   PaymentConfigResponse,
   PaymentOrderStatus,
   PaymentOrderSummary,
@@ -165,7 +166,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const [redeemError, setRedeemError] = useState<string | null>(null);
   const [benefits, setBenefits] = useState<UserRedeemedBenefit[]>([]);
 
-  // Payment config, orders, and checkout modal state
+  // Payment config, orders, billing cycle and checkout modal state
+  const [billingCycle, setBillingCycle] = useState<PaymentBillingCycle>('monthly');
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfigResponse | null>(null);
   const [orders, setOrders] = useState<PaymentOrderSummary[]>([]);
   const [checkoutTier, setCheckoutTier] = useState<PaidSubscriptionTier | null>(null);
@@ -271,7 +273,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     setSubmittingPayment(true);
     setPaymentError(null);
     try {
-      const res = await createOnlineCheckout(checkoutTier);
+      const res = await createOnlineCheckout(checkoutTier, billingCycle);
       setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
       if (res.checkoutUrl && res.checkoutUrl.startsWith('https://')) {
         window.location.assign(res.checkoutUrl);
@@ -293,6 +295,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     try {
       const res = await createBankTransferRequest({
         targetTier: checkoutTier,
+        billingCycle,
         referenceNote: transferNote,
       });
       setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
@@ -418,12 +421,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
         const bestDiscount = getBestActiveDiscountForTier(benefits, checkoutTier);
         return computeCheckoutQuote({
           targetTier: checkoutTier,
-          billingMonths: 1,
+          billingCycle,
           promoDiscountPercent: bestDiscount?.discountPercent ?? 0,
           promoDiscountCode: bestDiscount?.code ?? null,
         });
       })()
     : null;
+  const isAnnual = billingCycle === 'annual';
 
   return (
     <div className="space-y-8" data-testid="plans-view">
@@ -557,8 +561,48 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </div>
       )}
 
+      {/* Billing Cycle Toggle (Monthly vs Annual 2 months free) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] p-1"
+          role="group"
+          aria-label="Frecuencia de facturación"
+        >
+          <button
+            type="button"
+            data-testid="billing-cycle-monthly"
+            onClick={() => setBillingCycle('monthly')}
+            className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+              billingCycle === 'monthly'
+                ? 'bg-[#111214] text-white'
+                : 'text-[#525866] hover:text-[#111214]'
+            }`}
+          >
+            Mensual
+          </button>
+          <button
+            type="button"
+            data-testid="billing-cycle-annual"
+            onClick={() => setBillingCycle('annual')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+              billingCycle === 'annual'
+                ? 'bg-[#111214] text-[#E8EE63]'
+                : 'text-[#525866] hover:text-[#111214]'
+            }`}
+          >
+            <span>Anual</span>
+            <span className="font-mono text-[10px] opacity-90">· 2 meses gratis</span>
+          </button>
+        </div>
+        <p className="text-xs text-[#6B7280]">
+          {isAnnual
+            ? 'Plan anual: pagas 10 meses y disfrutas los 12 meses completos.'
+            : 'Precios especiales de lanzamiento en pesos chilenos (CLP).'}
+        </p>
+      </div>
+
       {/* 3 Tier Cards with Launch Pricing + Real Checkout CTA */}
-      <section aria-label="Planes mensuales" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <section aria-label="Planes disponibles" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {cards.map((card) => {
           const info = PLAN_CATALOG[card.tier];
           const isCurrent = currentTier === card.tier;
@@ -572,7 +616,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           const quote = paidTier
             ? computeCheckoutQuote({
                 targetTier: paidTier,
-                billingMonths: 1,
+                billingCycle,
                 promoDiscountPercent: activeDiscount?.discountPercent ?? 0,
                 promoDiscountCode: activeDiscount?.code ?? null,
               })
@@ -616,7 +660,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                         card.tier === 'pro' ? 'text-[#E8EE63]' : 'text-white'
                       }`}
                     >
-                      {activeDiscount?.discountPercent
+                      {isAnnual
+                        ? 'Anual · 2 meses gratis'
+                        : activeDiscount?.discountPercent
                         ? `Lanzamiento + -${activeDiscount.discountPercent}%`
                         : `Lanzamiento · -${quote.launchDiscountPercent}%`}
                     </span>
@@ -634,11 +680,17 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <div className="mt-5 space-y-1">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span className="font-display text-3xl font-bold tabular-nums">
-                      {quote ? formatCLP(quote.finalAmountCLP) : info.monthlyPriceCLP}
+                      {quote
+                        ? isAnnual
+                          ? `${formatExactCLP(quote.finalAmountCLP)} / año`
+                          : formatCLP(quote.finalAmountCLP)
+                        : info.monthlyPriceCLP}
                     </span>
-                    {info.regularPriceCLP && (
+                    {info.regularPriceCLP && quote && (
                       <span className="font-mono text-xs line-through opacity-65 tabular-nums">
-                        {activeDiscount?.discountPercent
+                        {isAnnual
+                          ? `${formatExactCLP(quote.launchMonthlyCLP * 12)} / año`
+                          : activeDiscount?.discountPercent
                           ? formatExactCLP(info.monthlyPriceAmountCLP)
                           : info.regularPriceCLP}
                       </span>
@@ -649,8 +701,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       isLightCard ? 'text-[#8E929B]' : 'text-white/75'
                     }`}
                   >
-                    {isPaid
-                      ? activeDiscount?.discountPercent
+                    {isPaid && quote
+                      ? isAnnual
+                        ? `Equivale a ${formatExactCLP(quote.effectiveMonthlyCLP)} / mes · Ahorras ${formatExactCLP(quote.annualSavingsCLP)} al año`
+                        : activeDiscount?.discountPercent
                         ? `Cobro mensual · Incluye código ${activeDiscount.code} (regular ${info.regularPriceCLP})`
                         : `Cobro mensual · Valor de lanzamiento (regular ${info.regularPriceCLP})`
                       : info.monthlyPriceUSD}
@@ -714,7 +768,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   >
                     <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
-                      Suscribirme · {formatExactCLP(quote?.finalAmountCLP ?? info.monthlyPriceAmountCLP)} / mes
+                      Suscribirme · {formatExactCLP(quote?.finalAmountCLP ?? info.monthlyPriceAmountCLP)}{' '}
+                      {isAnnual ? '/ año' : '/ mes'}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -886,11 +941,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </td>
                       <td className="py-3.5 px-4 text-[#525866]">
                         {order.provider === 'mercadopago'
-                          ? 'Mercado Pago · Mensual'
+                          ? order.billingMonths >= 12
+                            ? 'Mercado Pago · Anual'
+                            : 'Mercado Pago · Mensual'
+                          : order.billingMonths >= 12
+                          ? 'Transferencia · Anual'
                           : 'Transferencia · Mensual'}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-[#111214] tabular-nums">
-                        {formatExactCLP(order.finalAmountCLP)} / mes
+                        {formatExactCLP(order.finalAmountCLP)} {order.billingMonths >= 12 ? '/ año' : '/ mes'}
                       </td>
                       <td className={`py-3.5 px-4 font-semibold ${statusMeta.className}`}>
                         {statusMeta.label}
@@ -1016,10 +1075,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
             >
               <div>
                 <p className="font-mono text-[11px] opacity-80">
-                  Suscripción mensual automática · Valor de lanzamiento
+                  {isAnnual
+                    ? 'Suscripción anual · 2 meses gratis incluidos'
+                    : 'Suscripción mensual automática · Valor de lanzamiento'}
                 </p>
                 <h3 id="checkout-modal-title" className="mt-1 font-display text-xl font-bold">
-                  Suscribirme a Plan {checkoutTier === 'pro' ? 'PRO' : 'PLUS'}
+                  Suscribirme a Plan {checkoutTier === 'pro' ? 'PRO' : 'PLUS'} ({isAnnual ? 'Anual' : 'Mensual'})
                 </h3>
               </div>
               <button
@@ -1037,15 +1098,23 @@ export const PlansView: React.FC<PlansViewProps> = ({
               {/* Price Breakdown */}
               <div className="space-y-2 border-b border-[#F1F2F5] pb-4 text-xs">
                 <div className="flex items-center justify-between text-[#525866]">
-                  <span>Precio regular mensual</span>
+                  <span>{isAnnual ? '12 meses a tarifa de lanzamiento' : 'Precio regular mensual'}</span>
                   <span className="font-mono line-through tabular-nums">
-                    {formatExactCLP(activeModalQuote.regularMonthlyCLP)} CLP / mes
+                    {isAnnual
+                      ? `${formatExactCLP(activeModalQuote.launchMonthlyCLP * 12)} CLP`
+                      : `${formatExactCLP(activeModalQuote.regularMonthlyCLP)} CLP / mes`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[#111214]">
-                  <span>Valor especial de lanzamiento (-{activeModalQuote.launchDiscountPercent}%)</span>
+                  <span>
+                    {isAnnual
+                      ? 'Descuento Plan Anual (2 meses gratis)'
+                      : `Valor especial de lanzamiento (-${activeModalQuote.launchDiscountPercent}%)`}
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    {formatExactCLP(activeModalQuote.launchMonthlyCLP)} CLP / mes
+                    {isAnnual
+                      ? `-${formatExactCLP(activeModalQuote.annualSavingsCLP)} CLP`
+                      : `${formatExactCLP(activeModalQuote.launchMonthlyCLP)} CLP / mes`}
                   </span>
                 </div>
                 {activeModalQuote.promoDiscountPercent > 0 && (
@@ -1054,24 +1123,31 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       Descuento código {activeModalQuote.promoDiscountCode} (-{activeModalQuote.promoDiscountPercent}%)
                     </span>
                     <span className="font-mono tabular-nums">
-                      -{formatExactCLP(activeModalQuote.launchMonthlyCLP - activeModalQuote.finalAmountCLP)} CLP / mes
+                      -{formatExactCLP(
+                        (isAnnual
+                          ? activeModalQuote.launchMonthlyCLP * 10
+                          : activeModalQuote.launchMonthlyCLP) - activeModalQuote.finalAmountCLP
+                      )}{' '}
+                      CLP
                     </span>
                   </div>
                 )}
                 <div className="flex items-baseline justify-between pt-2 border-t border-[#F1F2F5]">
                   <div>
                     <span className="font-display text-sm font-bold text-[#111214]">
-                      Cobro mensual
+                      {isAnnual ? 'Cobro anual' : 'Cobro mensual'}
                     </span>
                     <p className="text-[11px] text-[#6B7280]">
-                      Renovación cada 1 mes · Cancelable cuando quieras
+                      {isAnnual
+                        ? `12 meses de acceso · Equivale a ${formatExactCLP(activeModalQuote.effectiveMonthlyCLP)} / mes`
+                        : 'Renovación cada 1 mes · Cancelable cuando quieras'}
                     </p>
                   </div>
                   <span
                     data-testid="checkout-final-amount"
                     className="font-display text-2xl font-bold text-[#111214] tabular-nums"
                   >
-                    {formatExactCLP(activeModalQuote.finalAmountCLP)} / mes
+                    {formatExactCLP(activeModalQuote.finalAmountCLP)} {isAnnual ? '/ año' : '/ mes'}
                   </span>
                 </div>
               </div>
@@ -1092,7 +1168,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   }`}
                 >
                   <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Mercado Pago mensual</span>
+                  <span>{isAnnual ? 'Mercado Pago anual' : 'Mercado Pago mensual'}</span>
                 </button>
                 <button
                   type="button"
@@ -1108,7 +1184,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   }`}
                 >
                   <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Transferencia (1 mes)</span>
+                  <span>{isAnnual ? 'Transferencia (1 año)' : 'Transferencia (1 mes)'}</span>
                 </button>
               </div>
 
@@ -1124,9 +1200,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
               {checkoutMethod === 'mercadopago' ? (
                 <div className="space-y-4">
                   <p className="text-xs leading-relaxed text-[#525866]">
-                    Autoriza el cobro mensual automático de{' '}
+                    Autoriza el cobro {isAnnual ? 'anual automático' : 'mensual automático'} de{' '}
                     <strong className="text-[#111214]">
-                      {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP / mes
+                      {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP {isAnnual ? '/ año' : '/ mes'}
                     </strong>{' '}
                     en Mercado Pago Chile. Al aprobarse, tu plan se activa de inmediato y podrás cancelar la renovación en cualquier momento desde esta pantalla.
                   </p>
@@ -1138,8 +1214,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </p>
                       <p className="leading-relaxed">
                         {isAdmin
-                          ? 'Para activar las suscripciones mensuales en Mercado Pago Chile, agrega MERCADOPAGO_ACCESS_TOKEN en los secretos del servidor y activa los eventos de Planes y suscripciones en Webhooks.'
-                          : 'El cobro mensual automático con tarjeta estará disponible muy pronto. Mientras tanto, puedes usar la pestaña Transferencia (1 mes) o canjear una Key.'}
+                          ? 'Para activar las suscripciones en Mercado Pago Chile, agrega MERCADOPAGO_ACCESS_TOKEN en los secretos del servidor y activa los eventos de Planes y suscripciones en Webhooks.'
+                          : 'El cobro automático con tarjeta estará disponible muy pronto. Mientras tanto, puedes usar la pestaña Transferencia o canjear una Key.'}
                       </p>
                       <button
                         type="button"
@@ -1164,7 +1240,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                         <CreditCard className="h-4 w-4" aria-hidden="true" />
                       )}
                       <span>
-                        Suscribirme · {formatExactCLP(activeModalQuote.finalAmountCLP)} / mes en Mercado Pago
+                        Suscribirme · {formatExactCLP(activeModalQuote.finalAmountCLP)}{' '}
+                        {isAnnual ? '/ año' : '/ mes'} en Mercado Pago
                       </span>
                     </button>
                   )}
@@ -1173,7 +1250,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <form onSubmit={(e) => void handleBankTransferSubmit(e)} className="space-y-4">
                   <div className="rounded-2xl bg-[#F6F7F9] p-4 space-y-1.5 text-xs text-[#525866]">
                     <p className="font-semibold text-[#111214]">
-                      Activación mensual (30 días) mediante transferencia bancaria
+                      {isAnnual
+                        ? 'Activación anual (12 meses) mediante transferencia bancaria'
+                        : 'Activación mensual (30 días) mediante transferencia bancaria'}
                     </p>
                     {paymentConfig?.bankInstructions ? (
                       <p className="whitespace-pre-line leading-relaxed text-[#111214]">
@@ -1181,11 +1260,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </p>
                     ) : (
                       <p className="leading-relaxed">
-                        Registra tu transferencia mensual por{' '}
+                        Registra tu transferencia {isAnnual ? 'anual' : 'mensual'} por{' '}
                         <strong className="text-[#111214]">
                           {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP
                         </strong>
-                        . Administración validará el comprobante y activará tu plan por 1 mes completo.
+                        . Administración validará el comprobante y activará tu plan por{' '}
+                        {isAnnual ? '12 meses completos' : '1 mes completo'}.
                       </p>
                     )}
                   </div>
@@ -1221,7 +1301,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       <Check className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
                     )}
                     <span>
-                      Registrar solicitud mensual ({formatExactCLP(activeModalQuote.finalAmountCLP)} CLP)
+                      Registrar solicitud {isAnnual ? 'anual' : 'mensual'} ({formatExactCLP(activeModalQuote.finalAmountCLP)} CLP)
                     </span>
                   </button>
                 </form>

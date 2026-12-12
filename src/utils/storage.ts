@@ -24,6 +24,7 @@ export function loadAppState(): AppState {
     const parsed = JSON.parse(raw) as Partial<AppState>;
     return {
       plans: Array.isArray(parsed.plans) ? parsed.plans : [],
+      annualUnits: Array.isArray(parsed.annualUnits) ? parsed.annualUnits : [],
       templates:
         Array.isArray(parsed.templates) && parsed.templates.length > 0
           ? parsed.templates

@@ -20,6 +20,7 @@ export async function fetchPublicProfile(handle: string): Promise<PublicProfileD
   const slug = handle.trim().replace(/^@+/, '');
   const res = await fetch(`/api/public/profiles/${encodeURIComponent(slug)}`, {
     method: 'GET',
+    credentials: 'include',
   });
   return parseJson<PublicProfileData>(res);
 }
@@ -31,6 +32,7 @@ export async function searchUsersByName(query: string): Promise<FriendConnection
   const res = await fetch(`/api/social/users${qs ? `?${qs}` : ''}`, {
     method: 'GET',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   const data = await parseJson<{ users: FriendConnection[] }>(res);
   return data.users ?? [];
@@ -40,6 +42,7 @@ export async function fetchMyFriends(): Promise<FriendConnection[]> {
   const res = await fetch('/api/social/friends', {
     method: 'GET',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   const data = await parseJson<{ friends: FriendConnection[] }>(res);
   return data.friends ?? [];
@@ -49,6 +52,7 @@ export async function sendFriendRequest(targetUserId: string): Promise<FriendSta
   const res = await fetch('/api/social/friends/request', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({ targetUserId }),
   });
   const data = await parseJson<{ status: FriendStatus }>(res);
@@ -62,6 +66,7 @@ export async function respondToFriendRequest(
   const res = await fetch('/api/social/friends/respond', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({ targetUserId, action }),
   });
   const data = await parseJson<{ status: FriendStatus }>(res);
@@ -72,6 +77,7 @@ export async function removeOrCancelFriend(targetUserId: string): Promise<void> 
   const res = await fetch(`/api/social/friends/${encodeURIComponent(targetUserId)}`, {
     method: 'DELETE',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   await parseJson<{ ok: boolean }>(res);
 }
@@ -80,6 +86,7 @@ export async function fetchCommunityFeed(): Promise<FeedPost[]> {
   const res = await fetch('/api/social/feed', {
     method: 'GET',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   const data = await parseJson<{ posts: FeedPost[] }>(res);
   return data.posts ?? [];
@@ -92,6 +99,7 @@ export async function publishPlanToTursoFeed(
   const res = await fetch('/api/social/feed', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({ plan, commentary }),
   });
   const data = await parseJson<{ post: FeedPost }>(res);
@@ -104,6 +112,7 @@ export async function toggleTursoFeedLike(
   const res = await fetch(`/api/social/feed/${encodeURIComponent(postId)}/like`, {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   return parseJson<{ postId: string; likedByMe: boolean; likes: number }>(res);
 }
@@ -115,6 +124,7 @@ export async function addTursoFeedComment(
   const res = await fetch(`/api/social/feed/${encodeURIComponent(postId)}/comments`, {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({ text }),
   });
   const data = await parseJson<{ comment: FeedComment }>(res);

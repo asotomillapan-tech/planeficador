@@ -5,6 +5,7 @@ import {
   BookMarked,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Download,
   Dumbbell,
   FileSpreadsheet,
@@ -36,6 +37,7 @@ import {
   GeminiRealtimeTip,
   GeminiReviewResult,
   GeminiSuggestionsResult,
+  InstitutionalBranding,
   LessonPlan,
   PlanStatus,
   PlanTemplate,
@@ -47,7 +49,9 @@ import {
   runGeminiPlanAction,
   runGeminiRealtimeAssist,
 } from '../services/geminiClient';
+import { trackProductEvent } from '../services/workspaceCloudClient';
 import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
+import { RubricGeneratorModal } from './RubricGeneratorModal';
 import { evaluatePlanChecklist } from '../utils/curriculumLogic';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
 import { getPlanCapabilities } from '../utils/subscriptionLogic';
@@ -59,11 +63,13 @@ interface PlannerViewProps {
   templates: PlanTemplate[];
   roleMode: UserRoleMode;
   subscriptionTier: SubscriptionTier;
+  institutionalBranding?: InstitutionalBranding;
   onSavePlan: (plan: LessonPlan) => void;
   onCreateNewPlan: (templateId?: string) => void;
   onSaveTemplate: (template: PlanTemplate) => void;
   onOpenCurriculumSearch: () => void;
   onOpenPricing: () => void;
+  onNotify?: (tone: 'success' | 'info' | 'error', message: string) => void;
 }
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
@@ -72,18 +78,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   templates,
   roleMode,
   subscriptionTier,
+  institutionalBranding,
   onSavePlan,
   onCreateNewPlan,
   onSaveTemplate,
   onOpenCurriculumSearch,
   onOpenPricing,
+  onNotify,
 }) => {
   const [draft, setDraft] = useState<LessonPlan>(activePlan);
   const [saveMessage, setSaveMessage] = useState('');
   const [validationError, setValidationError] = useState('');
 
-  // Custom template modal
+  // Custom template & rubric modals
   const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [showRubricModal, setShowRubricModal] = useState(false);
   const [newTemplateName, setNewTemplateName] = useState('');
   const [newCustomFieldLabel, setNewCustomFieldLabel] = useState('');
 
@@ -328,21 +337,38 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     });
   };
 
-  const handleSave = () => {
-    if (!draft.title.trim()) {
+  const handleSave = useCallback(() => {
+    const current = draftRef.current;
+    if (!current.title.trim()) {
       setValidationError('Agrega un título breve a tu planificación antes de guardar.');
+      onNotify?.('error', 'Agrega un título breve antes de guardar.');
       return;
     }
     const saved: LessonPlan = {
-      ...draft,
-      title: draft.title.trim(),
+      ...current,
+      title: current.title.trim(),
       updatedAt: getTodayISO(),
     };
     onSavePlan(saved);
     setDraft(saved);
-    setSaveMessage('Guardado y sincronizado en la nube');
+    setValidationError('');
+    setSaveMessage('Guardado y sincronizado');
     window.setTimeout(() => setSaveMessage(''), 2800);
-  };
+  }, [onNotify, onSavePlan]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSave();
+      } else if (e.key === 'Escape') {
+        if (showRubricModal) setShowRubricModal(false);
+        if (showTemplateModal) setShowTemplateModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleSave, showRubricModal, showTemplateModal]);
 
   const handleAddCustomField = () => {
     const label = newCustomFieldLabel.trim();
@@ -536,7 +562,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => exportPlanToPDF(draft, selectedCourseName)}
+            data-testid="open-rubric-generator-btn"
+            onClick={() => setShowRubricModal(true)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F1FE] px-3.5 py-2 text-xs font-semibold text-[#503BB0] hover:bg-[#EAE3FD] whitespace-nowrap"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Rúbrica
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              exportPlanToPDF(draft, selectedCourseName, institutionalBranding);
+              trackProductEvent('plan_export_pdf', { level: draft.level });
+              onNotify?.('info', 'PDF generado con tu plantilla institucional.');
+            }}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
@@ -544,7 +583,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => exportPlansToExcel([draft], courses, draft.title || 'planificacion')}
+            onClick={() => {
+              void exportPlansToExcel([draft], courses, draft.title || 'planificacion');
+              trackProductEvent('plan_export_excel', { level: draft.level });
+              onNotify?.('info', 'Planilla Excel (.xlsx) descargada.');
+            }}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
@@ -553,10 +596,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <button
             type="button"
             onClick={handleSave}
+            title="Guardar planificación (Ctrl + S)"
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            Guardar
+            <span>Guardar</span>
+            <span className="hidden xl:inline text-[10px] font-mono text-white/60">Ctrl+S</span>
           </button>
         </div>
       </div>
@@ -1007,6 +1052,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <option value="Autoevaluación / Coevaluación">Autoevaluación / Coevaluación</option>
                     <option value="Registro anecdótico">Registro anecdótico</option>
                   </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowRubricModal(true)}
+                    className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#D9D0FC] bg-[#F4F1FE] px-3 py-2 text-[11px] font-semibold text-[#503BB0] hover:bg-[#EAE3FD] transition-colors"
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Generar rúbrica + escala
+                  </button>
                 </div>
               </div>
 
@@ -1663,6 +1716,29 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {/* Rubric & Grade Scale Generator Modal */}
+      {showRubricModal && (
+        <RubricGeneratorModal
+          plan={draft}
+          matchingOAs={matchingOAs}
+          branding={institutionalBranding}
+          onInsertIntoPlan={(rubricText, instrumentName) => {
+            setDraft((prev) => ({
+              ...prev,
+              instrumentoEvaluacion: 'Rúbrica analítica de proceso',
+              evaluacion: prev.evaluacion.trim()
+                ? `${prev.evaluacion.trim()}\n\n${rubricText}`
+                : rubricText,
+            }));
+            trackProductEvent('rubric_generated', { instrument: instrumentName });
+            setSaveMessage(`Rúbrica insertada (${instrumentName})`);
+            onNotify?.('success', `Rúbrica insertada en Evaluación (${instrumentName}).`);
+            window.setTimeout(() => setSaveMessage(''), 2800);
+          }}
+          onClose={() => setShowRubricModal(false)}
+        />
       )}
     </div>
   );

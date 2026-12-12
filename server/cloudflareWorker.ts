@@ -1,6 +1,11 @@
 import { createClient } from '@libsql/client/web';
 import type { Client } from '@libsql/client';
-import { handleApiRequest, type ApiEnv } from './coreApi.ts';
+import {
+  ensureDatabaseReady,
+  handleApiRequest,
+  handleSitemapRequest,
+  type ApiEnv,
+} from './coreApi.ts';
 
 interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -16,6 +21,8 @@ export interface CloudflareWorkerEnv extends ApiEnv {
   MERCADOPAGO_ACCESS_TOKEN?: string;
   MERCADOPAGO_WEBHOOK_SECRET?: string;
   PAYMENT_BANK_INFO?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 
 function normalizeTursoWebUrl(rawUrl: string): string {
@@ -45,6 +52,18 @@ function createTursoWebClient(env: CloudflareWorkerEnv): Client {
 export default {
   async fetch(request: Request, env: CloudflareWorkerEnv): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === '/sitemap.xml' && request.method.toUpperCase() === 'GET') {
+      if (env.TURSO_DATABASE_URL?.trim() && env.TURSO_AUTH_TOKEN?.trim()) {
+        const db = createTursoWebClient(env);
+        await ensureDatabaseReady(db, env);
+        return handleSitemapRequest(request, db, env.APP_URL);
+      }
+      return new Response(
+        `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${url.origin}/</loc></url><url><loc>${url.origin}/catalogo</loc></url></urlset>`,
+        { status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8' } }
+      );
+    }
 
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       if (!env.TURSO_DATABASE_URL?.trim() || !env.TURSO_AUTH_TOKEN?.trim()) {
@@ -82,6 +101,8 @@ export default {
           MERCADOPAGO_ACCESS_TOKEN: env.MERCADOPAGO_ACCESS_TOKEN,
           MERCADOPAGO_WEBHOOK_SECRET: env.MERCADOPAGO_WEBHOOK_SECRET,
           PAYMENT_BANK_INFO: env.PAYMENT_BANK_INFO,
+          RESEND_API_KEY: env.RESEND_API_KEY,
+          EMAIL_FROM: env.EMAIL_FROM,
         },
         clientIp,
       });

@@ -2,6 +2,8 @@ import { AppTab } from '../types';
 
 export const LANDING_ROUTE = '/';
 export const PRIVACY_ROUTE = '/privacidad';
+export const TERMS_ROUTE = '/terminos';
+export const CATALOG_ROUTE = '/catalogo';
 export const LOGIN_ROUTE = '/login';
 export const REGISTER_ROUTE = '/registro';
 export const CHANGE_PASSWORD_ROUTE = '/cambiar-clave';
@@ -16,6 +18,7 @@ export const APP_ROUTES: Record<AppTab, string> = {
   home: '/app',
   feed: '/app/feed',
   planner: '/app/planificador',
+  annual: '/app/anual',
   collaborate: '/app/colaborar',
   plans: '/app/planificaciones',
   curriculum: '/app/curriculum',
@@ -57,6 +60,15 @@ export const DOCK_SECTION_STYLES: Record<AppTab, DockSectionStyle> = {
   },
   planner: {
     id: 'planner',
+    activeBg: 'bg-[#9884F4]',
+    activeText: 'text-white',
+    iconTint: 'text-[#7A63E6]',
+    hoverBg: 'hover:bg-[#EFEBFD]',
+    softBg: 'bg-[#EFEBFD]',
+    softText: 'text-[#503BB0]',
+  },
+  annual: {
+    id: 'annual',
     activeBg: 'bg-[#9884F4]',
     activeText: 'text-white',
     iconTint: 'text-[#7A63E6]',
@@ -149,6 +161,7 @@ export function pathToTab(pathname: string): AppTab {
   if (normalized === '/app/feed') return 'feed';
   if (normalized === '/app/calendario') return 'calendar';
   if (normalized === '/app/planificador') return 'planner';
+  if (normalized === '/app/anual') return 'annual';
   if (normalized === '/app/colaborar') return 'collaborate';
   if (normalized === '/app/planificaciones') return 'plans';
   if (normalized === '/app/curriculum') return 'curriculum';

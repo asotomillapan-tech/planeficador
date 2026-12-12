@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -17,7 +17,8 @@ import {
   Users,
 } from 'lucide-react';
 import { SubscriptionTier, UserRoleMode } from '../types';
-import { PRIVACY_ROUTE } from '../utils/routingAndOnboarding';
+import { CATALOG_ROUTE, PRIVACY_ROUTE, TERMS_ROUTE } from '../utils/routingAndOnboarding';
+import { applyPageSeo } from '../utils/seo';
 
 export interface EnterAppOptions {
   roleMode?: UserRoleMode;
@@ -37,6 +38,15 @@ const HERO_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
   const [previewSlide, setPreviewSlide] = useState<PreviewSlide>('overview');
+
+  useEffect(() => {
+    applyPageSeo({
+      title: 'PlanEFIcador · Planificación de Educación Física y Deporte',
+      description:
+        'Planifica clases de Educación Física alineadas a las Bases MINEDUC, genera rúbricas, organiza tu Carta Gantt anual, registra notas 1,0 a 7,0 y colabora con colegas.',
+      canonicalPath: '/',
+    });
+  }, []);
 
   return (
     <div className="min-h-screen bg-white text-[#111214] selection:bg-[#E8EE63] selection:text-[#111214]">
@@ -71,6 +81,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
             <a href="#planes" className="whitespace-nowrap transition-colors hover:text-[#111214]">
               Planes
             </a>
+            <Link to={CATALOG_ROUTE} className="whitespace-nowrap transition-colors hover:text-[#111214]">
+              Catálogo público
+            </Link>
             <Link to={PRIVACY_ROUTE} className="whitespace-nowrap transition-colors hover:text-[#111214]">
               Privacidad
             </Link>
@@ -132,14 +145,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                   className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#111214] hover:bg-[#F7F8FA]"
                 >
                   <Compass className="h-4 w-4" aria-hidden="true" />
-                  <span>Crear cuenta @ufromail.cl</span>
+                  <span>Crear cuenta gratis</span>
                 </motion.button>
               </div>
 
               <p className="text-xs font-medium text-[#111214]/70">
-                Sincronizado en Turso · Exporta a PDF y Excel ·{' '}
-                <Link to={PRIVACY_ROUTE} className="underline hover:text-[#111214]">
-                  Política de privacidad
+                Acceso con correo @ufromail.cl · Modo offline en cancha ·{' '}
+                <Link to={CATALOG_ROUTE} className="underline hover:text-[#111214]">
+                  Explorar catálogo público
                 </Link>
               </p>
             </div>
@@ -513,9 +526,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               {
                 icon: BookOpen,
                 title: 'Estudiantes de Pedagogía',
-                desc: 'Guía paso a paso integrada para practicar redacción curricular con seguridad.',
-                bullets: ['Cuenta gratuita @ufromail.cl', 'Buscador de colegas y perfiles públicos'],
-                cta: 'Crear cuenta @ufromail.cl',
+                desc: 'Guía paso a paso integrada, rúbricas y planificación anual para tus prácticas.',
+                bullets: ['Registro directo con @ufromail.cl', 'Buscador de colegas y catálogo público'],
+                cta: 'Crear cuenta gratis',
                 action: () => onEnterApp({ authMode: 'register' }),
               },
             ].map((card) => {
@@ -567,7 +580,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               Planes claros para cada etapa
             </h2>
             <p className="text-base text-[#525866]">
-              Empieza gratis con tu cuenta @ufromail.cl y aprovecha el valor de lanzamiento en Plus ($1.990/mes) y Pro ($2.990/mes).
+              Empieza gratis y aprovecha el valor de lanzamiento en Plus ($1.990/mes o $19.900/año) y Pro ($2.990/mes o $29.900/año con 2 meses gratis).
             </p>
           </div>
 
@@ -675,7 +688,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               Empieza ahora con tu cuenta
             </h2>
             <p className="text-sm text-white/75">
-              Registro abierto para cuentas @ufromail.cl con guardado eficiente de planificaciones en Turso.
+              Acceso directo con tu correo institucional @ufromail.cl. Todo sincronizado en la nube y listo sin conexión en cancha.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -693,13 +706,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-semibold text-white hover:bg-white/[0.12]"
             >
               <Users className="h-4 w-4" aria-hidden="true" />
-              <span>Crear cuenta @ufromail.cl</span>
+              <span>Crear cuenta gratis</span>
             </button>
           </div>
         </section>
       </main>
 
-      {/* Clean Footer with Privacy Policy Link */}
+      {/* Clean Footer with Catalog, Privacy & Terms Links */}
       <footer className="border-t border-[#ECEEF2] bg-white">
         <div className="mx-auto flex max-w-[1320px] flex-col gap-3 px-4 py-7 text-xs text-[#6B7280] sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <div className="flex items-center gap-2 font-display font-semibold text-[#111214]">
@@ -707,8 +720,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
             <span className="font-normal text-[#8E929B]">· Educación Física y Deporte</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
+            <Link to={CATALOG_ROUTE} className="font-medium text-[#111214] hover:underline">
+              Catálogo público
+            </Link>
             <Link to={PRIVACY_ROUTE} className="font-medium text-[#111214] hover:underline">
               Política de privacidad
+            </Link>
+            <Link to={TERMS_ROUTE} className="font-medium text-[#111214] hover:underline">
+              Términos de uso
             </Link>
             <span>Web · Android · iOS</span>
           </div>

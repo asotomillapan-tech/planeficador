@@ -10,13 +10,21 @@ import {
   formatPublicHandle,
   isAllowedRegistrationEmail,
   isTestAccountEmail,
+  isUfroInstitutionalEmail,
   isValidEmailFormat,
   isValidPublicHandle,
+  isValidReferralCode,
   normalizeEmail,
   normalizePublicHandle,
+  normalizeReferralCode,
   validatePasswordRotation,
   validatePasswordStrength,
 } from '../src/utils/authValidation.ts';
+import {
+  isValidSafeImageDataUrl,
+  MAX_AVATAR_DATA_URL_BYTES,
+  MAX_LOGO_DATA_URL_BYTES,
+} from '../src/utils/imageUpload.ts';
 import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
 import {
   BASE_MONTHLY_PRICE_CLP,
@@ -29,6 +37,7 @@ import {
   validateCreatePromoCodeInput,
 } from '../src/utils/promoCodeLogic.ts';
 import {
+  ANNUAL_LAUNCH_PRICE_CLP,
   buildMercadoPagoPreapprovalPayload,
   buildMercadoPagoSignatureManifest,
   computeCheckoutQuote,
@@ -44,6 +53,20 @@ import {
   MIN_AUTOCOMPLETE_CHARS,
   sanitizeAutocompleteSuggestion,
 } from '../src/utils/autocompleteLogic.ts';
+import {
+  buildClearSessionCookie,
+  buildSessionCookie,
+  ensurePlatformExtensionsSchema,
+  extractSessionTokenFromRequest,
+  generateReferralCode,
+  handlePublicCatalogRequest,
+  handleSitemapRequest,
+  handleWorkspaceCloudRequest,
+  isHttpsRequest,
+  maybeQualifyReferralAndReward,
+  recordAnalyticsEvent,
+  recordClientError,
+} from './platformExtensions.ts';
 import type {
   AdminPromoCode,
   AuthUser,
@@ -53,6 +76,7 @@ import type {
   FriendStatus,
   LessonPlan,
   PaidSubscriptionTier,
+  PaymentBillingCycle,
   PaymentBillingMode,
   PaymentOrderStatus,
   PaymentOrderSummary,
@@ -67,6 +91,8 @@ import type {
   UserRoleMode,
 } from '../src/types.ts';
 
+export { handleSitemapRequest };
+
 export type StorageEngine = 'turso' | 'local-sqlite';
 
 export interface ApiEnv {
@@ -78,6 +104,8 @@ export interface ApiEnv {
   MERCADOPAGO_ACCESS_TOKEN?: string;
   MERCADOPAGO_WEBHOOK_SECRET?: string;
   PAYMENT_BANK_INFO?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 
 export interface ApiRuntimeContext {
@@ -105,7 +133,11 @@ const initializedClients = new WeakSet<Client>();
 const initPromises = new WeakMap<Client, Promise<void>>();
 const initializedTursoUrls = new Set<string>();
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -113,6 +145,7 @@ function jsonResponse(body: unknown, status = 200): Response {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
+      ...(extraHeaders || {}),
     },
   });
 }
@@ -205,6 +238,7 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
     rawSubProvider === 'mercadopago' ||
     rawSubProvider === 'bank_transfer' ||
     rawSubProvider === 'promo_key' ||
+    rawSubProvider === 'referral_reward' ||
     rawSubProvider === 'admin'
       ? rawSubProvider
       : null;
@@ -221,6 +255,12 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
     bio: String(row.bio || ''),
     avatarInitials: String(row.avatar_initials || 'PE'),
     avatarColor: String(row.avatar_color || '#111214'),
+    avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+    institutionSubtitle: String(row.institution_subtitle || ''),
+    institutionLogoUrl: row.institution_logo_url ? String(row.institution_logo_url) : null,
+    institutionAccentColor: String(row.institution_accent_color || '#E8EE63'),
+    referralCode: row.referral_code ? String(row.referral_code) : undefined,
+    emailVerified: row.email_verified === undefined ? true : Number(row.email_verified) === 1,
     systemRole: (row.system_role === 'admin' ? 'admin' : 'user') as SystemRole,
     roleMode: effectiveRole,
     subscriptionTier,
@@ -440,6 +480,8 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
       }
     }
 
+    await ensurePlatformExtensionsSchema(client);
+
     await ensureAdminBootstrap(client, env);
     try {
       await purgeTestAccounts(client);
@@ -531,6 +573,15 @@ async function deleteUserAndRelatedData(client: Client, userId: string): Promise
       { sql: 'DELETE FROM code_redemptions WHERE user_id = ?', args: [userId] },
       { sql: 'DELETE FROM payment_orders WHERE user_id = ?', args: [userId] },
       { sql: 'DELETE FROM lesson_plans WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM courses WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM calendar_events WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM annual_units WHERE user_id = ?', args: [userId] },
+      { sql: 'DELETE FROM collab_messages WHERE sender_id = ?', args: [userId] },
+      { sql: 'DELETE FROM collab_rooms WHERE owner_id = ?', args: [userId] },
+      {
+        sql: 'DELETE FROM referrals WHERE referrer_user_id = ? OR referred_user_id = ?',
+        args: [userId, userId],
+      },
       { sql: 'DELETE FROM users WHERE id = ?', args: [userId] },
     ],
     'write'
@@ -596,9 +647,19 @@ function mapPaymentOrderRow(row: Record<string, unknown>): PaymentOrderSummary {
       : 'pending';
   const provider: PaymentProvider =
     row.provider === 'bank_transfer' ? 'bank_transfer' : 'mercadopago';
+  const rawBillingMode = String(row.billing_mode || '');
   const billingMode: PaymentBillingMode =
-    row.billing_mode === 'manual_monthly' || provider === 'bank_transfer'
-      ? 'manual_monthly'
+    rawBillingMode === 'recurring_annual' ||
+    rawBillingMode === 'manual_annual' ||
+    rawBillingMode === 'manual_monthly' ||
+    rawBillingMode === 'recurring_monthly'
+      ? rawBillingMode
+      : provider === 'bank_transfer'
+      ? Number(row.billing_months || 1) >= 12
+        ? 'manual_annual'
+        : 'manual_monthly'
+      : Number(row.billing_months || 1) >= 12
+      ? 'recurring_annual'
       : 'recurring_monthly';
 
   return {
@@ -1087,12 +1148,8 @@ async function authenticateRequest(
   request: Request,
   client: Client
 ): Promise<{ user: AuthUser; tokenHash: string } | { errorResponse: Response }> {
-  const header = request.headers.get('authorization');
-  if (!header || !header.startsWith('Bearer ')) {
-    return { errorResponse: jsonResponse({ error: 'Debes iniciar sesión para acceder a este recurso.' }, 401) };
-  }
-  const rawToken = header.slice('Bearer '.length).trim();
-  if (rawToken.length < 32) {
+  const rawToken = extractSessionTokenFromRequest(request);
+  if (!rawToken || rawToken.length < 32) {
     return { errorResponse: jsonResponse({ error: 'Debes iniciar sesión para acceder a este recurso.' }, 401) };
   }
 
@@ -1299,6 +1356,7 @@ function mapFriendConnectionRow(
     specialty: String(row.specialty || ''),
     avatarInitials: String(row.avatar_initials || 'PE'),
     avatarColor: String(row.avatar_color || '#111214'),
+    avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
     status,
     publicPlansCount: Number(row.public_plans_count || 0),
     mutualFriends: 0,
@@ -1411,6 +1469,30 @@ export async function handleApiRequest(
       return jsonResponse({ ok: true, storageEngine: ctx.storageEngine });
     }
 
+    // 1B. PUBLIC CLIENT ERROR REPORTING (RATE-LIMITED)
+    if (pathname === '/api/telemetry/error' && method === 'POST') {
+      if (!checkRateLimit(`err:${ctx.clientIp}`, 30)) {
+        return jsonResponse({ ok: false }, 429);
+      }
+      const body = await readJsonBody(request);
+      const message = String(body.message || '').trim();
+      if (message) {
+        await recordClientError(client, {
+          source: String(body.source || 'window'),
+          message,
+          route: typeof body.route === 'string' ? body.route : undefined,
+          stackSnippet: typeof body.stackSnippet === 'string' ? body.stackSnippet : undefined,
+        });
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    // 1C. PUBLIC INDEXABLE CATALOG
+    const publicCatalogResp = await handlePublicCatalogRequest(request, client, pathname);
+    if (publicCatalogResp) {
+      return publicCatalogResp;
+    }
+
     // 2. PUBLIC PROFILE (NO LOGIN REQUIRED — STRICTLY SAFE PUBLIC FIELDS ONLY)
     const publicProfileMatch = pathname.match(/^\/api\/public\/profiles\/([^/]+)$/);
     if (publicProfileMatch && method === 'GET') {
@@ -1423,7 +1505,7 @@ export async function handleApiRequest(
       const handleWithAt = `@${slug}`;
       const userRes = await client.execute({
         sql: `SELECT id, name, handle, role_mode, role_title, institution, city, specialty, bio,
-                     avatar_initials, avatar_color, created_at
+                     avatar_initials, avatar_color, avatar_url, created_at
               FROM users
               WHERE LOWER(handle) = LOWER(?) OR LOWER(handle) = LOWER(?)
               LIMIT 1`,
@@ -1450,7 +1532,7 @@ export async function handleApiRequest(
           args: [targetUserId],
         }),
         client.execute({
-          sql: `SELECT u.id, u.name, u.handle, u.institution, u.avatar_initials, u.avatar_color
+          sql: `SELECT u.id, u.name, u.handle, u.institution, u.avatar_initials, u.avatar_color, u.avatar_url
                 FROM friendships f
                 INNER JOIN users u
                   ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
@@ -1480,6 +1562,7 @@ export async function handleApiRequest(
           bio: String(u.bio || ''),
           avatarInitials: String(u.avatar_initials || 'PE'),
           avatarColor: String(u.avatar_color || '#111214'),
+          avatarUrl: u.avatar_url ? String(u.avatar_url) : null,
           createdAt: String(u.created_at),
         },
         publicPlans,
@@ -1491,6 +1574,7 @@ export async function handleApiRequest(
           institution: String(f.institution || ''),
           avatarInitials: String(f.avatar_initials || 'PE'),
           avatarColor: String(f.avatar_color || '#111214'),
+          avatarUrl: f.avatar_url ? String(f.avatar_url) : null,
         })),
       };
 
@@ -1508,8 +1592,21 @@ export async function handleApiRequest(
         adminEmail: ADMIN_EMAIL,
         adminNeedsSetup: !row || !row.password_hash,
         allowedDomain: ALLOWED_REGISTRATION_DOMAIN,
+        emailVerificationEnabled: false,
         storageEngine: ctx.storageEngine,
       });
+    }
+
+    if (
+      (pathname === '/api/auth/send-verification-code' ||
+        pathname === '/api/auth/forgot-password' ||
+        pathname === '/api/auth/reset-password') &&
+      method === 'POST'
+    ) {
+      return jsonResponse(
+        { error: 'El envío de correos automáticos está desactivado por el momento.' },
+        410
+      );
     }
 
     if (pathname === '/api/auth/admin-setup' && method === 'POST') {
@@ -1554,7 +1651,11 @@ export async function handleApiRequest(
       });
       const user = mapUserRow(userResult.rows[0] as unknown as Record<string, unknown>);
       const token = await createSessionForUser(client, user.id);
-      return jsonResponse({ token, user });
+      return jsonResponse(
+        { token, user },
+        200,
+        { 'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)) }
+      );
     }
 
     if (pathname === '/api/auth/register' && method === 'POST') {
@@ -1567,18 +1668,25 @@ export async function handleApiRequest(
       const name = String(body.name ?? '').trim();
       const requestedRole = String(body.roleMode ?? 'docente');
       const roleMode: UserRoleMode = requestedRole === 'estudiante' ? 'estudiante' : 'docente';
+      const rawReferralCode = normalizeReferralCode(String(body.referralCode ?? ''));
 
       if (!name || name.length < 2 || name.length > 80) {
         return jsonResponse({ error: 'Ingresa tu nombre completo (entre 2 y 80 caracteres).' }, 400);
       }
-      if (!isAllowedRegistrationEmail(email)) {
+      if (!isValidEmailFormat(email)) {
+        return jsonResponse({ error: 'Ingresa un correo electrónico válido.' }, 400);
+      }
+
+      const isInstitutional = isAllowedRegistrationEmail(email);
+      if (!isInstitutional) {
         return jsonResponse(
           {
-            error: `Por ahora el registro está habilitado únicamente para correos institucionales @${ALLOWED_REGISTRATION_DOMAIN}.`,
+            error: `Por ahora el registro está habilitado solo para correos institucionales @${ALLOWED_REGISTRATION_DOMAIN}.`,
           },
           403
         );
       }
+
       const passCheck = validatePasswordStrength(password);
       if (!passCheck.valid) {
         return jsonResponse({ error: passCheck.reason }, 400);
@@ -1592,17 +1700,29 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'Ya existe una cuenta registrada con este correo.' }, 409);
       }
 
+      let referrerUserId: string | null = null;
+      if (rawReferralCode && isValidReferralCode(rawReferralCode)) {
+        const refOwner = await client.execute({
+          sql: 'SELECT id FROM users WHERE referral_code = ? LIMIT 1',
+          args: [rawReferralCode],
+        });
+        if (refOwner.rows.length > 0) {
+          referrerUserId = String(refOwner.rows[0].id);
+        }
+      }
+
       const now = new Date().toISOString();
       const userId = `usr_${crypto.randomUUID()}`;
       const handle = await ensureUniqueHandle(client, deriveHandleFromEmail(email));
       const avatarInitials = deriveInitialsFromName(name, email);
+      const myReferralCode = generateReferralCode();
 
       await client.execute({
         sql: `INSERT INTO users (
                 id, email, password_hash, name, handle, role_title, institution, city, specialty, bio,
                 avatar_initials, avatar_color, system_role, role_mode, subscription_tier,
-                must_change_password, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, '#111214', 'user', ?, 'free', 0, ?, ?)`,
+                must_change_password, referral_code, referred_by_user_id, email_verified, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, '#111214', 'user', ?, 'free', 0, ?, ?, 1, ?, ?)`,
         args: [
           userId,
           email,
@@ -1612,9 +1732,29 @@ export async function handleApiRequest(
           defaultRoleTitleForMode(roleMode),
           avatarInitials,
           roleMode,
+          myReferralCode,
+          referrerUserId,
           now,
           now,
         ],
+      });
+
+      if (referrerUserId && referrerUserId !== userId) {
+        try {
+          await client.execute({
+            sql: `INSERT INTO referrals (id, referrer_user_id, referred_user_id, status, created_at)
+                  VALUES (?, ?, ?, 'registered', ?)`,
+            args: [`ref_${crypto.randomUUID()}`, referrerUserId, userId, now],
+          });
+        } catch {
+          // Ignore duplicate referral
+        }
+      }
+
+      await recordAnalyticsEvent(client, {
+        userId,
+        eventName: 'signup',
+        meta: { institutional: isInstitutional, referred: Boolean(referrerUserId) },
       });
 
       const created = await client.execute({
@@ -1623,7 +1763,11 @@ export async function handleApiRequest(
       });
       const user = mapUserRow(created.rows[0] as unknown as Record<string, unknown>);
       const token = await createSessionForUser(client, user.id);
-      return jsonResponse({ token, user }, 201);
+      return jsonResponse(
+        { token, user },
+        201,
+        { 'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)) }
+      );
     }
 
     if (pathname === '/api/auth/login' && method === 'POST') {
@@ -1665,7 +1809,12 @@ export async function handleApiRequest(
       const syncedRow = await syncExpiredSubscriptionIfNeeded(client, row);
       const user = mapUserRow(syncedRow);
       const token = await createSessionForUser(client, user.id);
-      return jsonResponse({ token, user });
+      await recordAnalyticsEvent(client, { userId: user.id, eventName: 'login' });
+      return jsonResponse(
+        { token, user },
+        200,
+        { 'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)) }
+      );
     }
 
     // 1C. MERCADO PAGO WEBHOOK (SUBSCRIPTIONS + RECURRING CHARGES + LEGACY PAYMENTS)
@@ -1776,12 +1925,15 @@ export async function handleApiRequest(
     // All routes below require authentication
     const auth = await authenticateRequest(request, client);
     if ('errorResponse' in auth) {
+      if (pathname === '/api/auth/me' && method === 'GET' && url.searchParams.get('optional') === '1') {
+        return jsonResponse({ authenticated: false, user: null });
+      }
       return auth.errorResponse;
     }
     const { user, tokenHash } = auth;
 
     if (pathname === '/api/auth/me' && method === 'GET') {
-      return jsonResponse({ user });
+      return jsonResponse({ authenticated: true, user });
     }
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
@@ -1789,7 +1941,11 @@ export async function handleApiRequest(
         sql: 'DELETE FROM sessions WHERE token_hash = ?',
         args: [tokenHash],
       });
-      return jsonResponse({ ok: true });
+      return jsonResponse(
+        { ok: true },
+        200,
+        { 'Set-Cookie': buildClearSessionCookie(isHttpsRequest(request)) }
+      );
     }
 
     if (pathname === '/api/auth/change-password' && method === 'POST') {
@@ -1840,17 +1996,21 @@ export async function handleApiRequest(
         'write'
       );
 
-      return jsonResponse({
-        token: nextRawToken,
-        user: { ...user, mustChangePassword: false },
-      });
+      return jsonResponse(
+        {
+          token: nextRawToken,
+          user: { ...user, mustChangePassword: false },
+        },
+        200,
+        { 'Set-Cookie': buildSessionCookie(nextRawToken, isHttpsRequest(request)) }
+      );
     }
 
     // Enforce password rotation before entering workspace APIs
     const pwBlock = checkPasswordUpdated(user);
     if (pwBlock) return pwBlock;
 
-    // DELETE /api/auth/account — Authenticated non-admin self-deletion
+    // DELETE /api/auth/account — Authenticated non-admin self-deletion with password confirmation
     if (pathname === '/api/auth/account' && method === 'DELETE') {
       if (user.systemRole === 'admin') {
         return jsonResponse(
@@ -1858,8 +2018,30 @@ export async function handleApiRequest(
           403
         );
       }
+      const body = await readJsonBody(request);
+      const confirmPassword = String(body.password ?? '');
+      if (!confirmPassword) {
+        return jsonResponse(
+          { error: 'Ingresa tu contraseña actual para confirmar la eliminación permanente de tu cuenta.' },
+          400
+        );
+      }
+      const rowRes = await client.execute({
+        sql: 'SELECT password_hash FROM users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      const storedHash = rowRes.rows[0]?.password_hash ? String(rowRes.rows[0].password_hash) : null;
+      if (!verifyPassword(confirmPassword, storedHash)) {
+        return jsonResponse({ error: 'La contraseña ingresada no es correcta.' }, 401);
+      }
+
+      await recordAnalyticsEvent(client, { userId: null, eventName: 'account_deleted' });
       await deleteUserAndRelatedData(client, user.id);
-      return jsonResponse({ ok: true });
+      return jsonResponse(
+        { ok: true },
+        200,
+        { 'Set-Cookie': buildClearSessionCookie(isHttpsRequest(request)) }
+      );
     }
 
     // PATCH /api/auth/preferences — STRICTLY LOCK PAID PLANS TO ADMIN ONLY
@@ -1938,29 +2120,74 @@ export async function handleApiRequest(
 
       const roleTitle = String(body.roleTitle ?? user.roleTitle).trim().slice(0, 90);
       const institution = String(body.institution ?? user.institution).trim().slice(0, 120);
+      const institutionSubtitle = String(body.institutionSubtitle ?? user.institutionSubtitle ?? '')
+        .trim()
+        .slice(0, 120);
       const city = String(body.city ?? user.city).trim().slice(0, 80);
       const specialty = String(body.specialty ?? user.specialty).trim().slice(0, 140);
       const bio = String(body.bio ?? user.bio).trim().slice(0, 320);
       const rawColor = String(body.avatarColor ?? user.avatarColor);
       const avatarColor = ALLOWED_AVATAR_COLORS.has(rawColor) ? rawColor : user.avatarColor;
+      const rawAccent = String(body.institutionAccentColor ?? user.institutionAccentColor ?? '#E8EE63').trim();
+      const institutionAccentColor = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#E8EE63';
+
+      let avatarUrl: string | null = user.avatarUrl ?? null;
+      if (body.avatarUrl !== undefined) {
+        if (body.avatarUrl === null || body.avatarUrl === '') {
+          avatarUrl = null;
+        } else if (
+          typeof body.avatarUrl === 'string' &&
+          isValidSafeImageDataUrl(body.avatarUrl, MAX_AVATAR_DATA_URL_BYTES)
+        ) {
+          avatarUrl = body.avatarUrl;
+        } else {
+          return jsonResponse(
+            { error: 'La fotografía de perfil debe ser una imagen JPG, PNG o WebP válida y liviana.' },
+            400
+          );
+        }
+      }
+
+      let institutionLogoUrl: string | null = user.institutionLogoUrl ?? null;
+      if (body.institutionLogoUrl !== undefined) {
+        if (body.institutionLogoUrl === null || body.institutionLogoUrl === '') {
+          institutionLogoUrl = null;
+        } else if (
+          typeof body.institutionLogoUrl === 'string' &&
+          isValidSafeImageDataUrl(body.institutionLogoUrl, MAX_LOGO_DATA_URL_BYTES)
+        ) {
+          institutionLogoUrl = body.institutionLogoUrl;
+        } else {
+          return jsonResponse(
+            { error: 'La insignia institucional debe ser una imagen JPG, PNG o WebP válida y liviana.' },
+            400
+          );
+        }
+      }
+
       const avatarInitials = deriveInitialsFromName(nextName, user.email);
       const now = new Date().toISOString();
 
       await client.execute({
         sql: `UPDATE users
-              SET name = ?, handle = ?, role_title = ?, institution = ?, city = ?,
-                  specialty = ?, bio = ?, avatar_initials = ?, avatar_color = ?, updated_at = ?
+              SET name = ?, handle = ?, role_title = ?, institution = ?, institution_subtitle = ?,
+                  city = ?, specialty = ?, bio = ?, avatar_initials = ?, avatar_color = ?,
+                  avatar_url = ?, institution_logo_url = ?, institution_accent_color = ?, updated_at = ?
               WHERE id = ?`,
         args: [
           nextName,
           nextHandle,
           roleTitle,
           institution,
+          institutionSubtitle,
           city,
           specialty,
           bio,
           avatarInitials,
           avatarColor,
+          avatarUrl,
+          institutionLogoUrl,
+          institutionAccentColor,
           now,
           user.id,
         ],
@@ -2106,7 +2333,7 @@ export async function handleApiRequest(
       return jsonResponse({ ok: true, ...result });
     }
 
-    // 3A-2. PAYMENTS & MONTHLY SUBSCRIPTIONS ROUTES (MERCADO PAGO PREAPPROVAL + TRANSFERENCIA MENSUAL + ADMIN REVIEW)
+    // 3A-2. PAYMENTS & MONTHLY/ANNUAL SUBSCRIPTIONS ROUTES
     if (pathname === '/api/payments/config' && method === 'GET') {
       const mpEnabled = Boolean(getConfiguredMercadoPagoToken(ctx.env));
       return jsonResponse({
@@ -2119,6 +2346,8 @@ export async function handleApiRequest(
           pro: BASE_MONTHLY_PRICE_CLP.pro,
           regularPlus: REGULAR_MONTHLY_PRICE_CLP.plus,
           regularPro: REGULAR_MONTHLY_PRICE_CLP.pro,
+          annualPlus: ANNUAL_LAUNCH_PRICE_CLP.plus,
+          annualPro: ANNUAL_LAUNCH_PRICE_CLP.pro,
         },
       });
     }
@@ -2147,13 +2376,18 @@ export async function handleApiRequest(
       if (!targetCheck.valid) {
         return jsonResponse({ error: targetCheck.reason }, 400);
       }
+      const billingCycle: PaymentBillingCycle =
+        body.billingCycle === 'annual' ? 'annual' : 'monthly';
+      const billingMonths = billingCycle === 'annual' ? 12 : 1;
+      const billingMode: PaymentBillingMode =
+        billingCycle === 'annual' ? 'recurring_annual' : 'recurring_monthly';
 
       const accessToken = getConfiguredMercadoPagoToken(ctx.env);
       if (!accessToken) {
         return jsonResponse(
           {
             error:
-              'La suscripción mensual con Mercado Pago aún no tiene el secreto MERCADOPAGO_ACCESS_TOKEN configurado en el servidor. Puedes solicitar activación mensual por transferencia bancaria o canjear una Key.',
+              'La suscripción con Mercado Pago aún no tiene el secreto MERCADOPAGO_ACCESS_TOKEN configurado en el servidor. Puedes solicitar activación por transferencia bancaria o canjear una Key.',
             code: 'PROVIDER_NOT_CONFIGURED',
           },
           503
@@ -2163,7 +2397,7 @@ export async function handleApiRequest(
       const discount = await getBestUserDiscountForTier(client, user.id, targetCheck.targetTier);
       const quote = computeCheckoutQuote({
         targetTier: targetCheck.targetTier,
-        billingMonths: 1,
+        billingCycle,
         promoDiscountPercent: discount?.discountPercent ?? 0,
         promoDiscountCode: discount?.code ?? null,
       });
@@ -2175,6 +2409,7 @@ export async function handleApiRequest(
 
       const preapprovalPayload = buildMercadoPagoPreapprovalPayload({
         targetTier: targetCheck.targetTier,
+        billingCycle,
         externalReference,
         payerEmail: user.email,
         monthlyAmountCLP: quote.finalAmountCLP,
@@ -2196,7 +2431,7 @@ export async function handleApiRequest(
         return jsonResponse(
           {
             error:
-              'No se pudo iniciar la suscripción mensual en Mercado Pago. Verifica las credenciales de producción o intenta por transferencia.',
+              'No se pudo iniciar la suscripción en Mercado Pago. Verifica las credenciales de producción o intenta por transferencia.',
           },
           502
         );
@@ -2210,7 +2445,7 @@ export async function handleApiRequest(
       const checkoutUrl = String(mpData.init_point || mpData.sandbox_init_point || '').trim();
       if (!checkoutUrl || !checkoutUrl.startsWith('https://')) {
         return jsonResponse(
-          { error: 'Mercado Pago no devolvió un enlace válido para autorizar la suscripción mensual.' },
+          { error: 'Mercado Pago no devolvió un enlace válido para autorizar la suscripción.' },
           502
         );
       }
@@ -2222,12 +2457,14 @@ export async function handleApiRequest(
                 discount_code, discount_percent, final_amount_clp, provider, status,
                 external_reference, provider_preapproval_id, checkout_url,
                 reference_note, payer_email, created_at, updated_at
-              ) VALUES (?, ?, ?, 1, 'recurring_monthly', ?, ?, ?, ?, 'mercadopago', 'pending', ?, ?, ?, '', ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'mercadopago', 'pending', ?, ?, ?, '', ?, ?, ?)`,
         args: [
           orderId,
           user.id,
           targetCheck.targetTier,
-          quote.launchMonthlyCLP,
+          billingMonths,
+          billingMode,
+          quote.billingCycle === 'annual' ? quote.launchMonthlyCLP * 10 : quote.launchMonthlyCLP,
           quote.promoDiscountCode,
           quote.promoDiscountPercent,
           quote.finalAmountCLP,
@@ -2238,6 +2475,12 @@ export async function handleApiRequest(
           now,
           now,
         ],
+      });
+
+      await recordAnalyticsEvent(client, {
+        userId: user.id,
+        eventName: 'checkout_started',
+        meta: { targetTier: targetCheck.targetTier, billingCycle },
       });
 
       const createdRes = await client.execute({
@@ -2275,7 +2518,11 @@ export async function handleApiRequest(
         if (accessToken) {
           const targetPreapprovalId =
             order.providerPreapprovalId || preapprovalIdFromClient || '';
-          if (order.billingMode === 'recurring_monthly' || targetPreapprovalId) {
+          if (
+            order.billingMode === 'recurring_monthly' ||
+            order.billingMode === 'recurring_annual' ||
+            targetPreapprovalId
+          ) {
             const preapproval = targetPreapprovalId
               ? await fetchMercadoPagoPreapprovalById(accessToken, targetPreapprovalId)
               : await searchMercadoPagoPreapprovalByReference(
@@ -2289,6 +2536,13 @@ export async function handleApiRequest(
                 preapproval,
                 accessToken
               );
+              if (order.status === 'paid') {
+                await recordAnalyticsEvent(client, {
+                  userId: user.id,
+                  eventName: 'subscription_activated',
+                  meta: { targetTier: order.targetTier, billingMonths: order.billingMonths },
+                });
+              }
             }
           } else {
             const mpPayment = paymentId
@@ -2435,9 +2689,15 @@ export async function handleApiRequest(
       }
 
       const discount = await getBestUserDiscountForTier(client, user.id, targetCheck.targetTier);
+      const billingCycle: PaymentBillingCycle =
+        body.billingCycle === 'annual' ? 'annual' : 'monthly';
+      const billingMonths = billingCycle === 'annual' ? 12 : 1;
+      const billingMode: PaymentBillingMode =
+        billingCycle === 'annual' ? 'manual_annual' : 'manual_monthly';
+
       const quote = computeCheckoutQuote({
         targetTier: targetCheck.targetTier,
-        billingMonths: 1,
+        billingCycle,
         promoDiscountPercent: discount?.discountPercent ?? 0,
         promoDiscountCode: discount?.code ?? null,
       });
@@ -2452,12 +2712,14 @@ export async function handleApiRequest(
                 id, user_id, target_tier, billing_months, billing_mode, base_amount_clp,
                 discount_code, discount_percent, final_amount_clp, provider, status,
                 external_reference, reference_note, payer_email, created_at, updated_at
-              ) VALUES (?, ?, ?, 1, 'manual_monthly', ?, ?, ?, ?, 'bank_transfer', 'awaiting_review', ?, ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'bank_transfer', 'awaiting_review', ?, ?, ?, ?, ?)`,
         args: [
           orderId,
           user.id,
           targetCheck.targetTier,
-          quote.launchMonthlyCLP,
+          billingMonths,
+          billingMode,
+          quote.billingCycle === 'annual' ? quote.launchMonthlyCLP * 10 : quote.launchMonthlyCLP,
           quote.promoDiscountCode,
           quote.promoDiscountPercent,
           quote.finalAmountCLP,
@@ -2474,10 +2736,11 @@ export async function handleApiRequest(
         args: [orderId],
       });
       const order = mapPaymentOrderRow(createdRes.rows[0] as unknown as Record<string, unknown>);
+      const periodText = billingCycle === 'annual' ? '12 meses (anual)' : '1 mes';
       return jsonResponse(
         {
           order,
-          message: `Solicitud mensual registrada (${externalReference}). En cuanto administración valide tu transferencia, se activará tu Plan ${targetCheck.targetTier.toUpperCase()} por 1 mes.`,
+          message: `Solicitud registrada (${externalReference}). En cuanto administración valide tu transferencia, se activará tu Plan ${targetCheck.targetTier.toUpperCase()} por ${periodText}.`,
         },
         201
       );
@@ -2598,12 +2861,20 @@ export async function handleApiRequest(
       const updatedOrder = mapPaymentOrderRow(
         refreshed.rows[0] as unknown as Record<string, unknown>
       );
+      if (action === 'approve' && updatedOrder.userEmail) {
+        await recordAnalyticsEvent(client, {
+          userId: updatedOrder.userId,
+          eventName: 'subscription_activated',
+          meta: { targetTier: updatedOrder.targetTier, provider: 'bank_transfer' },
+        });
+      }
+      const periodLabel = updatedOrder.billingMonths >= 12 ? '12 meses' : '1 mes';
       return jsonResponse({
         ok: true,
         order: updatedOrder,
         message:
           action === 'approve'
-            ? `Pago mensual aprobado y Plan ${updatedOrder.targetTier.toUpperCase()} activado por 1 mes.`
+            ? `Pago aprobado y Plan ${updatedOrder.targetTier.toUpperCase()} activado por ${periodLabel}.`
             : 'Solicitud de pago marcada como rechazada.',
       });
     }
@@ -2994,6 +3265,7 @@ export async function handleApiRequest(
       }
 
       await client.batch(statements, 'write');
+      await maybeQualifyReferralAndReward(client, user.id, ctx.env);
       return jsonResponse({ synced: saved.length, plans: saved });
     }
 
@@ -3018,6 +3290,8 @@ export async function handleApiRequest(
       sanitized.id = paramId;
 
       await client.execute(buildUpsertPlanStatement(user.id, sanitized));
+      await recordAnalyticsEvent(client, { userId: user.id, eventName: 'plan_saved' });
+      await maybeQualifyReferralAndReward(client, user.id, ctx.env);
       return jsonResponse({ plan: sanitized });
     }
 
@@ -3030,6 +3304,19 @@ export async function handleApiRequest(
       return jsonResponse({ ok: true, id: planId });
     }
 
+    // 4B. CLOUD WORKSPACE ROUTES (COURSES, EVENTS, ANNUAL UNITS, COLLAB ROOMS, REFERRALS, METRICS)
+    const cloudWorkspaceResp = await handleWorkspaceCloudRequest({
+      request,
+      client,
+      user,
+      pathname,
+      readJsonBody,
+      formatRelativeTimeEs,
+    });
+    if (cloudWorkspaceResp) {
+      return cloudWorkspaceResp;
+    }
+
     // 5. SOCIAL & FRIEND SEARCH ROUTES (ALL REAL TURSO DATA)
     if (pathname === '/api/social/users' && method === 'GET') {
       const rawQuery = (url.searchParams.get('q') || '').trim().slice(0, 80);
@@ -3040,7 +3327,7 @@ export async function handleApiRequest(
         const like = `%${escapeLikePattern(rawQuery.toLowerCase())}%`;
         rowsResult = await client.execute({
           sql: `SELECT u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
-                       u.city, u.specialty, u.avatar_initials, u.avatar_color,
+                       u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
                        (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
                 FROM users u
                 WHERE u.id != ?
@@ -3059,7 +3346,7 @@ export async function handleApiRequest(
       } else {
         rowsResult = await client.execute({
           sql: `SELECT u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
-                       u.city, u.specialty, u.avatar_initials, u.avatar_color,
+                       u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
                        (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
                 FROM users u
                 WHERE u.id != ?
@@ -3082,7 +3369,7 @@ export async function handleApiRequest(
       const result = await client.execute({
         sql: `SELECT f.requester_id, f.addressee_id, f.status,
                      u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
-                     u.city, u.specialty, u.avatar_initials, u.avatar_color,
+                     u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
                      (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
               FROM friendships f
               INNER JOIN users u
@@ -3213,6 +3500,7 @@ export async function handleApiRequest(
                      u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
                      u.role_title AS author_role_title, u.institution AS author_institution,
                      u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                     u.avatar_url AS author_avatar_url,
                      (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id) AS likes_count,
                      (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id AND fl.user_id = ?) AS liked_by_me
               FROM feed_posts fp
@@ -3225,7 +3513,8 @@ export async function handleApiRequest(
       const commentsRes = await client.execute({
         sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
                      u.name AS author_name, u.handle AS author_handle,
-                     u.avatar_initials AS author_initials, u.avatar_color AS author_color
+                     u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                     u.avatar_url AS author_avatar_url
               FROM feed_comments fc
               INNER JOIN users u ON u.id = fc.author_id
               ORDER BY fc.created_at ASC
@@ -3244,6 +3533,7 @@ export async function handleApiRequest(
           authorHandle: String(c.author_handle),
           authorInitials: String(c.author_initials || 'PE'),
           authorColor: String(c.author_color || '#111214'),
+          authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
           text: String(c.text),
           createdAt: formatRelativeTimeEs(String(c.created_at)),
         });
@@ -3268,6 +3558,7 @@ export async function handleApiRequest(
             authorInstitution: String(p.author_institution || 'PlanEFIcador'),
             authorInitials: String(p.author_initials || 'PE'),
             authorColor: String(p.author_color || '#111214'),
+            authorAvatarUrl: p.author_avatar_url ? String(p.author_avatar_url) : null,
             createdAt: formatRelativeTimeEs(String(p.created_at)),
             commentary: String(p.commentary || ''),
             planSnapshot: snapshot,
@@ -3316,6 +3607,7 @@ export async function handleApiRequest(
         ],
         'write'
       );
+      await maybeQualifyReferralAndReward(client, user.id, ctx.env);
 
       const post: FeedPost = {
         id: postId,
@@ -3326,6 +3618,7 @@ export async function handleApiRequest(
         authorInstitution: user.institution || 'PlanEFIcador',
         authorInitials: user.avatarInitials,
         authorColor: user.avatarColor,
+        authorAvatarUrl: user.avatarUrl || null,
         createdAt: 'Ahora',
         commentary,
         planSnapshot: plan,
@@ -3406,6 +3699,7 @@ export async function handleApiRequest(
         authorHandle: user.handle,
         authorInitials: user.avatarInitials,
         authorColor: user.avatarColor,
+        authorAvatarUrl: user.avatarUrl || null,
         text,
         createdAt: 'Ahora',
       };

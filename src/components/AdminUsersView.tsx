@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
+  AlertTriangle,
   Check,
   Copy,
   CreditCard,
@@ -21,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AdminMetricsResponse,
   AdminPromoCode,
   AdminUserSummary,
   PaidSubscriptionTier,
@@ -46,6 +49,7 @@ import {
   fetchAdminPaymentOrders,
   resolveAdminPaymentOrder,
 } from '../services/paymentsClient';
+import { fetchAdminMetrics } from '../services/workspaceCloudClient';
 import { isTestAccountEmail } from '../utils/authValidation';
 import { formatExactCLP, formatShortDateEs } from '../utils/paymentLogic';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
@@ -79,10 +83,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   currentUserId,
   onSelfUpdated,
 }) => {
-  const [section, setSection] = useState<'users' | 'payments' | 'keys'>('users');
+  const [section, setSection] = useState<'users' | 'payments' | 'keys' | 'metrics'>('users');
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [codes, setCodes] = useState<AdminPromoCode[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrderSummary[]>([]);
+  const [metrics, setMetrics] = useState<AdminMetricsResponse | null>(null);
   const [mercadopagoEnabled, setMercadopagoEnabled] = useState(false);
   const [storageEngine, setStorageEngine] = useState<'turso' | 'local-sqlite'>('turso');
   const [loading, setLoading] = useState(true);
@@ -111,16 +116,18 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [usersData, codesData, paymentsData] = await Promise.all([
+      const [usersData, codesData, paymentsData, metricsData] = await Promise.all([
         fetchAdminUsers(),
         fetchAdminPromoCodes(),
         fetchAdminPaymentOrders(),
+        fetchAdminMetrics().catch(() => null),
       ]);
       setUsers(usersData.users);
       setStorageEngine(usersData.storageEngine);
       setCodes(codesData);
       setPaymentOrders(paymentsData.orders);
       setMercadopagoEnabled(paymentsData.mercadopagoEnabled);
+      if (metricsData) setMetrics(metricsData);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'No se pudieron cargar los datos de administración.'
@@ -369,6 +376,22 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         >
           <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Códigos y Keys ({codes.length})</span>
+        </button>
+        <button
+          type="button"
+          data-testid="admin-metrics-tab"
+          onClick={() => setSection('metrics')}
+          className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            section === 'metrics'
+              ? 'bg-[#111214] text-[#E8EE63]'
+              : 'text-[#525866] hover:text-[#111214]'
+          }`}
+        >
+          <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>
+            Métricas y errores
+            {metrics && metrics.recentErrors.length > 0 ? ` (${metrics.recentErrors.length})` : ''}
+          </span>
         </button>
       </div>
 
@@ -716,7 +739,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             )}
           </section>
         </div>
-      ) : (
+      ) : section === 'keys' ? (
         <div className="space-y-6" data-testid="admin-keys-panel">
           {/* Key Generator Form */}
           <section className="rounded-[28px] border border-[#ECEEF2] bg-white p-6">
@@ -1094,6 +1117,130 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               </div>
             )}
           </section>
+        </div>
+      ) : (
+        <div className="space-y-6" data-testid="admin-metrics-panel">
+          {!metrics ? (
+            <div className="rounded-[28px] border border-[#ECEEF2] bg-white p-10 text-center text-xs text-[#6B7280]">
+              Cargando métricas y monitoreo...
+            </div>
+          ) : (
+            <>
+              <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {[
+                  { label: 'Usuarios totales', value: metrics.totals.users },
+                  { label: 'Suscriptores Plus/Pro', value: metrics.totals.paidUsers },
+                  { label: 'Planificaciones guardadas', value: metrics.totals.plans },
+                  { label: 'Planificaciones públicas', value: metrics.totals.publicPlans },
+                  { label: 'Cursos sincronizados', value: metrics.totals.courses },
+                  { label: 'Unidades Carta Gantt', value: metrics.totals.annualUnits },
+                  { label: 'Referidos validados', value: metrics.totals.referralsQualified },
+                  { label: 'Errores recientes', value: metrics.recentErrors.length },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="rounded-[24px] border border-[#ECEEF2] bg-white p-5"
+                  >
+                    <p className="text-[11px] font-semibold text-[#6B7280]">{stat.label}</p>
+                    <p className="mt-1.5 font-display text-2xl font-bold text-[#111214] tabular-nums">
+                      {stat.value}
+                    </p>
+                  </div>
+                ))}
+              </section>
+
+              <section className="rounded-[28px] border border-[#ECEEF2] bg-white p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-bold text-[#111214]">
+                    Eventos de producto (últimos 30 días)
+                  </h3>
+                  <span className="text-xs text-[#6B7280]">
+                    Uso real agregado en la nube
+                  </span>
+                </div>
+                {Object.keys(metrics.funnelLast30Days).length === 0 ? (
+                  <p className="text-xs text-[#6B7280]">
+                    Aún no se registran eventos en los últimos 30 días.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {(() => {
+                      const entries = Object.entries(metrics.funnelLast30Days).sort(
+                        (a, b) => b[1] - a[1]
+                      );
+                      const maxCount = Math.max(1, ...entries.map(([, cnt]) => cnt));
+                      return entries.map(([eventName, count]) => (
+                        <div key={eventName} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-mono font-semibold text-[#111214]">
+                              {eventName}
+                            </span>
+                            <span className="font-mono font-bold text-[#503BB0] tabular-nums">
+                              {count}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F2F5]">
+                            <div
+                              className="h-full rounded-full bg-[#111214]"
+                              style={{ width: `${Math.max(4, (count / maxCount) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                )}
+              </section>
+
+              <section className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white">
+                <div className="flex items-center justify-between border-b border-[#F1F2F5] px-6 py-4">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-[#B84A47]" aria-hidden="true" />
+                    <h3 className="font-display text-sm font-bold text-[#111214]">
+                      Registro de errores recientes ({metrics.recentErrors.length})
+                    </h3>
+                  </div>
+                  <span className="text-xs text-[#6B7280]">Solo visible para administración</span>
+                </div>
+                {metrics.recentErrors.length === 0 ? (
+                  <div className="px-6 py-10 text-center text-xs text-[#1A6B40] font-medium">
+                    Sin errores registrados recientemente. Todo operando con normalidad.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="bg-[#F6F7F9] text-[#525866]">
+                          <th className="py-3 pl-6 pr-4 font-semibold">Fecha</th>
+                          <th className="py-3 px-4 font-semibold">Origen</th>
+                          <th className="py-3 px-4 font-semibold">Ruta</th>
+                          <th className="py-3 pl-4 pr-6 font-semibold">Detalle</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F2F5]">
+                        {metrics.recentErrors.map((errLog) => (
+                          <tr key={errLog.id} className="hover:bg-[#FAFAFB]">
+                            <td className="py-3 pl-6 pr-4 font-mono text-[11px] text-[#6B7280] whitespace-nowrap">
+                              {errLog.createdAt.replace('T', ' ').slice(0, 16)}
+                            </td>
+                            <td className="py-3 px-4 font-mono font-semibold text-[#B84A47] whitespace-nowrap">
+                              {errLog.source}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-[11px] text-[#525866]">
+                              {errLog.route || '—'}
+                            </td>
+                            <td className="py-3 pl-4 pr-6 text-[#111214]">
+                              <p className="font-medium line-clamp-2">{errLog.message}</p>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
         </div>
       )}
     </div>

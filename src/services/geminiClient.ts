@@ -42,6 +42,7 @@ export async function runGeminiPlanAction(params: {
   const response = await fetch('/api/gemini/plan', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({
       action: params.action,
       authorized: params.authorized,
@@ -80,6 +81,7 @@ export async function runGeminiRealtimeAssist(params: {
   const response = await fetch('/api/gemini/realtime', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     signal: params.signal,
     body: JSON.stringify({
       authorized: params.authorized,
@@ -121,6 +123,7 @@ export async function runGeminiAutocomplete(params: {
   const response = await fetch('/api/gemini/autocomplete', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     signal: params.signal,
     body: JSON.stringify({
       authorized: params.authorized,

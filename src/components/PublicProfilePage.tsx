@@ -28,6 +28,8 @@ import {
   REGISTER_ROUTE,
   publicProfilePath,
 } from '../utils/routingAndOnboarding';
+import { applyPageSeo } from '../utils/seo';
+import { UserAvatar } from './UserAvatar';
 
 interface PublicProfilePageProps {
   currentUser: AuthUser | null;
@@ -64,6 +66,13 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
       .then((res) => {
         if (!active) return;
         setData(res);
+        applyPageSeo({
+          title: `${res.profile.name} (${res.profile.handle}) — PlanEFIcador`,
+          description:
+            res.profile.bio ||
+            `Perfil docente público de ${res.profile.name} en PlanEFIcador con ${res.publicPlans.length} planificaciones públicas.`,
+          canonicalPath: publicProfilePath(res.profile.handle),
+        });
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -106,13 +115,6 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
     setClonedPlanId(plan.id);
     window.setTimeout(() => setClonedPlanId((cur) => (cur === plan.id ? null : cur)), 2000);
   };
-
-  const avatarTextColor =
-    data?.profile.avatarColor === '#7CD4FA' ||
-    data?.profile.avatarColor === '#85E8A8' ||
-    data?.profile.avatarColor === '#E8EE63'
-      ? '#111214'
-      : '#FFFFFF';
 
   const isOwner = Boolean(currentUser && data && currentUser.id === data.profile.id);
 
@@ -192,12 +194,14 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             >
               <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
                 <div className="flex items-start gap-4 sm:gap-5 min-w-0">
-                  <span
-                    className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-3xl font-display text-xl sm:text-2xl font-bold"
-                    style={{ backgroundColor: data.profile.avatarColor, color: avatarTextColor }}
-                  >
-                    {data.profile.avatarInitials}
-                  </span>
+                  <UserAvatar
+                    name={data.profile.name}
+                    initials={data.profile.avatarInitials}
+                    color={data.profile.avatarColor}
+                    avatarUrl={data.profile.avatarUrl}
+                    size="xl"
+                    className="rounded-3xl"
+                  />
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111214]">
@@ -430,20 +434,14 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                       to={publicProfilePath(fr.handle)}
                       className="flex items-center gap-3 rounded-2xl border border-[#ECEEF2] bg-white p-4 hover:border-[#111214] transition-colors"
                     >
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold"
-                        style={{
-                          backgroundColor: fr.avatarColor,
-                          color:
-                            fr.avatarColor === '#7CD4FA' ||
-                            fr.avatarColor === '#85E8A8' ||
-                            fr.avatarColor === '#E8EE63'
-                              ? '#111214'
-                              : '#FFFFFF',
-                        }}
-                      >
-                        {fr.avatarInitials}
-                      </span>
+                      <UserAvatar
+                        name={fr.name}
+                        initials={fr.avatarInitials}
+                        color={fr.avatarColor}
+                        avatarUrl={fr.avatarUrl}
+                        size="md"
+                        className="rounded-xl"
+                      />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111214] truncate">{fr.name}</p>
                         <p className="text-[11px] text-[#6B7280] truncate">

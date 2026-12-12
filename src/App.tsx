@@ -5,6 +5,8 @@ import {
   Bell,
   BookOpen,
   Calendar as CalendarIcon,
+  CalendarRange,
+  CloudOff,
   Compass,
   Crown,
   Dumbbell,
@@ -15,9 +17,11 @@ import {
   HelpCircle,
   KeyRound,
   LayoutGrid,
+  Loader2,
   Lock,
   LogOut,
   MessageSquare,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -25,6 +29,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  AnnualUnit,
   AppState,
   AppTab,
   AuthUser,
@@ -32,9 +37,11 @@ import {
   CollabRoom,
   Course,
   CurriculumOA,
+  InstitutionalBranding,
   LessonPlan,
   PlanTemplate,
   TeacherProfile,
+  ToastItem,
   UserRoleMode,
 } from './types';
 import {
@@ -53,11 +60,13 @@ import {
 } from './utils/subscriptionLogic';
 import {
   APP_ROUTES,
+  CATALOG_ROUTE,
   CHANGE_PASSWORD_ROUTE,
   DOCK_SECTION_STYLES,
   LOGIN_ROUTE,
   PRIVACY_ROUTE,
   REGISTER_ROUTE,
+  TERMS_ROUTE,
   hasSeenOnboarding,
   isAppRoute,
   isAutostartSearch,
@@ -72,6 +81,15 @@ import {
   getDisplayFirstName,
 } from './utils/socialLogic';
 import {
+  OfflineMutation,
+  dequeueOfflineMutation,
+  enqueueOfflineMutation,
+  loadOfflineQueue,
+  saveOfflineQueue,
+} from './utils/offlineSyncQueue';
+import {
+  deleteMyAccount,
+  fetchCurrentSession,
   logoutSession,
   updateMyProfile,
   updateUserPreferences,
@@ -91,15 +109,34 @@ import {
   sendFriendRequest,
   toggleTursoFeedLike,
 } from './services/socialClient';
+import {
+  createCollabRoomInCloud,
+  deleteAnnualUnitFromCloud,
+  deleteCourseFromCloud,
+  deleteEventFromCloud,
+  fetchAnnualUnitsFromCloud,
+  fetchCollabRoomsFromCloud,
+  fetchCoursesFromCloud,
+  fetchEventsFromCloud,
+  reportClientError,
+  saveAnnualUnitToCloud,
+  saveCourseToCloud,
+  saveEventToCloud,
+  sendCollabMessageToCloud,
+  trackProductEvent,
+  updateCollabRoomInCloud,
+} from './services/workspaceCloudClient';
 import { HomeView } from './components/HomeView';
 import { PlannerView } from './components/PlannerView';
 import { PlansLibraryView } from './components/PlansLibraryView';
+import { AnnualPlanView } from './components/AnnualPlanView';
 import { CurriculumSearchView } from './components/CurriculumSearchView';
 import { CoursesView } from './components/CoursesView';
 import { CalendarView } from './components/CalendarView';
 import { FeedView } from './components/FeedView';
 import { ProfileView } from './components/ProfileView';
 import { PublicProfilePage } from './components/PublicProfilePage';
+import { PublicCatalogPage } from './components/PublicCatalogPage';
 import { CollaborativeView } from './components/CollaborativeView';
 import { PlansView } from './components/PlansView';
 import { AdminUsersView } from './components/AdminUsersView';
@@ -107,9 +144,12 @@ import { AuthPage } from './components/AuthPage';
 import { UpgradeGate } from './components/UpgradeGate';
 import { EnterAppOptions, LandingPage } from './components/LandingPage';
 import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
+import { TermsOfServicePage } from './components/TermsOfServicePage';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FeatureGuideModal } from './components/FeatureGuideModal';
 import { TutorialsHubModal } from './components/TutorialsHubModal';
+import { ToastContainer } from './components/ToastContainer';
+import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
   hasSeenFeatureGuide,
@@ -123,6 +163,7 @@ const TAB_TITLES: Record<AppTab, string> = {
   feed: 'Feed',
   calendar: 'Calendario',
   planner: 'Planificador',
+  annual: 'Plan Anual',
   collaborate: 'Colaborar',
   plans: 'Planificaciones',
   curriculum: 'Bases y OA',
@@ -195,6 +236,7 @@ export default function App() {
   const navigate = useNavigate();
 
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [sessionChecking, setSessionChecking] = useState(true);
   const [pendingTargetPath, setPendingTargetPath] = useState<string>(APP_ROUTES.home);
   const [state, setState] = useState<AppState>(() => loadAppState());
   const [activePlan, setActivePlan] = useState<LessonPlan>(
@@ -206,6 +248,12 @@ export default function App() {
   const [activeCollabRoomId, setActiveCollabRoomId] = useState<string>(
     () => state.collabRooms[0]?.id ?? ''
   );
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [offlineQueue, setOfflineQueue] = useState<OfflineMutation[]>(() => loadOfflineQueue());
+  const [syncingQueue, setSyncingQueue] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAlertsMenu, setShowAlertsMenu] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -218,9 +266,86 @@ export default function App() {
   } | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const alertsMenuRef = useRef<HTMLDivElement | null>(null);
+  const collabDebounceRef = useRef<Record<string, number>>({});
+  const offlineQueueRef = useRef<OfflineMutation[]>(offlineQueue);
+  offlineQueueRef.current = offlineQueue;
 
   const inAppShell = isAppRoute(location.pathname);
   const activeTab: AppTab = pathToTab(location.pathname);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback((tone: ToastItem['tone'], message: string) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, tone, message }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  const queueOfflineMutation = useCallback((mutation: OfflineMutation) => {
+    setOfflineQueue((prev) => {
+      const next = enqueueOfflineMutation(prev, mutation);
+      saveOfflineQueue(next);
+      return next;
+    });
+  }, []);
+
+  const replayOfflineQueue = useCallback(async () => {
+    const pending = offlineQueueRef.current;
+    if (pending.length === 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    setSyncingQueue(true);
+    let current = [...pending];
+    let syncedCount = 0;
+
+    for (const item of pending) {
+      try {
+        switch (item.kind) {
+          case 'save_plan':
+            await savePlanToTurso(item.payload);
+            break;
+          case 'delete_plan':
+            await deletePlanFromTurso(item.entityId);
+            break;
+          case 'save_course':
+            await saveCourseToCloud(item.payload);
+            break;
+          case 'delete_course':
+            await deleteCourseFromCloud(item.entityId);
+            break;
+          case 'save_event':
+            await saveEventToCloud(item.payload);
+            break;
+          case 'delete_event':
+            await deleteEventFromCloud(item.entityId);
+            break;
+          case 'save_unit':
+            await saveAnnualUnitToCloud(item.payload);
+            break;
+          case 'delete_unit':
+            await deleteAnnualUnitFromCloud(item.entityId);
+            break;
+        }
+        current = dequeueOfflineMutation(current, item.id);
+        syncedCount += 1;
+      } catch {
+        // Stop replaying if network drops again
+        break;
+      }
+    }
+
+    setOfflineQueue(current);
+    saveOfflineQueue(current);
+    setSyncingQueue(false);
+    if (syncedCount > 0) {
+      pushToast(
+        'success',
+        `${syncedCount} ${syncedCount === 1 ? 'cambio sincronizado' : 'cambios sincronizados'} en la nube.`
+      );
+    }
+  }, [pushToast]);
 
   useEffect(() => {
     saveAppState(state);
@@ -324,30 +449,156 @@ export default function App() {
     [navigate]
   );
 
+  const applyAuthUserToState = useCallback((user: AuthUser) => {
+    setAuthUser(user);
+    setState((prev) => ({
+      ...prev,
+      subscriptionTier: user.subscriptionTier,
+      roleMode: resolveEffectiveRoleMode(user.roleMode, user.subscriptionTier),
+      profile: {
+        ...prev.profile,
+        id: user.id,
+        name: user.name,
+        handle: user.handle,
+        roleTitle: user.roleTitle,
+        institution: user.institution,
+        institutionSubtitle: user.institutionSubtitle || '',
+        city: user.city,
+        specialty: user.specialty,
+        bio: user.bio,
+        avatarInitials: user.avatarInitials,
+        avatarColor: user.avatarColor,
+        avatarUrl: user.avatarUrl || null,
+        institutionLogoUrl: user.institutionLogoUrl || null,
+        institutionAccentColor: user.institutionAccentColor || '#111214',
+        referralCode: user.referralCode || undefined,
+      },
+    }));
+  }, []);
+
   const hydrateTursoWorkspace = useCallback(async () => {
     try {
-      const [remotePlans, remoteFriends, remotePosts] = await Promise.all([
-        fetchPlansFromTurso().catch(() => []),
-        fetchMyFriends().catch(() => []),
-        fetchCommunityFeed().catch(() => []),
+      const [
+        remotePlans,
+        remoteCourses,
+        remoteEvents,
+        remoteAnnualUnits,
+        remoteRooms,
+        remoteFriends,
+        remotePosts,
+      ] = await Promise.all([
+        fetchPlansFromTurso().catch(() => null),
+        fetchCoursesFromCloud().catch(() => null),
+        fetchEventsFromCloud().catch(() => null),
+        fetchAnnualUnitsFromCloud().catch(() => null),
+        fetchCollabRoomsFromCloud().catch(() => null),
+        fetchMyFriends().catch(() => null),
+        fetchCommunityFeed().catch(() => null),
       ]);
+
       setState((prev) => ({
         ...prev,
-        plans: remotePlans,
-        friends: remoteFriends,
-        feedPosts: remotePosts,
+        plans: remotePlans ?? prev.plans,
+        courses: remoteCourses ?? prev.courses,
+        events: remoteEvents ?? prev.events,
+        annualUnits: remoteAnnualUnits ?? prev.annualUnits,
+        collabRooms: remoteRooms ?? prev.collabRooms,
+        friends: remoteFriends ?? prev.friends,
+        feedPosts: remotePosts ?? prev.feedPosts,
       }));
-      if (remotePlans.length > 0) {
+
+      if (remotePlans && remotePlans.length > 0) {
         setActivePlan(remotePlans[0]);
-      } else {
+      } else if (remotePlans) {
         setActivePlan((prev) =>
           prev.title.trim() ? prev : createBlankPlan(state.templates[0], undefined, state.useCalendarDates)
         );
       }
+
+      if (remoteCourses && remoteCourses.length > 0) {
+        setSelectedCourseId((prev) => prev || remoteCourses[0].id);
+      }
+      if (remoteRooms && remoteRooms.length > 0) {
+        setActiveCollabRoomId((prev) => prev || remoteRooms[0].id);
+      }
+
+      if (offlineQueueRef.current.length > 0 && (typeof navigator === 'undefined' || navigator.onLine)) {
+        void replayOfflineQueue();
+      }
     } catch (err) {
       console.error('Turso workspace sync warning:', err);
     }
-  }, [state.templates, state.useCalendarDates]);
+  }, [replayOfflineQueue, state.templates, state.useCalendarDates]);
+
+  // Boot-time HttpOnly cookie session hydration
+  useEffect(() => {
+    let active = true;
+    fetchCurrentSession()
+      .then((user) => {
+        if (!active) return;
+        if (user) {
+          applyAuthUserToState(user);
+          if (!user.mustChangePassword) {
+            void hydrateTursoWorkspace();
+          }
+        }
+      })
+      .finally(() => {
+        if (active) setSessionChecking(false);
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Online/offline listeners for real offline field mode
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (authUser) {
+        void replayOfflineQueue();
+      }
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      pushToast('warning', 'Sin conexión: tus cambios se guardarán localmente y se sincronizarán al volver.');
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [authUser, pushToast, replayOfflineQueue]);
+
+  // Global uncaught error & unhandled rejection telemetry reporter
+  useEffect(() => {
+    const handleError = (event: ErrorEvent) => {
+      reportClientError({
+        source: 'window.onerror',
+        message: event.message || 'Error de ejecución en el navegador',
+        route: window.location.pathname,
+        stackSnippet: event.error?.stack ? String(event.error.stack).slice(0, 800) : undefined,
+      });
+    };
+    const handleRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      const msg = reason instanceof Error ? reason.message : String(reason ?? 'Promise rejection');
+      reportClientError({
+        source: 'unhandledrejection',
+        message: msg.slice(0, 400),
+        route: window.location.pathname,
+        stackSnippet: reason instanceof Error && reason.stack ? reason.stack.slice(0, 800) : undefined,
+      });
+    };
+    window.addEventListener('error', handleError);
+    window.addEventListener('unhandledrejection', handleRejection);
+    return () => {
+      window.removeEventListener('error', handleError);
+      window.removeEventListener('unhandledrejection', handleRejection);
+    };
+  }, []);
 
   const refreshFriends = useCallback(async () => {
     try {
@@ -360,25 +611,7 @@ export default function App() {
 
   const handleAuthSuccess = useCallback(
     (user: AuthUser) => {
-      setAuthUser(user);
-      setState((prev) => ({
-        ...prev,
-        subscriptionTier: user.subscriptionTier,
-        roleMode: resolveEffectiveRoleMode(user.roleMode, user.subscriptionTier),
-        profile: {
-          ...prev.profile,
-          id: user.id,
-          name: user.name,
-          handle: user.handle,
-          roleTitle: user.roleTitle,
-          institution: user.institution,
-          city: user.city,
-          specialty: user.specialty,
-          bio: user.bio,
-          avatarInitials: user.avatarInitials,
-          avatarColor: user.avatarColor,
-        },
-      }));
+      applyAuthUserToState(user);
 
       if (user.mustChangePassword) {
         navigate(CHANGE_PASSWORD_ROUTE, { replace: true });
@@ -388,13 +621,15 @@ export default function App() {
       void hydrateTursoWorkspace();
       navigate(pendingTargetPath || APP_ROUTES.home, { replace: true });
     },
-    [hydrateTursoWorkspace, navigate, pendingTargetPath]
+    [applyAuthUserToState, hydrateTursoWorkspace, navigate, pendingTargetPath]
   );
 
   const handleLogout = useCallback(async () => {
     setShowProfileMenu(false);
     await logoutSession();
     clearLocalWorkspaceState();
+    saveOfflineQueue([]);
+    setOfflineQueue([]);
     const clean = createInitialSeedState();
     setState(clean);
     setActivePlan(createBlankPlan(clean.templates[0], undefined, clean.useCalendarDates));
@@ -404,6 +639,25 @@ export default function App() {
     setAuthUser(null);
     navigate(LOGIN_ROUTE, { replace: true });
   }, [navigate]);
+
+  const handleDeleteMyAccount = useCallback(
+    async (password: string) => {
+      await deleteMyAccount(password);
+      clearLocalWorkspaceState();
+      saveOfflineQueue([]);
+      setOfflineQueue([]);
+      const clean = createInitialSeedState();
+      setState(clean);
+      setActivePlan(createBlankPlan(clean.templates[0], undefined, clean.useCalendarDates));
+      setSelectedCourseId('');
+      setActiveCollabRoomId('');
+      setPendingTargetPath(APP_ROUTES.home);
+      setAuthUser(null);
+      pushToast('info', 'Tu cuenta y datos asociados fueron eliminados permanentemente.');
+      navigate('/', { replace: true });
+    },
+    [navigate, pushToast]
+  );
 
   const handleEnterApp = useCallback(
     (options?: EnterAppOptions) => {
@@ -494,12 +748,32 @@ export default function App() {
     [state.roleMode]
   );
 
-  // Map secondary routes (plans / curriculum) to the Planificar dock slot
+  // Map secondary routes (plans / annual / curriculum) to the Planificar dock slot
   const activeDockId: AppTab =
-    activeTab === 'plans' || activeTab === 'curriculum' ? 'planner' : activeTab;
+    activeTab === 'plans' || activeTab === 'annual' || activeTab === 'curriculum'
+      ? 'planner'
+      : activeTab;
 
   const isPlanningSubRoute =
-    activeTab === 'planner' || activeTab === 'plans' || activeTab === 'curriculum';
+    activeTab === 'planner' ||
+    activeTab === 'plans' ||
+    activeTab === 'annual' ||
+    activeTab === 'curriculum';
+
+  const institutionalBranding: InstitutionalBranding = useMemo(
+    () => ({
+      institutionName: state.profile.institution || '',
+      institutionSubtitle: state.profile.institutionSubtitle || '',
+      institutionLogoUrl: state.profile.institutionLogoUrl ?? null,
+      institutionAccentColor: state.profile.institutionAccentColor || '#111214',
+    }),
+    [
+      state.profile.institution,
+      state.profile.institutionSubtitle,
+      state.profile.institutionLogoUrl,
+      state.profile.institutionAccentColor,
+    ]
+  );
 
   const handleSetRoleMode = (roleMode: UserRoleMode) => {
     if (roleMode === 'entrenador' && !caps.canUseCoachMode) {
@@ -518,22 +792,71 @@ export default function App() {
     }
   };
 
-  const handleStartNewPlan = (templateId?: string) => {
-    const tpl = templateId
-      ? state.templates.find((t) => t.id === templateId)
-      : state.templates[0];
-    const defaultCourse = state.courses.find((c) => c.context === (tpl?.context ?? 'escolar'));
-    const blank = createBlankPlan(tpl, defaultCourse, state.useCalendarDates);
-    setActivePlan(blank);
-    navigateToTab('planner');
-    setShowProfileMenu(false);
-  };
+  const handleStartNewPlan = useCallback(
+    (templateId?: string) => {
+      const tpl = templateId
+        ? state.templates.find((t) => t.id === templateId)
+        : state.templates[0];
+      const defaultCourse = state.courses.find((c) => c.context === (tpl?.context ?? 'escolar'));
+      const blank = createBlankPlan(tpl, defaultCourse, state.useCalendarDates);
+      setActivePlan(blank);
+      navigateToTab('planner');
+      setShowProfileMenu(false);
+    },
+    [navigateToTab, state.courses, state.templates, state.useCalendarDates]
+  );
+
+  // Global keyboard shortcuts (Alt+N new plan, Escape closes dropdowns)
+  useEffect(() => {
+    if (!inAppShell || !authUser) return;
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        handleStartNewPlan();
+        pushToast('info', 'Nueva planificación lista para editar.');
+      } else if (e.key === 'Escape') {
+        setShowProfileMenu(false);
+        setShowAlertsMenu(false);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, [authUser, handleStartNewPlan, inAppShell, pushToast]);
 
   const handleOpenPlan = (planId: string) => {
     const found = state.plans.find((p) => p.id === planId);
     if (!found) return;
     setActivePlan(found);
     navigateToTab('planner');
+  };
+
+  const persistPlanCloudOrQueue = (plan: LessonPlan, successMessage?: string) => {
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'save_plan',
+        entityId: plan.id,
+        payload: plan,
+        queuedAt: new Date().toISOString(),
+      });
+      pushToast('warning', 'Guardado sin conexión. Se sincronizará al volver internet.');
+      return;
+    }
+    void savePlanToTurso(plan)
+      .then(() => {
+        if (successMessage) pushToast('success', successMessage);
+      })
+      .catch(() => {
+        queueOfflineMutation({
+          id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'save_plan',
+          entityId: plan.id,
+          payload: plan,
+          queuedAt: new Date().toISOString(),
+        });
+        pushToast('warning', 'Guardado localmente. Pendiente de sincronizar con la nube.');
+      });
   };
 
   const handleSavePlan = (savedPlan: LessonPlan) => {
@@ -545,11 +868,8 @@ export default function App() {
       return { ...prev, plans: nextPlans };
     });
     setActivePlan(savedPlan);
-    if (authUser) {
-      void savePlanToTurso(savedPlan).catch((err) => {
-        console.error('Error saving plan to Turso:', err);
-      });
-    }
+    persistPlanCloudOrQueue(savedPlan, 'Planificación guardada en la nube.');
+    trackProductEvent('plan_saved', { level: savedPlan.level, context: savedPlan.context });
   };
 
   const handleDuplicatePlan = (planId: string) => {
@@ -566,9 +886,7 @@ export default function App() {
       updatedAt: today,
     };
     setState((prev) => ({ ...prev, plans: [copy, ...prev.plans] }));
-    if (authUser) {
-      void savePlanToTurso(copy).catch(() => {});
-    }
+    persistPlanCloudOrQueue(copy, 'Planificación duplicada.');
   };
 
   const handleDeletePlan = (planId: string) => {
@@ -576,9 +894,27 @@ export default function App() {
       ...prev,
       plans: prev.plans.filter((p) => p.id !== planId),
     }));
-    if (authUser) {
-      void deletePlanFromTurso(planId).catch(() => {});
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'delete_plan',
+        entityId: planId,
+        queuedAt: new Date().toISOString(),
+      });
+      pushToast('warning', 'Eliminación en cola sin conexión.');
+      return;
     }
+    void deletePlanFromTurso(planId)
+      .then(() => pushToast('info', 'Planificación eliminada.'))
+      .catch(() => {
+        queueOfflineMutation({
+          id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'delete_plan',
+          entityId: planId,
+          queuedAt: new Date().toISOString(),
+        });
+      });
   };
 
   const handleSaveTemplate = (template: PlanTemplate) => {
@@ -624,6 +960,34 @@ export default function App() {
     }));
   };
 
+  const persistCourseCloudOrQueue = (course: Course, successMessage?: string) => {
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'save_course',
+        entityId: course.id,
+        payload: course,
+        queuedAt: new Date().toISOString(),
+      });
+      pushToast('warning', 'Curso guardado sin conexión. Se sincronizará al volver internet.');
+      return;
+    }
+    void saveCourseToCloud(course)
+      .then(() => {
+        if (successMessage) pushToast('success', successMessage);
+      })
+      .catch(() => {
+        queueOfflineMutation({
+          id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'save_course',
+          entityId: course.id,
+          payload: course,
+          queuedAt: new Date().toISOString(),
+        });
+      });
+  };
+
   const handleAddCourse = (courseData: Omit<Course, 'id'>) => {
     const newCourse: Course = {
       ...courseData,
@@ -631,6 +995,7 @@ export default function App() {
     };
     setState((prev) => ({ ...prev, courses: [...prev.courses, newCourse] }));
     setSelectedCourseId(newCourse.id);
+    persistCourseCloudOrQueue(newCourse, 'Curso guardado en la nube.');
   };
 
   const handleUpdateCourse = (updated: Course) => {
@@ -638,6 +1003,7 @@ export default function App() {
       ...prev,
       courses: prev.courses.map((c) => (c.id === updated.id ? updated : c)),
     }));
+    persistCourseCloudOrQueue(updated);
   };
 
   const handleDeleteCourse = (courseId: string) => {
@@ -648,6 +1014,54 @@ export default function App() {
       }
       return { ...prev, courses: remaining };
     });
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'delete_course',
+        entityId: courseId,
+        queuedAt: new Date().toISOString(),
+      });
+      return;
+    }
+    void deleteCourseFromCloud(courseId)
+      .then(() => pushToast('info', 'Curso eliminado de la nube.'))
+      .catch(() => {
+        queueOfflineMutation({
+          id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'delete_course',
+          entityId: courseId,
+          queuedAt: new Date().toISOString(),
+        });
+      });
+  };
+
+  const persistEventCloudOrQueue = (ev: CalendarEvent, successMessage?: string) => {
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'save_event',
+        entityId: ev.id,
+        payload: ev,
+        queuedAt: new Date().toISOString(),
+      });
+      pushToast('warning', 'Evento guardado sin conexión.');
+      return;
+    }
+    void saveEventToCloud(ev)
+      .then(() => {
+        if (successMessage) pushToast('success', successMessage);
+      })
+      .catch(() => {
+        queueOfflineMutation({
+          id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'save_event',
+          entityId: ev.id,
+          payload: ev,
+          queuedAt: new Date().toISOString(),
+        });
+      });
   };
 
   const handleAddEvent = (eventData: Omit<CalendarEvent, 'id'>) => {
@@ -656,15 +1070,18 @@ export default function App() {
       id: `ev-${Date.now()}`,
     };
     setState((prev) => ({ ...prev, events: [...prev.events, newEvent] }));
+    persistEventCloudOrQueue(newEvent, 'Evento agendado y sincronizado.');
   };
 
   const handleToggleEventCompleted = (eventId: string) => {
+    const target = state.events.find((e) => e.id === eventId);
+    if (!target) return;
+    const toggled: CalendarEvent = { ...target, completed: !target.completed };
     setState((prev) => ({
       ...prev,
-      events: prev.events.map((e) =>
-        e.id === eventId ? { ...e, completed: !e.completed } : e
-      ),
+      events: prev.events.map((e) => (e.id === eventId ? toggled : e)),
     }));
+    persistEventCloudOrQueue(toggled);
   };
 
   const handleDeleteEvent = (eventId: string) => {
@@ -672,6 +1089,86 @@ export default function App() {
       ...prev,
       events: prev.events.filter((e) => e.id !== eventId),
     }));
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'delete_event',
+        entityId: eventId,
+        queuedAt: new Date().toISOString(),
+      });
+      return;
+    }
+    void deleteEventFromCloud(eventId).catch(() => {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'delete_event',
+        entityId: eventId,
+        queuedAt: new Date().toISOString(),
+      });
+    });
+  };
+
+  const handleSaveAnnualUnit = (unit: AnnualUnit) => {
+    setState((prev) => {
+      const exists = prev.annualUnits.some((u) => u.id === unit.id);
+      return {
+        ...prev,
+        annualUnits: exists
+          ? prev.annualUnits.map((u) => (u.id === unit.id ? unit : u))
+          : [...prev.annualUnits, unit],
+      };
+    });
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'save_unit',
+        entityId: unit.id,
+        payload: unit,
+        queuedAt: new Date().toISOString(),
+      });
+      pushToast('warning', 'Unidad guardada sin conexión.');
+      return;
+    }
+    void saveAnnualUnitToCloud(unit)
+      .then(() => trackProductEvent('annual_unit_saved', { semester: unit.semester }))
+      .catch(() => {
+        queueOfflineMutation({
+          id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'save_unit',
+          entityId: unit.id,
+          payload: unit,
+          queuedAt: new Date().toISOString(),
+        });
+      });
+  };
+
+  const handleDeleteAnnualUnit = (unitId: string) => {
+    setState((prev) => ({
+      ...prev,
+      annualUnits: prev.annualUnits.filter((u) => u.id !== unitId),
+    }));
+    if (!authUser) return;
+    if (!isOnline) {
+      queueOfflineMutation({
+        id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'delete_unit',
+        entityId: unitId,
+        queuedAt: new Date().toISOString(),
+      });
+      return;
+    }
+    void deleteAnnualUnitFromCloud(unitId)
+      .then(() => pushToast('info', 'Unidad anual eliminada.'))
+      .catch(() => {
+        queueOfflineMutation({
+          id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'delete_unit',
+          entityId: unitId,
+          queuedAt: new Date().toISOString(),
+        });
+      });
   };
 
   // --- Social, Feed & Collaborative Handlers (Turso-backed) ---
@@ -751,10 +1248,14 @@ export default function App() {
       handle: nextProfile.handle,
       roleTitle: nextProfile.roleTitle,
       institution: nextProfile.institution,
+      institutionSubtitle: nextProfile.institutionSubtitle ?? '',
       city: nextProfile.city,
       specialty: nextProfile.specialty,
       bio: nextProfile.bio,
       avatarColor: nextProfile.avatarColor,
+      avatarUrl: nextProfile.avatarUrl ?? null,
+      institutionLogoUrl: nextProfile.institutionLogoUrl ?? null,
+      institutionAccentColor: nextProfile.institutionAccentColor || '#111214',
     });
     setAuthUser(user);
     setState((prev) => ({
@@ -766,14 +1267,20 @@ export default function App() {
         handle: user.handle,
         roleTitle: user.roleTitle,
         institution: user.institution,
+        institutionSubtitle: user.institutionSubtitle || '',
         city: user.city,
         specialty: user.specialty,
         bio: user.bio,
         avatarInitials: user.avatarInitials,
         avatarColor: user.avatarColor,
+        avatarUrl: user.avatarUrl || null,
+        institutionLogoUrl: user.institutionLogoUrl || null,
+        institutionAccentColor: user.institutionAccentColor || '#111214',
+        referralCode: user.referralCode || prev.profile.referralCode,
         levelsTaught: nextProfile.levelsTaught,
       },
     }));
+    pushToast('success', 'Cambios guardados en tu perfil.');
   };
 
   const handleTogglePlanPublic = (planId: string) => {
@@ -812,7 +1319,7 @@ export default function App() {
 
   const handleCreateCollabRoom = (title: string, collaboratorIds: string[]) => {
     const blank = createBlankPlan(state.templates[0], state.courses[0], false);
-    const room: CollabRoom = {
+    const localRoom: CollabRoom = {
       id: `room-${Date.now()}`,
       title,
       updatedAt: 'Ahora',
@@ -821,8 +1328,27 @@ export default function App() {
       plan: { ...blank, title },
       messages: [],
     };
-    setState((prev) => ({ ...prev, collabRooms: [room, ...prev.collabRooms] }));
-    setActiveCollabRoomId(room.id);
+    setState((prev) => ({ ...prev, collabRooms: [localRoom, ...prev.collabRooms] }));
+    setActiveCollabRoomId(localRoom.id);
+
+    if (authUser && isOnline) {
+      void createCollabRoomInCloud({
+        title,
+        plan: localRoom.plan,
+        collaboratorIds,
+      })
+        .then((remoteRoom) => {
+          setState((prev) => ({
+            ...prev,
+            collabRooms: prev.collabRooms.map((r) => (r.id === localRoom.id ? remoteRoom : r)),
+          }));
+          setActiveCollabRoomId((curr) => (curr === localRoom.id ? remoteRoom.id : curr));
+          pushToast('success', 'Sala colaborativa creada y sincronizada.');
+        })
+        .catch(() => {
+          pushToast('warning', 'Sala creada localmente. Se sincronizará cuando haya conexión.');
+        });
+    }
   };
 
   const handleStartCollabWithFriend = (friendId: string) => {
@@ -858,22 +1384,36 @@ export default function App() {
           : r
       ),
     }));
+
+    if (authUser && isOnline) {
+      if (collabDebounceRef.current[roomId]) {
+        window.clearTimeout(collabDebounceRef.current[roomId]);
+      }
+      collabDebounceRef.current[roomId] = window.setTimeout(() => {
+        void updateCollabRoomInCloud(roomId, { plan: updatedPlan }).catch(() => {});
+      }, 450);
+    }
   };
 
   const handleToggleCollabRoomMember = (roomId: string, friendId: string) => {
+    let nextMembers: string[] | null = null;
     setState((prev) => ({
       ...prev,
       collabRooms: prev.collabRooms.map((r) => {
         if (r.id !== roomId) return r;
         const exists = r.collaboratorIds.includes(friendId);
+        nextMembers = exists
+          ? r.collaboratorIds.filter((id) => id !== friendId)
+          : [...r.collaboratorIds, friendId];
         return {
           ...r,
-          collaboratorIds: exists
-            ? r.collaboratorIds.filter((id) => id !== friendId)
-            : [...r.collaboratorIds, friendId],
+          collaboratorIds: nextMembers,
         };
       }),
     }));
+    if (authUser && isOnline && nextMembers) {
+      void updateCollabRoomInCloud(roomId, { collaboratorIds: nextMembers }).catch(() => {});
+    }
   };
 
   const handleSendCollabMessage = (roomId: string, text: string, sectionTag?: string) => {
@@ -881,22 +1421,16 @@ export default function App() {
       ...prev,
       collabRooms: appendCollabMessage(prev.collabRooms, roomId, prev.profile, text, sectionTag),
     }));
+    if (authUser && isOnline) {
+      void sendCollabMessageToCloud(roomId, text, sectionTag).catch(() => {});
+    }
   };
 
   const handleSaveCollabCopy = (plan: LessonPlan) => {
     const copy = clonePlanFromFeed(plan, getTodayISO());
     setState((prev) => ({ ...prev, plans: [copy, ...prev.plans] }));
-    if (authUser) {
-      void savePlanToTurso(copy).catch(() => {});
-    }
+    persistPlanCloudOrQueue(copy, 'Copia guardada en tu biblioteca.');
   };
-
-  const avatarTextColor =
-    state.profile.avatarColor === '#7CD4FA' ||
-    state.profile.avatarColor === '#85E8A8' ||
-    state.profile.avatarColor === '#E8EE63'
-      ? '#111214'
-      : '#FFFFFF';
 
   const renderAppWorkspace = () => (
     <div className="min-h-screen bg-white text-[#111214]">
@@ -931,6 +1465,37 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {(!isOnline || offlineQueue.length > 0) && (
+              <button
+                type="button"
+                onClick={() => void replayOfflineQueue()}
+                disabled={!isOnline || syncingQueue}
+                title={
+                  !isOnline
+                    ? 'Trabajando sin conexión en cancha'
+                    : 'Sincronizar cambios pendientes ahora'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  !isOnline
+                    ? 'bg-[#FFF9E6] text-[#7A5200]'
+                    : 'bg-[#EEF9FF] text-[#0E5B7D] hover:bg-[#DFF3FF]'
+                }`}
+              >
+                {!isOnline ? (
+                  <CloudOff className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingQueue ? 'animate-spin' : ''}`} aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">
+                  {!isOnline
+                    ? `Sin conexión${offlineQueue.length > 0 ? ` (${offlineQueue.length})` : ''}`
+                    : syncingQueue
+                    ? 'Sincronizando...'
+                    : `Sincronizar (${offlineQueue.length})`}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               data-testid="section-guide-trigger"
@@ -1066,10 +1631,15 @@ export default function App() {
                   setShowProfileMenu((prev) => !prev);
                   setShowAlertsMenu(false);
                 }}
-                style={{ backgroundColor: state.profile.avatarColor, color: avatarTextColor }}
-                className="flex h-10 w-10 items-center justify-center rounded-full font-display text-xs font-bold hover:opacity-90 transition-opacity"
+                className="rounded-full hover:opacity-90 transition-opacity focus-visible:outline-2"
               >
-                {state.profile.avatarInitials}
+                <UserAvatar
+                  name={state.profile.name}
+                  initials={state.profile.avatarInitials}
+                  color={state.profile.avatarColor}
+                  avatarUrl={state.profile.avatarUrl}
+                  size="md"
+                />
               </motion.button>
 
               <AnimatePresence>
@@ -1194,6 +1764,17 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
+                          navigateToTab('annual');
+                          setShowProfileMenu(false);
+                        }}
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                      >
+                        <CalendarRange className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        Planificación anual ({state.annualUnits.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           navigateToTab('curriculum');
                           setShowProfileMenu(false);
                         }}
@@ -1280,13 +1861,14 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="mx-auto w-full max-w-[1320px] px-4 pt-3 pb-28 sm:px-8 sm:pt-4 sm:pb-32">
-        {/* Clean Contextual Sub-Bar for Planning Suite (Editor · Biblioteca · Buscador OA) */}
+        {/* Clean Contextual Sub-Bar for Planning Suite (Editor · Biblioteca · Plan Anual · Buscador OA) */}
         {isPlanningSubRoute && (
           <div className="mb-5 flex flex-wrap items-center gap-1.5 rounded-full bg-[#F4F5F7] p-1 w-fit">
             {(
               [
                 { id: 'planner', label: 'Editor' },
                 { id: 'plans', label: `Biblioteca (${state.plans.length})` },
+                { id: 'annual', label: `Plan Anual (${state.annualUnits.length})` },
                 { id: 'curriculum', label: 'Buscador OA' },
               ] as const
             ).map((sub) => {
@@ -1370,11 +1952,28 @@ export default function App() {
                     templates={state.templates}
                     roleMode={state.roleMode}
                     subscriptionTier={state.subscriptionTier}
+                    institutionalBranding={institutionalBranding}
                     onSavePlan={handleSavePlan}
                     onCreateNewPlan={handleStartNewPlan}
                     onSaveTemplate={handleSaveTemplate}
                     onOpenCurriculumSearch={() => navigateToTab('curriculum')}
                     onOpenPricing={() => navigateToTab('pricing')}
+                    onNotify={(tone, msg) => pushToast(tone, msg)}
+                  />
+                }
+              />
+              <Route
+                path="anual"
+                element={
+                  <AnnualPlanView
+                    units={state.annualUnits}
+                    plans={state.plans}
+                    courses={state.courses}
+                    branding={institutionalBranding}
+                    onSaveUnit={handleSaveAnnualUnit}
+                    onDeleteUnit={handleDeleteAnnualUnit}
+                    onOpenPlan={handleOpenPlan}
+                    onNotify={(msg) => pushToast('success', msg)}
                   />
                 }
               />
@@ -1387,6 +1986,7 @@ export default function App() {
                       friends={state.friends}
                       rooms={state.collabRooms}
                       activeRoomId={activeCollabRoomId}
+                      institutionalBranding={institutionalBranding}
                       onSelectRoom={setActiveCollabRoomId}
                       onCreateRoom={handleCreateCollabRoom}
                       onUpdateRoomPlan={handleUpdateCollabRoomPlan}
@@ -1417,6 +2017,7 @@ export default function App() {
                   <PlansLibraryView
                     plans={state.plans}
                     courses={state.courses}
+                    institutionalBranding={institutionalBranding}
                     onOpenPlan={handleOpenPlan}
                     onStartNewPlan={() => handleStartNewPlan()}
                     onDuplicatePlan={handleDuplicatePlan}
@@ -1444,6 +2045,7 @@ export default function App() {
                       selectedCourseId={selectedCourseId}
                       roleMode={state.roleMode}
                       subscriptionTier={state.subscriptionTier}
+                      institutionalBranding={institutionalBranding}
                       onSelectCourse={setSelectedCourseId}
                       onAddCourse={handleAddCourse}
                       onUpdateCourse={handleUpdateCourse}
@@ -1510,7 +2112,9 @@ export default function App() {
                     friends={state.friends}
                     feedPosts={state.feedPosts}
                     canUseCollaborate={caps.canUseCollaborate}
+                    isAdmin={authUser?.systemRole === 'admin'}
                     onUpdateProfile={handleUpdateProfile}
+                    onDeleteAccount={handleDeleteMyAccount}
                     onTogglePlanPublic={handleTogglePlanPublic}
                     onOpenPlan={handleOpenPlan}
                     onPublishToFeed={(planId) => void handlePublishPlanToFeed(planId)}
@@ -1519,6 +2123,7 @@ export default function App() {
                     onRemoveFriend={handleRemoveFriend}
                     onStartCollabWithFriend={handleStartCollabWithFriend}
                     onOpenFeed={() => navigateToTab('feed')}
+                    onNotify={(kind, text) => pushToast(kind, text)}
                   />
                 }
               />
@@ -1686,108 +2291,153 @@ export default function App() {
   );
 
   return (
-    <Routes>
-      <Route path="/" element={<LandingPage onEnterApp={handleEnterApp} />} />
-      <Route
-        path={PRIVACY_ROUTE}
-        element={<PrivacyPolicyPage onEnterApp={() => handleEnterApp()} />}
-      />
-      <Route
-        path={LOGIN_ROUTE}
-        element={
-          authUser && !authUser.mustChangePassword ? (
-            <Navigate to={APP_ROUTES.home} replace />
-          ) : (
-            <AuthPage
-              initialMode="login"
-              currentUser={authUser}
-              onAuthSuccess={handleAuthSuccess}
-              onLogout={() => void handleLogout()}
+    <>
+      <Routes>
+        <Route path="/" element={<LandingPage onEnterApp={handleEnterApp} />} />
+        <Route
+          path={PRIVACY_ROUTE}
+          element={<PrivacyPolicyPage onEnterApp={() => handleEnterApp()} />}
+        />
+        <Route path={TERMS_ROUTE} element={<TermsOfServicePage />} />
+        <Route
+          path={CATALOG_ROUTE}
+          element={
+            <PublicCatalogPage
+              isAuthenticated={Boolean(authUser)}
+              onClonePlan={
+                authUser
+                  ? (plan) => {
+                      handleCloneFeedPlan(plan);
+                      pushToast('success', 'Planificación clonada a tu biblioteca.');
+                      navigateToTab('planner');
+                    }
+                  : undefined
+              }
             />
-          )
-        }
-      />
-      <Route
-        path={REGISTER_ROUTE}
-        element={
-          authUser && !authUser.mustChangePassword ? (
-            <Navigate to={APP_ROUTES.home} replace />
-          ) : (
-            <AuthPage
-              initialMode="register"
-              currentUser={authUser}
-              onAuthSuccess={handleAuthSuccess}
-              onLogout={() => void handleLogout()}
+          }
+        />
+        <Route
+          path={`${CATALOG_ROUTE}/:planId`}
+          element={
+            <PublicCatalogPage
+              isAuthenticated={Boolean(authUser)}
+              onClonePlan={
+                authUser
+                  ? (plan) => {
+                      handleCloneFeedPlan(plan);
+                      pushToast('success', 'Planificación clonada a tu biblioteca.');
+                      navigateToTab('planner');
+                    }
+                  : undefined
+              }
             />
-          )
-        }
-      />
-      <Route
-        path={CHANGE_PASSWORD_ROUTE}
-        element={
-          authUser ? (
-            <AuthPage
-              initialMode="change_password"
+          }
+        />
+        <Route
+          path={LOGIN_ROUTE}
+          element={
+            authUser && !authUser.mustChangePassword ? (
+              <Navigate to={APP_ROUTES.home} replace />
+            ) : (
+              <AuthPage
+                initialMode="login"
+                currentUser={authUser}
+                onAuthSuccess={handleAuthSuccess}
+                onLogout={() => void handleLogout()}
+              />
+            )
+          }
+        />
+        <Route
+          path={REGISTER_ROUTE}
+          element={
+            authUser && !authUser.mustChangePassword ? (
+              <Navigate to={APP_ROUTES.home} replace />
+            ) : (
+              <AuthPage
+                initialMode="register"
+                currentUser={authUser}
+                onAuthSuccess={handleAuthSuccess}
+                onLogout={() => void handleLogout()}
+              />
+            )
+          }
+        />
+        <Route
+          path={CHANGE_PASSWORD_ROUTE}
+          element={
+            authUser ? (
+              <AuthPage
+                initialMode="change_password"
+                currentUser={authUser}
+                onAuthSuccess={handleAuthSuccess}
+                onLogout={() => void handleLogout()}
+              />
+            ) : (
+              <Navigate to={LOGIN_ROUTE} replace />
+            )
+          }
+        />
+        <Route
+          path="/u/:handle"
+          element={
+            <PublicProfilePage
               currentUser={authUser}
-              onAuthSuccess={handleAuthSuccess}
-              onLogout={() => void handleLogout()}
+              onFriendChanged={() => {
+                if (authUser) void refreshFriends();
+              }}
+              onClonePlan={
+                authUser
+                  ? (plan) => {
+                      handleCloneFeedPlan(plan);
+                      pushToast('success', 'Planificación clonada a tu biblioteca.');
+                      navigateToTab('planner');
+                    }
+                  : undefined
+              }
             />
-          ) : (
-            <Navigate to={LOGIN_ROUTE} replace />
-          )
-        }
-      />
-      <Route
-        path="/u/:handle"
-        element={
-          <PublicProfilePage
-            currentUser={authUser}
-            onFriendChanged={() => {
-              if (authUser) void refreshFriends();
-            }}
-            onClonePlan={
-              authUser
-                ? (plan) => {
-                    handleCloneFeedPlan(plan);
-                    navigateToTab('planner');
-                  }
-                : undefined
-            }
-          />
-        }
-      />
-      <Route
-        path="/perfil/:handle"
-        element={
-          <PublicProfilePage
-            currentUser={authUser}
-            onFriendChanged={() => {
-              if (authUser) void refreshFriends();
-            }}
-            onClonePlan={
-              authUser
-                ? (plan) => {
-                    handleCloneFeedPlan(plan);
-                    navigateToTab('planner');
-                  }
-                : undefined
-            }
-          />
-        }
-      />
-      <Route
-        path="/app/*"
-        element={
-          !authUser ? (
-            <Navigate to={LOGIN_ROUTE} replace />
-          ) : authUser.mustChangePassword ? (
-            <Navigate to={CHANGE_PASSWORD_ROUTE} replace />
-          ) : (
-            renderAppWorkspace()
-          )
-        }
-      />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+          }
+        />
+        <Route
+          path="/perfil/:handle"
+          element={
+            <PublicProfilePage
+              currentUser={authUser}
+              onFriendChanged={() => {
+                if (authUser) void refreshFriends();
+              }}
+              onClonePlan={
+                authUser
+                  ? (plan) => {
+                      handleCloneFeedPlan(plan);
+                      pushToast('success', 'Planificación clonada a tu biblioteca.');
+                      navigateToTab('planner');
+                    }
+                  : undefined
+              }
+            />
+          }
+        />
+        <Route
+          path="/app/*"
+          element={
+            sessionChecking && !authUser ? (
+              <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3 text-sm text-[#6B7280]">
+                <Loader2 className="h-6 w-6 animate-spin text-[#111214]" aria-hidden="true" />
+                <span>Restaurando tu sesión...</span>
+              </div>
+            ) : !authUser ? (
+              <Navigate to={LOGIN_ROUTE} replace />
+            ) : authUser.mustChangePassword ? (
+              <Navigate to={CHANGE_PASSWORD_ROUTE} replace />
+            ) : (
+              renderAppWorkspace()
+            )
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+    </>
   );
 }

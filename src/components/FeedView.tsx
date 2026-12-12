@@ -26,6 +26,7 @@ import { searchUsersByName } from '../services/socialClient';
 import { FeedFilterMode, filterFeedPosts } from '../utils/socialLogic';
 import { exportPlanToPDF } from '../utils/exporters';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
+import { UserAvatar } from './UserAvatar';
 
 interface FeedViewProps {
   profile: TeacherProfile;
@@ -153,13 +154,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
     window.setTimeout(() => setClonedPostId((cur) => (cur === post.id ? null : cur)), 2200);
   };
 
-  const avatarTextColor =
-    profile.avatarColor === '#7CD4FA' ||
-    profile.avatarColor === '#85E8A8' ||
-    profile.avatarColor === '#E8EE63'
-      ? '#111214'
-      : '#FFFFFF';
-
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
       {/* LEFT SIDEBAR: Mini Profile & Live Search People by Name */}
@@ -170,12 +164,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
             onClick={onOpenProfile}
             className="flex w-full items-center gap-3 text-left group"
           >
-            <span
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl font-display text-sm font-bold"
-              style={{ backgroundColor: profile.avatarColor, color: avatarTextColor }}
-            >
-              {profile.avatarInitials}
-            </span>
+            <UserAvatar
+              name={profile.name}
+              initials={profile.avatarInitials}
+              color={profile.avatarColor}
+              avatarUrl={profile.avatarUrl}
+              size="lg"
+              className="rounded-2xl"
+            />
             <div className="min-w-0">
               <p className="font-display text-sm font-bold text-[#111214] truncate group-hover:underline">
                 {profile.name}
@@ -255,20 +251,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     to={publicProfilePath(person.handle)}
                     className="flex items-center gap-2.5 min-w-0 group"
                   >
-                    <span
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold"
-                      style={{
-                        backgroundColor: person.avatarColor,
-                        color:
-                          person.avatarColor === '#7CD4FA' ||
-                          person.avatarColor === '#85E8A8' ||
-                          person.avatarColor === '#E8EE63'
-                            ? '#111214'
-                            : '#FFFFFF',
-                      }}
-                    >
-                      {person.avatarInitials}
-                    </span>
+                    <UserAvatar
+                      name={person.name}
+                      initials={person.avatarInitials}
+                      color={person.avatarColor}
+                      avatarUrl={person.avatarUrl}
+                      size="sm"
+                      className="rounded-xl"
+                    />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#111214] truncate group-hover:underline">
                         {person.name}
@@ -436,20 +426,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   {/* Author Header */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl font-display text-xs font-bold"
-                        style={{
-                          backgroundColor: post.authorColor,
-                          color:
-                            post.authorColor === '#7CD4FA' ||
-                            post.authorColor === '#85E8A8' ||
-                            post.authorColor === '#E8EE63'
-                              ? '#111214'
-                              : '#FFFFFF',
-                        }}
-                      >
-                        {post.authorInitials}
-                      </span>
+                      <UserAvatar
+                        name={post.authorName}
+                        initials={post.authorInitials}
+                        color={post.authorColor}
+                        avatarUrl={post.authorAvatarUrl}
+                        size="md"
+                        className="rounded-2xl"
+                      />
                       <div className="min-w-0">
                         {authorProfileUrl ? (
                           <Link
@@ -619,20 +603,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     <div className="space-y-3 border-t border-[#F1F2F5] pt-3">
                       {post.comments.map((cmt) => (
                         <div key={cmt.id} className="flex items-start gap-2.5">
-                          <span
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-                            style={{
-                              backgroundColor: cmt.authorColor,
-                              color:
-                                cmt.authorColor === '#7CD4FA' ||
-                                cmt.authorColor === '#85E8A8' ||
-                                cmt.authorColor === '#E8EE63'
-                                  ? '#111214'
-                                  : '#FFFFFF',
-                            }}
-                          >
-                            {cmt.authorInitials}
-                          </span>
+                          <UserAvatar
+                            name={cmt.authorName}
+                            initials={cmt.authorInitials}
+                            color={cmt.authorColor}
+                            avatarUrl={cmt.authorAvatarUrl}
+                            size="xs"
+                          />
                           <div className="flex-1 rounded-2xl bg-[#F6F7F9] px-3.5 py-2 text-xs">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold text-[#111214]">{cmt.authorName}</span>

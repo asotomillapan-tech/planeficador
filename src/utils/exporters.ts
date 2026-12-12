@@ -1,13 +1,16 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
 import {
+  AnnualUnit,
   Course,
   CurriculumOA,
+  InstitutionalBranding,
   LessonPlan,
   MinistryDocument,
+  RubricDocument,
 } from '../types';
 import { calculateCourseAverage, calculateStudentAverage } from './curriculumLogic';
+import { buildGradeScaleTable } from './rubricLogic';
 
 type RGB = [number, number, number];
 
@@ -29,6 +32,8 @@ const PALETTE = {
   white: [255, 255, 255] as RGB,
 };
 
+const MONTH_NAMES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
 function slugifyFilename(name: string): string {
   return (
     name
@@ -41,8 +46,99 @@ function slugifyFilename(name: string): string {
   );
 }
 
-function drawPageFooters(doc: jsPDF, subtitle: string): void {
+function hexToRgb(hex: string | undefined, fallback: RGB): RGB {
+  if (!hex) return fallback;
+  const cleaned = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(cleaned)) return fallback;
+  return [
+    parseInt(cleaned.slice(0, 2), 16),
+    parseInt(cleaned.slice(2, 4), 16),
+    parseInt(cleaned.slice(4, 6), 16),
+  ];
+}
+
+function isDarkColor([r, g, b]: RGB): boolean {
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.56;
+}
+
+function detectImageFormat(dataUrl: string): 'PNG' | 'JPEG' | 'WEBP' {
+  if (dataUrl.startsWith('data:image/png;')) return 'PNG';
+  if (dataUrl.startsWith('data:image/webp;')) return 'WEBP';
+  return 'JPEG';
+}
+
+function drawBrandedHeroBanner(
+  doc: jsPDF,
+  opts: {
+    marginX: number;
+    contentWidth: number;
+    title: string;
+    kicker: string;
+    subtitle: string;
+    branding?: InstitutionalBranding;
+  }
+): void {
+  const { marginX, contentWidth, title, kicker, subtitle, branding } = opts;
+  const accentRgb = hexToRgb(branding?.institutionAccentColor, PALETTE.lime);
+  const darkBanner = isDarkColor(accentRgb);
+  const primaryText: RGB = darkBanner ? PALETTE.white : PALETTE.ink;
+  const secondaryText: RGB = darkBanner ? [225, 228, 234] : [45, 48, 54];
+
+  doc.setFillColor(...accentRgb);
+  doc.roundedRect(marginX, 12, contentWidth, 39, 7, 7, 'F');
+
+  const logoUrl = branding?.institutionLogoUrl?.trim();
+  let textStartX = marginX + 20;
+
+  if (logoUrl && /^data:image\/(png|jpeg|webp);base64,/.test(logoUrl)) {
+    try {
+      doc.setFillColor(...PALETTE.white);
+      doc.roundedRect(marginX + 5.5, 17, 13, 13, 3, 3, 'F');
+      doc.addImage(logoUrl, detectImageFormat(logoUrl), marginX + 6.5, 18, 11, 11);
+      textStartX = marginX + 22;
+    } catch {
+      drawDefaultMonogram(doc, marginX + 6, 18, darkBanner);
+    }
+  } else {
+    drawDefaultMonogram(doc, marginX + 6, 18, darkBanner);
+  }
+
+  const institutionHeader = branding?.institutionName?.trim()
+    ? `${branding.institutionName.trim()}${branding.institutionSubtitle?.trim() ? ` · ${branding.institutionSubtitle.trim()}` : ''}`
+    : kicker;
+
+  doc.setTextColor(...primaryText);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text(institutionHeader.slice(0, 86), textStartX, 22.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...secondaryText);
+  doc.text(subtitle.slice(0, 92), textStartX, 27.5);
+
+  doc.setTextColor(...primaryText);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  const titleLines = doc.splitTextToSize(title || 'Documento PlanEFIcador', contentWidth - 14);
+  doc.text(titleLines.slice(0, 2), marginX + 6, 38.5);
+}
+
+function drawDefaultMonogram(doc: jsPDF, x: number, y: number, darkBanner: boolean): void {
+  doc.setFillColor(...(darkBanner ? PALETTE.white : PALETTE.ink));
+  doc.roundedRect(x, y, 11, 11, 3, 3, 'F');
+  doc.setTextColor(...(darkBanner ? PALETTE.ink : PALETTE.lime));
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text('PE', x + 5.5, y + 7, { align: 'center' });
+}
+
+function drawPageFooters(doc: jsPDF, subtitle: string, branding?: InstitutionalBranding): void {
   const totalPages = doc.getNumberOfPages();
+  const brandLabel = branding?.institutionName?.trim()
+    ? `${branding.institutionName.trim()} · PlanEFIcador`
+    : 'PlanEFIcador';
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     doc.setDrawColor(...PALETTE.border);
@@ -51,58 +147,91 @@ function drawPageFooters(doc: jsPDF, subtitle: string): void {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...PALETTE.muted);
-    doc.text(`PlanEFIcador · ${subtitle}`, 14, 289.5);
+    doc.text(`${brandLabel} · ${subtitle}`.slice(0, 96), 14, 289.5);
     doc.text(`Página ${i} de ${totalPages}`, 196, 289.5, { align: 'right' });
   }
 }
 
-export function exportPlanToPDF(plan: LessonPlan, courseName?: string): void {
+async function downloadWorkbookAsXlsx(
+  sheetName: string,
+  columns: Array<{ header: string; key: string; width: number }>,
+  rows: Array<Record<string, string | number>>,
+  filename: string
+): Promise<void> {
+  const ExcelJS = (await import('exceljs')).default;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'PlanEFIcador';
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet(sheetName, {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+
+  sheet.columns = columns;
+
+  const headerRow = sheet.getRow(1);
+  headerRow.height = 24;
+  headerRow.eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    cell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF111214' },
+    };
+    cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+  });
+
+  for (const row of rows) {
+    const added = sheet.addRow(row);
+    added.eachCell((cell) => {
+      cell.font = { size: 10, color: { argb: 'FF1F2329' } };
+      cell.alignment = { vertical: 'top', wrapText: true };
+      cell.border = {
+        bottom: { style: 'thin', color: { argb: 'FFE8EAF0' } },
+      };
+    });
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${slugifyFilename(filename)}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function exportPlanToPDF(
+  plan: LessonPlan,
+  courseName?: string,
+  branding?: InstitutionalBranding
+): void {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = 210;
   const marginX = 14;
   const contentWidth = pageWidth - marginX * 2;
   const pageBottomLimit = 276;
 
-  // 1. Organic Lime-Yellow Rounded Hero Card (matching web design)
-  doc.setFillColor(...PALETTE.lime);
-  doc.roundedRect(marginX, 12, contentWidth, 38, 7, 7, 'F');
-
-  // PE Monogram Badge
-  doc.setFillColor(...PALETTE.ink);
-  doc.roundedRect(marginX + 6, 18, 11, 11, 3, 3, 'F');
-  doc.setTextColor(...PALETTE.lime);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.text('PE', marginX + 11.5, 25, { align: 'center' });
-
-  // Brand + Context Kicker
-  doc.setTextColor(...PALETTE.ink);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
   const contextLabel =
     plan.context === 'academia'
       ? 'PlanEFIcador · Academia / Entrenamiento Deportivo'
       : 'PlanEFIcador · Planificación Escolar MINEDUC';
-  doc.text(contextLabel, marginX + 20, 22.5);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(45, 48, 54);
-  doc.text(
-    `${plan.level}  ·  ${plan.durationMinutes} min  ·  ${plan.date || 'Sin fecha fija'}`,
-    marginX + 20,
-    27.5
-  );
+  drawBrandedHeroBanner(doc, {
+    marginX,
+    contentWidth,
+    title: plan.title || 'Planificación sin título',
+    kicker: contextLabel,
+    subtitle: `${plan.level}  ·  ${plan.durationMinutes} min  ·  ${plan.date || 'Sin fecha fija'}`,
+    branding,
+  });
 
-  // Plan Title inside Hero Card
-  doc.setTextColor(...PALETTE.ink);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  const titleLines = doc.splitTextToSize(plan.title || 'Planificación sin título', contentWidth - 14);
-  doc.text(titleLines.slice(0, 2), marginX + 6, 38);
-
-  // 2. Soft Bento Metadata Row (2x2 rounded tiles)
-  let cursorY = 55;
+  let cursorY = 56;
   const metaCards: Array<{ label: string; value: string; accent: RGB }> = [
     { label: 'Curso / Grupo', value: courseName || 'Sin curso asignado', accent: PALETTE.coral },
     { label: 'Asignatura / Área', value: plan.subject || 'Educación Física', accent: PALETTE.sky },
@@ -127,7 +256,6 @@ export function exportPlanToPDF(plan: LessonPlan, courseName?: string): void {
     doc.setFillColor(...PALETTE.softSurface);
     doc.roundedRect(x, y, cardW, cardH, 4, 4, 'F');
 
-    // Small organic color dot
     doc.setFillColor(...meta.accent);
     doc.circle(x + 5, y + 5.2, 1.5, 'F');
 
@@ -145,7 +273,6 @@ export function exportPlanToPDF(plan: LessonPlan, courseName?: string): void {
 
   cursorY += cardH * 2 + 11;
 
-  // 3. Organic Color-Coded Pedagogical Sections
   interface PdfSectionBlock {
     title: string;
     body: string;
@@ -154,66 +281,16 @@ export function exportPlanToPDF(plan: LessonPlan, courseName?: string): void {
   }
 
   const sections: PdfSectionBlock[] = [
-    {
-      title: 'Objetivo de la Clase',
-      body: plan.objetivoClase,
-      dot: PALETTE.coral,
-      bg: PALETTE.coralSoft,
-    },
-    {
-      title: 'Descripción de OA',
-      body: plan.oaText,
-      dot: PALETTE.ink,
-      bg: PALETTE.softSurface,
-    },
-    {
-      title: 'Inicio / Activación',
-      body: plan.inicio,
-      dot: PALETTE.sky,
-      bg: PALETTE.skySoft,
-    },
-    {
-      title: 'Desarrollo / Parte Principal',
-      body: plan.desarrollo,
-      dot: PALETTE.lavender,
-      bg: PALETTE.lavenderSoft,
-    },
-    {
-      title: 'Cierre / Vuelta a la Calma',
-      body: plan.cierre,
-      dot: PALETTE.mint,
-      bg: PALETTE.mintSoft,
-    },
-    {
-      title: 'Aptitudes y Habilidades',
-      body: plan.aptitudesHabilidades,
-      dot: PALETTE.sky,
-      bg: PALETTE.softSurface,
-    },
-    {
-      title: 'Actitudes (OAA / OAT)',
-      body: plan.actitudes,
-      dot: PALETTE.mint,
-      bg: PALETTE.softSurface,
-    },
-    {
-      title: `Evaluación · ${plan.instrumentoEvaluacion || 'Formativa'}`,
-      body: plan.evaluacion,
-      dot: PALETTE.lime,
-      bg: PALETTE.limeSoft,
-    },
-    {
-      title: 'Recursos y Espacio',
-      body: plan.recursos,
-      dot: PALETTE.ink,
-      bg: PALETTE.softSurface,
-    },
-    {
-      title: 'Adaptaciones e Inclusión (DUA)',
-      body: plan.adaptacionesDUA,
-      dot: PALETTE.lavender,
-      bg: PALETTE.softSurface,
-    },
+    { title: 'Objetivo de la Clase', body: plan.objetivoClase, dot: PALETTE.coral, bg: PALETTE.coralSoft },
+    { title: 'Descripción de OA', body: plan.oaText, dot: PALETTE.ink, bg: PALETTE.softSurface },
+    { title: 'Inicio / Activación', body: plan.inicio, dot: PALETTE.sky, bg: PALETTE.skySoft },
+    { title: 'Desarrollo / Parte Principal', body: plan.desarrollo, dot: PALETTE.lavender, bg: PALETTE.lavenderSoft },
+    { title: 'Cierre / Vuelta a la Calma', body: plan.cierre, dot: PALETTE.mint, bg: PALETTE.mintSoft },
+    { title: 'Aptitudes y Habilidades', body: plan.aptitudesHabilidades, dot: PALETTE.sky, bg: PALETTE.softSurface },
+    { title: 'Actitudes (OAA / OAT)', body: plan.actitudes, dot: PALETTE.mint, bg: PALETTE.softSurface },
+    { title: `Evaluación · ${plan.instrumentoEvaluacion || 'Formativa'}`, body: plan.evaluacion, dot: PALETTE.lime, bg: PALETTE.limeSoft },
+    { title: 'Recursos y Espacio', body: plan.recursos, dot: PALETTE.ink, bg: PALETTE.softSurface },
+    { title: 'Adaptaciones e Inclusión (DUA)', body: plan.adaptacionesDUA, dot: PALETTE.lavender, bg: PALETTE.softSurface },
   ];
 
   for (const field of plan.customFields) {
@@ -243,13 +320,11 @@ export function exportPlanToPDF(plan: LessonPlan, courseName?: string): void {
       cursorY = 16;
     }
 
-    // Soft rounded card container
     doc.setFillColor(...section.bg);
     doc.setDrawColor(...PALETTE.border);
     doc.setLineWidth(0.25);
     doc.roundedRect(marginX, cursorY, contentWidth, blockHeight, 5, 5, 'FD');
 
-    // Organic colored dot + section heading
     doc.setFillColor(...section.dot);
     doc.circle(marginX + 6, cursorY + 6.3, 1.8, 'F');
 
@@ -258,7 +333,6 @@ export function exportPlanToPDF(plan: LessonPlan, courseName?: string): void {
     doc.setTextColor(...PALETTE.ink);
     doc.text(section.title, marginX + 10.5, cursorY + 7.2);
 
-    // Body text
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9.5);
     doc.setTextColor(38, 42, 49);
@@ -267,98 +341,307 @@ export function exportPlanToPDF(plan: LessonPlan, courseName?: string): void {
     cursorY += blockHeight + 4;
   }
 
-  drawPageFooters(doc, plan.title || 'Planificación');
+  drawPageFooters(doc, plan.title || 'Planificación', branding);
   doc.save(`planificacion-${slugifyFilename(plan.title)}.pdf`);
 }
 
-export function exportPlansToExcel(
+export function exportRubricToPDF(
+  rubric: RubricDocument,
+  branding?: InstitutionalBranding
+): void {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const maxPoints = rubric.criteria.length * 4;
+  const scaleRows = buildGradeScaleTable(maxPoints, rubric.exigenciaPct);
+
+  drawBrandedHeroBanner(doc, {
+    marginX: 14,
+    contentWidth: 182,
+    title: rubric.title || 'Rúbrica de Evaluación',
+    kicker: 'PlanEFIcador · Instrumento de Evaluación MINEDUC',
+    subtitle: `${rubric.level}  ·  ${rubric.oaCodes.join(', ') || 'OA flexible'}  ·  ${maxPoints} pts máx. (${rubric.exigenciaPct}% exigencia)`,
+    branding,
+  });
+
+  autoTable(doc, {
+    startY: 57,
+    head: [[
+      'Criterio / Indicador',
+      'Destacado (4)',
+      'Logrado (3)',
+      'Med. Logrado (2)',
+      'Por Lograr (1)',
+    ]],
+    body: rubric.criteria.map((c) => [
+      c.indicator,
+      c.destacado,
+      c.logrado,
+      c.medianamente,
+      c.porLograr,
+    ]),
+    headStyles: { fillColor: PALETTE.ink, textColor: PALETTE.white, fontStyle: 'bold', fontSize: 8.5 },
+    alternateRowStyles: { fillColor: PALETTE.softSurface },
+    styles: { fontSize: 8, cellPadding: 2.8, valign: 'top', overflow: 'linebreak', textColor: PALETTE.ink },
+    columnStyles: {
+      0: { fontStyle: 'bold', cellWidth: 34 },
+      1: { cellWidth: 37 },
+      2: { cellWidth: 37 },
+      3: { cellWidth: 37 },
+      4: { cellWidth: 37 },
+    },
+  });
+
+  const lastTable = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable;
+  let scaleY = (lastTable?.finalY ?? 150) + 10;
+  if (scaleY > 230) {
+    doc.addPage();
+    scaleY = 18;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(...PALETTE.ink);
+  doc.text(`Escala de notas chilena (1,0 a 7,0 · Exigencia ${rubric.exigenciaPct}%)`, 14, scaleY);
+
+  // Compact 2-column-group layout for scale rows
+  const half = Math.ceil(scaleRows.length / 2);
+  const compactBody: string[][] = [];
+  for (let i = 0; i < half; i++) {
+    const left = scaleRows[i];
+    const right = scaleRows[i + half];
+    compactBody.push([
+      left ? `${left.points} pts` : '',
+      left ? left.grade.toFixed(1).replace('.', ',') : '',
+      right ? `${right.points} pts` : '',
+      right ? right.grade.toFixed(1).replace('.', ',') : '',
+    ]);
+  }
+
+  autoTable(doc, {
+    startY: scaleY + 4,
+    head: [['Puntaje', 'Nota', 'Puntaje', 'Nota']],
+    body: compactBody,
+    headStyles: { fillColor: PALETTE.ink, textColor: PALETTE.white, fontStyle: 'bold', fontSize: 8 },
+    alternateRowStyles: { fillColor: PALETTE.softSurface },
+    styles: { fontSize: 8, cellPadding: 2, halign: 'center', textColor: PALETTE.ink },
+  });
+
+  drawPageFooters(doc, rubric.title || 'Rúbrica de Evaluación', branding);
+  doc.save(`rubrica-${slugifyFilename(rubric.title)}.pdf`);
+}
+
+export function exportAnnualPlanToPDF(
+  units: AnnualUnit[],
+  plans: LessonPlan[],
+  courses: Course[],
+  branding?: InstitutionalBranding
+): void {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const courseMap = new Map(courses.map((c) => [c.id, c.name]));
+  const year = units[0]?.year || new Date().getFullYear();
+
+  drawBrandedHeroBanner(doc, {
+    marginX: 14,
+    contentWidth: 182,
+    title: `Planificación Anual y Carta Gantt ${year}`,
+    kicker: 'PlanEFIcador · Distribución Semestral y Unidades MINEDUC',
+    subtitle: `${units.length} unidades planificadas  ·  ${plans.length} clases vinculables`,
+    branding,
+  });
+
+  const sorted = [...units].sort((a, b) => a.semester - b.semester || a.startMonth - b.startMonth);
+
+  autoTable(doc, {
+    startY: 57,
+    head: [['Sem.', 'Unidad / Propósito', 'Meses', 'Nivel / Curso', 'OA', 'Clases']],
+    body: sorted.map((u) => {
+      const linkedCount = u.linkedPlanIds.filter((pid) => plans.some((p) => p.id === pid)).length;
+      const monthsLabel = `${MONTH_NAMES[(u.startMonth - 1) % 12]} – ${MONTH_NAMES[(u.endMonth - 1) % 12]}`;
+      return [
+        `S${u.semester}`,
+        `${u.title}${u.objectivesSummary ? `\n${u.objectivesSummary}` : ''}`,
+        monthsLabel,
+        `${u.level}${u.courseId && courseMap.has(u.courseId) ? `\n${courseMap.get(u.courseId)}` : ''}`,
+        u.oaCodes.join(', ') || '—',
+        `${linkedCount} / ${u.plannedSessions}`,
+      ];
+    }),
+    headStyles: { fillColor: PALETTE.ink, textColor: PALETTE.white, fontStyle: 'bold', fontSize: 8.5 },
+    alternateRowStyles: { fillColor: PALETTE.softSurface },
+    styles: { fontSize: 8.2, cellPadding: 2.8, valign: 'top', overflow: 'linebreak', textColor: PALETTE.ink },
+    columnStyles: {
+      0: { cellWidth: 13, fontStyle: 'bold', halign: 'center' },
+      1: { cellWidth: 66 },
+      2: { cellWidth: 25 },
+      3: { cellWidth: 32 },
+      4: { cellWidth: 28 },
+      5: { cellWidth: 18, halign: 'center' },
+    },
+  });
+
+  drawPageFooters(doc, `Planificación Anual ${year}`, branding);
+  doc.save(`planificacion-anual-${year}.pdf`);
+}
+
+export async function exportAnnualPlanToExcel(
+  units: AnnualUnit[],
+  plans: LessonPlan[],
+  courses: Course[]
+): Promise<void> {
+  const courseMap = new Map(courses.map((c) => [c.id, c.name]));
+  const year = units[0]?.year || new Date().getFullYear();
+  const sorted = [...units].sort((a, b) => a.semester - b.semester || a.startMonth - b.startMonth);
+
+  const rows = sorted.map((u) => ({
+    anio: u.year,
+    semestre: `Semestre ${u.semester}`,
+    unidad: u.title,
+    resumen: u.objectivesSummary || '',
+    meses: `${MONTH_NAMES[(u.startMonth - 1) % 12]} - ${MONTH_NAMES[(u.endMonth - 1) % 12]}`,
+    nivel: u.level,
+    curso: u.courseId ? courseMap.get(u.courseId) || 'Sin curso' : 'Todos',
+    oa: u.oaCodes.join(', '),
+    evaluacion: u.assessmentStrategy || '',
+    sesionesEstimadas: u.plannedSessions,
+    clasesVinculadas: u.linkedPlanIds.filter((pid) => plans.some((p) => p.id === pid)).length,
+  }));
+
+  await downloadWorkbookAsXlsx(
+    'Planificación Anual',
+    [
+      { header: 'Año', key: 'anio', width: 8 },
+      { header: 'Semestre', key: 'semestre', width: 14 },
+      { header: 'Unidad', key: 'unidad', width: 28 },
+      { header: 'Propósito / Resumen', key: 'resumen', width: 38 },
+      { header: 'Meses', key: 'meses', width: 16 },
+      { header: 'Nivel', key: 'nivel', width: 16 },
+      { header: 'Curso', key: 'curso', width: 20 },
+      { header: 'Códigos OA', key: 'oa', width: 22 },
+      { header: 'Foco de Evaluación', key: 'evaluacion', width: 28 },
+      { header: 'Sesiones Est.', key: 'sesionesEstimadas', width: 14 },
+      { header: 'Clases Vinculadas', key: 'clasesVinculadas', width: 16 },
+    ],
+    rows,
+    `planificacion-anual-${year}`
+  );
+}
+
+export async function exportPlansToExcel(
   plans: LessonPlan[],
   courses: Course[],
   filename = 'planificaciones-planeficador'
-): void {
+): Promise<void> {
   const courseMap = new Map(courses.map((c) => [c.id, c.name]));
   const rows = plans.map((p) => ({
-    Título: p.title,
-    Contexto: p.context === 'academia' ? 'Academia / Entrenamiento' : 'Escolar MINEDUC',
-    Curso: courseMap.get(p.courseId) || 'Sin curso',
-    Nivel: p.level,
-    Asignatura: p.subject,
-    Unidad: p.unidad,
-    Fecha: p.date || 'Sin fecha',
-    'Duración (min)': p.durationMinutes,
-    'Códigos OA': p.oaCodes.join(', '),
-    'Objetivo de Clase': p.objetivoClase,
-    'Habilidades / Aptitudes': p.aptitudesHabilidades,
-    Actitudes: p.actitudes,
-    Inicio: p.inicio,
-    Desarrollo: p.desarrollo,
-    Cierre: p.cierre,
-    Evaluación: p.evaluacion,
-    Instrumento: p.instrumentoEvaluacion,
-    Recursos: p.recursos,
-    'Adaptaciones DUA': p.adaptacionesDUA,
-    Estado: p.status,
+    titulo: p.title,
+    contexto: p.context === 'academia' ? 'Academia / Entrenamiento' : 'Escolar MINEDUC',
+    curso: courseMap.get(p.courseId) || 'Sin curso',
+    nivel: p.level,
+    asignatura: p.subject,
+    unidad: p.unidad,
+    fecha: p.date || 'Sin fecha',
+    duracion: p.durationMinutes,
+    oa: p.oaCodes.join(', '),
+    objetivo: p.objetivoClase,
+    habilidades: p.aptitudesHabilidades,
+    actitudes: p.actitudes,
+    inicio: p.inicio,
+    desarrollo: p.desarrollo,
+    cierre: p.cierre,
+    evaluacion: p.evaluacion,
+    instrumento: p.instrumentoEvaluacion,
+    recursos: p.recursos,
+    dua: p.adaptacionesDUA,
+    estado: p.status,
   }));
 
-  const worksheet = XLSX.utils.json_to_sheet(rows);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Planificaciones');
-  XLSX.writeFile(workbook, `${slugifyFilename(filename)}.xlsx`);
+  await downloadWorkbookAsXlsx(
+    'Planificaciones',
+    [
+      { header: 'Título', key: 'titulo', width: 30 },
+      { header: 'Contexto', key: 'contexto', width: 22 },
+      { header: 'Curso', key: 'curso', width: 18 },
+      { header: 'Nivel', key: 'nivel', width: 16 },
+      { header: 'Asignatura', key: 'asignatura', width: 24 },
+      { header: 'Unidad', key: 'unidad', width: 24 },
+      { header: 'Fecha', key: 'fecha', width: 14 },
+      { header: 'Duración (min)', key: 'duracion', width: 14 },
+      { header: 'Códigos OA', key: 'oa', width: 18 },
+      { header: 'Objetivo de Clase', key: 'objetivo', width: 36 },
+      { header: 'Habilidades / Aptitudes', key: 'habilidades', width: 28 },
+      { header: 'Actitudes', key: 'actitudes', width: 24 },
+      { header: 'Inicio', key: 'inicio', width: 36 },
+      { header: 'Desarrollo', key: 'desarrollo', width: 42 },
+      { header: 'Cierre', key: 'cierre', width: 32 },
+      { header: 'Evaluación', key: 'evaluacion', width: 32 },
+      { header: 'Instrumento', key: 'instrumento', width: 20 },
+      { header: 'Recursos', key: 'recursos', width: 24 },
+      { header: 'Adaptaciones DUA', key: 'dua', width: 28 },
+      { header: 'Estado', key: 'estado', width: 14 },
+    ],
+    rows,
+    filename
+  );
 }
 
-export function exportCourseGradesToExcel(course: Course): void {
+export async function exportCourseGradesToExcel(course: Course): Promise<void> {
   const rows = course.students.map((st) => {
     const avg = calculateStudentAverage(st.grades);
     const gradesSummary = st.grades.map((g) => `${g.title}: ${g.score.toFixed(1)}`).join(' | ');
     return {
-      Estudiante: st.name,
-      'RUT / Código': st.identifier,
-      'Asistencia (%)': st.attendancePct,
-      'Promedio (1.0-7.0)': avg !== null ? avg.toFixed(1) : 'S/N',
-      'Detalle Evaluaciones': gradesSummary || 'Sin evaluaciones',
-      Observaciones: st.notes,
+      estudiante: st.name,
+      rut: st.identifier,
+      asistencia: st.attendancePct,
+      promedio: avg !== null ? avg.toFixed(1) : 'S/N',
+      evaluaciones: gradesSummary || 'Sin evaluaciones',
+      observaciones: st.notes,
     };
   });
 
   const courseAvg = calculateCourseAverage(course.students);
   rows.push({
-    Estudiante: 'PROMEDIO GENERAL DEL CURSO',
-    'RUT / Código': '',
-    'Asistencia (%)': course.students.length
+    estudiante: 'PROMEDIO GENERAL DEL CURSO',
+    rut: '',
+    asistencia: course.students.length
       ? Math.round(course.students.reduce((a, b) => a + b.attendancePct, 0) / course.students.length)
       : 0,
-    'Promedio (1.0-7.0)': courseAvg !== null ? courseAvg.toFixed(1) : 'S/N',
-    'Detalle Evaluaciones': `${course.students.length} estudiantes`,
-    Observaciones: course.institution,
+    promedio: courseAvg !== null ? courseAvg.toFixed(1) : 'S/N',
+    evaluaciones: `${course.students.length} estudiantes`,
+    observaciones: course.institution,
   });
 
-  const worksheet = XLSX.utils.json_to_sheet(rows);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Libro de Curso');
-  XLSX.writeFile(workbook, `curso-${slugifyFilename(course.name)}.xlsx`);
+  await downloadWorkbookAsXlsx(
+    'Libro de Curso',
+    [
+      { header: 'Estudiante', key: 'estudiante', width: 28 },
+      { header: 'RUT / Código', key: 'rut', width: 18 },
+      { header: 'Asistencia (%)', key: 'asistencia', width: 15 },
+      { header: 'Promedio (1.0-7.0)', key: 'promedio', width: 18 },
+      { header: 'Detalle Evaluaciones', key: 'evaluaciones', width: 42 },
+      { header: 'Observaciones', key: 'observaciones', width: 32 },
+    ],
+    rows,
+    `curso-${course.name}`
+  );
 }
 
-export function exportCourseGradesToPDF(course: Course): void {
+export function exportCourseGradesToPDF(
+  course: Course,
+  branding?: InstitutionalBranding
+): void {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  doc.setFillColor(...PALETTE.lime);
-  doc.roundedRect(14, 12, 182, 24, 6, 6, 'F');
-
-  doc.setTextColor(...PALETTE.ink);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text(`Libro de Curso · ${course.name}`, 20, 22);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
   const avg = calculateCourseAverage(course.students);
-  doc.text(
-    `${course.level}  ·  ${course.institution}  ·  Promedio: ${avg !== null ? avg.toFixed(1).replace('.', ',') : 'S/N'}`,
-    20,
-    30
-  );
+
+  drawBrandedHeroBanner(doc, {
+    marginX: 14,
+    contentWidth: 182,
+    title: `Libro de Curso · ${course.name}`,
+    kicker: 'PlanEFIcador · Registro de Asistencia y Calificaciones',
+    subtitle: `${course.level}  ·  ${course.institution}  ·  Promedio: ${avg !== null ? avg.toFixed(1).replace('.', ',') : 'S/N'}`,
+    branding,
+  });
 
   autoTable(doc, {
-    startY: 42,
+    startY: 57,
     head: [['Estudiante', 'RUT / ID', 'Asist.', 'Promedio', 'Evaluaciones', 'Observaciones']],
     body: course.students.map((st) => {
       const stAvg = calculateStudentAverage(st.grades);
@@ -376,7 +659,7 @@ export function exportCourseGradesToPDF(course: Course): void {
     styles: { fontSize: 8.5, cellPadding: 3, textColor: PALETTE.ink },
   });
 
-  drawPageFooters(doc, course.name);
+  drawPageFooters(doc, course.name, branding);
   doc.save(`libro-curso-${slugifyFilename(course.name)}.pdf`);
 }
 

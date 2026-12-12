@@ -1,5 +1,6 @@
 import type {
   PaidSubscriptionTier,
+  PaymentBillingCycle,
   PaymentOrderStatus,
   SubscriptionStatus,
   SubscriptionTier,
@@ -12,16 +13,26 @@ import {
 } from './promoCodeLogic.ts';
 
 export const MIN_CHECKOUT_AMOUNT_CLP = 100;
+export const ANNUAL_MONTHS_CHARGED = 10; // Pay 10 months, get 12 months (2 months free)
+export const ANNUAL_ACCESS_MONTHS = 12;
+
+export const ANNUAL_LAUNCH_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
+  plus: BASE_MONTHLY_PRICE_CLP.plus * ANNUAL_MONTHS_CHARGED, // $19.900 / año
+  pro: BASE_MONTHLY_PRICE_CLP.pro * ANNUAL_MONTHS_CHARGED, // $29.900 / año
+};
 
 export interface CheckoutQuote {
   targetTier: PaidSubscriptionTier;
+  billingCycle: PaymentBillingCycle;
   billingMonths: number;
   regularMonthlyCLP: number;
   launchMonthlyCLP: number;
+  annualSavingsCLP: number;
   launchDiscountPercent: number;
   promoDiscountPercent: number;
   promoDiscountCode: string | null;
   finalAmountCLP: number;
+  effectiveMonthlyCLP: number;
 }
 
 export interface MercadoPagoPreapprovalPayload {
@@ -29,7 +40,7 @@ export interface MercadoPagoPreapprovalPayload {
   external_reference: string;
   payer_email: string;
   auto_recurring: {
-    frequency: 1;
+    frequency: 1 | 12;
     frequency_type: 'months';
     transaction_amount: number;
     currency_id: 'CLP';
@@ -47,11 +58,14 @@ export function computeLaunchSavingsPercent(tier: PaidSubscriptionTier): number 
 
 export function computeCheckoutQuote(params: {
   targetTier: PaidSubscriptionTier;
+  billingCycle?: PaymentBillingCycle;
   billingMonths?: number;
   promoDiscountPercent?: number | null;
   promoDiscountCode?: string | null;
 }): CheckoutQuote {
-  const billingMonths = params.billingMonths === 1 ? 1 : 1;
+  const isAnnual = params.billingCycle === 'annual' || params.billingMonths === 12;
+  const billingCycle: PaymentBillingCycle = isAnnual ? 'annual' : 'monthly';
+  const billingMonths = isAnnual ? ANNUAL_ACCESS_MONTHS : 1;
   const regularMonthlyCLP = REGULAR_MONTHLY_PRICE_CLP[params.targetTier];
   const launchMonthlyCLP = BASE_MONTHLY_PRICE_CLP[params.targetTier];
   const rawPromo =
@@ -59,19 +73,30 @@ export function computeCheckoutQuote(params: {
       ? Math.max(0, Math.min(95, Math.round(params.promoDiscountPercent)))
       : 0;
 
-  const discountedUnit =
-    rawPromo > 0 ? calculateDiscountedCLP(params.targetTier, rawPromo) : launchMonthlyCLP;
-  const finalAmountCLP = Math.max(MIN_CHECKOUT_AMOUNT_CLP, discountedUnit * billingMonths);
+  const baseBeforePromo = isAnnual ? ANNUAL_LAUNCH_PRICE_CLP[params.targetTier] : launchMonthlyCLP;
+  const discountedAmount =
+    rawPromo > 0
+      ? isAnnual
+        ? Math.max(MIN_CHECKOUT_AMOUNT_CLP, Math.round((baseBeforePromo * (100 - rawPromo)) / 100))
+        : calculateDiscountedCLP(params.targetTier, rawPromo)
+      : baseBeforePromo;
+
+  const finalAmountCLP = Math.max(MIN_CHECKOUT_AMOUNT_CLP, discountedAmount);
+  const annualSavingsCLP = isAnnual ? launchMonthlyCLP * 2 : 0;
+  const effectiveMonthlyCLP = Math.round(finalAmountCLP / billingMonths);
 
   return {
     targetTier: params.targetTier,
+    billingCycle,
     billingMonths,
     regularMonthlyCLP,
     launchMonthlyCLP,
+    annualSavingsCLP,
     launchDiscountPercent: computeLaunchSavingsPercent(params.targetTier),
     promoDiscountPercent: rawPromo,
     promoDiscountCode: rawPromo > 0 ? params.promoDiscountCode ?? null : null,
     finalAmountCLP,
+    effectiveMonthlyCLP,
   };
 }
 
@@ -99,20 +124,23 @@ export function buildMercadoPagoPreapprovalPayload(params: {
   externalReference: string;
   payerEmail: string;
   monthlyAmountCLP: number;
+  billingCycle?: PaymentBillingCycle;
   backUrl: string;
   promoDiscountPercent?: number;
 }): MercadoPagoPreapprovalPayload {
+  const isAnnual = params.billingCycle === 'annual';
   const planLabel = params.targetTier === 'pro' ? 'PRO' : 'PLUS';
+  const cycleLabel = isAnnual ? 'Suscripción anual (2 meses gratis)' : 'Suscripción mensual';
   const discountSuffix =
     params.promoDiscountPercent && params.promoDiscountPercent > 0
       ? ` (-${params.promoDiscountPercent}%)`
       : ' (Lanzamiento)';
   return {
-    reason: `PlanEFIcador ${planLabel} · Suscripción mensual${discountSuffix}`,
+    reason: `PlanEFIcador ${planLabel} · ${cycleLabel}${discountSuffix}`,
     external_reference: params.externalReference,
     payer_email: params.payerEmail,
     auto_recurring: {
-      frequency: 1,
+      frequency: isAnnual ? 12 : 1,
       frequency_type: 'months',
       transaction_amount: Math.max(MIN_CHECKOUT_AMOUNT_CLP, Math.round(params.monthlyAmountCLP)),
       currency_id: 'CLP',

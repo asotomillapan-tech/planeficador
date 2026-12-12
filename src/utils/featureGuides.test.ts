@@ -28,6 +28,7 @@ const ALL_TABS: AppTab[] = [
   'feed',
   'planner',
   'plans',
+  'annual',
   'curriculum',
   'collaborate',
   'calendar',

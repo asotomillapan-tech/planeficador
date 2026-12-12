@@ -6,7 +6,7 @@ import type {
   UserRoleMode,
 } from '../types';
 
-// Keep session token strictly in JS memory (never localStorage or sessionStorage)
+// Keep optional Bearer token in memory while relying primarily on HttpOnly session cookies
 let memorySessionToken: string | null = null;
 
 export function setSessionToken(token: string | null): void {
@@ -39,8 +39,67 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
 }
 
 export async function fetchBootstrapStatus(): Promise<AuthBootstrapStatus> {
-  const res = await fetch('/api/auth/bootstrap-status', { method: 'GET' });
+  const res = await fetch('/api/auth/bootstrap-status', {
+    method: 'GET',
+    credentials: 'include',
+  });
   return parseJsonResponse<AuthBootstrapStatus>(res);
+}
+
+export async function fetchCurrentSession(): Promise<AuthUser | null> {
+  try {
+    const res = await fetch('/api/auth/me?optional=1', {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (res.status === 401) return null;
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as { user?: AuthUser | null };
+    return data.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendRegistrationVerificationCode(params: {
+  email: string;
+  name?: string;
+}): Promise<{ ok: boolean; codeNotRequired?: boolean; message: string }> {
+  const res = await fetch('/api/auth/send-verification-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(params),
+  });
+  return parseJsonResponse(res);
+}
+
+export async function requestPasswordResetCode(email: string): Promise<{ ok: boolean; message: string }> {
+  const res = await fetch('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ email }),
+  });
+  return parseJsonResponse(res);
+}
+
+export async function confirmPasswordReset(params: {
+  email: string;
+  code: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ token: string; user: AuthUser; message: string }> {
+  const res = await fetch('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(params),
+  });
+  const data = await parseJsonResponse<{ token: string; user: AuthUser; message: string }>(res);
+  setSessionToken(data.token);
+  return data;
 }
 
 export async function loginWithEmail(
@@ -50,6 +109,7 @@ export async function loginWithEmail(
   const res = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify({ email, password }),
   });
   const data = await parseJsonResponse<{ token: string; user: AuthUser }>(res);
@@ -62,10 +122,13 @@ export async function registerWithUfroEmail(params: {
   email: string;
   password: string;
   roleMode: 'docente' | 'estudiante';
+  verificationCode?: string;
+  referralCode?: string;
 }): Promise<{ token: string; user: AuthUser }> {
   const res = await fetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   const data = await parseJsonResponse<{ token: string; user: AuthUser }>(res);
@@ -81,6 +144,7 @@ export async function completeAdminFirstSetup(params: {
   const res = await fetch('/api/auth/admin-setup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   const data = await parseJsonResponse<{ token: string; user: AuthUser }>(res);
@@ -96,6 +160,7 @@ export async function rotatePassword(params: {
   const res = await fetch('/api/auth/change-password', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   const data = await parseJsonResponse<{ token: string; user: AuthUser }>(res);
@@ -110,6 +175,7 @@ export async function updateUserPreferences(params: {
   const res = await fetch('/api/auth/preferences', {
     method: 'PATCH',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   return parseJsonResponse<{ user: AuthUser }>(res);
@@ -120,27 +186,43 @@ export async function updateMyProfile(params: {
   handle: string;
   roleTitle: string;
   institution: string;
+  institutionSubtitle?: string;
   city: string;
   specialty: string;
   bio: string;
   avatarColor: string;
+  avatarUrl?: string | null;
+  institutionLogoUrl?: string | null;
+  institutionAccentColor?: string;
 }): Promise<{ user: AuthUser }> {
   const res = await fetch('/api/auth/profile', {
     method: 'PATCH',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   return parseJsonResponse<{ user: AuthUser }>(res);
 }
 
+export async function deleteMyAccount(password: string): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/auth/account', {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify({ password }),
+  });
+  const data = await parseJsonResponse<{ ok: boolean }>(res);
+  setSessionToken(null);
+  return data;
+}
+
 export async function logoutSession(): Promise<void> {
   try {
-    if (memorySessionToken) {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-      });
-    }
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    });
   } finally {
     setSessionToken(null);
   }
@@ -153,6 +235,7 @@ export async function fetchAdminUsers(): Promise<{
   const res = await fetch('/api/auth/admin/users', {
     method: 'GET',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   return parseJsonResponse(res);
 }
@@ -164,6 +247,7 @@ export async function patchAdminUser(
   const res = await fetch(`/api/auth/admin/users/${encodeURIComponent(userId)}`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify(updates),
   });
   return parseJsonResponse(res);
@@ -173,6 +257,7 @@ export async function deleteAdminUser(userId: string): Promise<{ ok: boolean; id
   const res = await fetch(`/api/auth/admin/users/${encodeURIComponent(userId)}`, {
     method: 'DELETE',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   return parseJsonResponse(res);
 }
@@ -185,6 +270,7 @@ export async function cleanupAdminTestUsers(): Promise<{
   const res = await fetch('/api/auth/admin/users/cleanup-test', {
     method: 'POST',
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   return parseJsonResponse(res);
 }

@@ -33,6 +33,14 @@ test('launch pricing and checkout quote calculate $1.990 Plus, $2.990 Pro, and p
   assert.equal(proQuote.finalAmountCLP, 2392);
   assert.equal(proQuote.promoDiscountCode, 'PE-DESC-TEST-2026');
 
+  const annualPlus = computeCheckoutQuote({ targetTier: 'plus', billingCycle: 'annual' });
+  assert.equal(annualPlus.billingCycle, 'annual');
+  assert.equal(annualPlus.billingMonths, 12);
+  assert.equal(annualPlus.finalAmountCLP, 19900);
+
+  const annualPro = computeCheckoutQuote({ targetTier: 'pro', billingCycle: 'annual' });
+  assert.equal(annualPro.finalAmountCLP, 29900);
+
   assert.ok(formatExactCLP(1990).includes('1'));
 });
 
@@ -45,7 +53,7 @@ test('validateCheckoutTarget enforces upgrade-only paid plan checkout', () => {
   assert.equal(validateCheckoutTarget('free', 'enterprise').valid, false);
 });
 
-test('buildMercadoPagoPreapprovalPayload configures monthly recurring CLP billing', () => {
+test('buildMercadoPagoPreapprovalPayload configures monthly and annual recurring CLP billing', () => {
   const payload = buildMercadoPagoPreapprovalPayload({
     targetTier: 'plus',
     externalReference: 'SUB-PLUS-ABC123',
@@ -62,6 +70,18 @@ test('buildMercadoPagoPreapprovalPayload configures monthly recurring CLP billin
   assert.equal(payload.external_reference, 'SUB-PLUS-ABC123');
   assert.equal(payload.payer_email, 'docente@ufromail.cl');
   assert.ok(payload.reason.includes('Suscripción mensual'));
+
+  const annualPayload = buildMercadoPagoPreapprovalPayload({
+    targetTier: 'pro',
+    billingCycle: 'annual',
+    externalReference: 'SUB-PRO-YEAR',
+    payerEmail: 'docente@ufromail.cl',
+    monthlyAmountCLP: 29900,
+    backUrl: 'https://planeficador.cl/app/planes?subscription_return=1&order_id=ord_2',
+  });
+  assert.equal(annualPayload.auto_recurring.frequency, 12);
+  assert.equal(annualPayload.auto_recurring.transaction_amount, 29900);
+  assert.ok(annualPayload.reason.includes('anual'));
 });
 
 test('Mercado Pago preapproval status mapping and monthly renewal date math handle edge cases', () => {

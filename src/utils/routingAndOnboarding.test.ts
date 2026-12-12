@@ -43,8 +43,11 @@ test('tabToPath and pathToTab round-trip every application tab including social 
   assert.equal(PUBLIC_PROFILE_PREFIX, '/u');
   assert.equal(publicProfilePath('@profe.ufro'), '/u/profe.ufro');
   assert.equal(publicProfilePath('profe.ufro'), '/u/profe.ufro');
+  assert.equal(pathToTab('/app/anual'), 'annual');
   assert.equal(isAppRoute('/u/profe.ufro'), false);
   assert.equal(isAppRoute('/privacidad'), false);
+  assert.equal(isAppRoute('/terminos'), false);
+  assert.equal(isAppRoute('/catalogo'), false);
   assert.equal(pathToTab('/app/desconocida'), 'home');
   assert.equal(isAppRoute('/'), false);
 });

@@ -9,10 +9,14 @@ import {
   isAdminEmail,
   isAllowedRegistrationEmail,
   isTestAccountEmail,
+  isUfroInstitutionalEmail,
   isValidEmailFormat,
   isValidPublicHandle,
+  isValidReferralCode,
+  isValidSixDigitCode,
   normalizeEmail,
   normalizePublicHandle,
+  normalizeReferralCode,
   validatePasswordRotation,
   validatePasswordStrength,
 } from './authValidation';
@@ -97,4 +101,16 @@ test('isTestAccountEmail detects QA/test accounts while preserving admin and nor
   assert.equal(isTestAccountEmail('a.soto16@ufromail.cl'), false);
   assert.equal(isTestAccountEmail('maria.perez@ufromail.cl'), false);
   assert.equal(isTestAccountEmail('j.castro@ufromail.cl'), false);
+});
+
+test('progressive registration helpers validate 6-digit OTPs, referral codes, and UFRO domain', () => {
+  assert.equal(isUfroInstitutionalEmail('docente@ufromail.cl'), true);
+  assert.equal(isUfroInstitutionalEmail('profe@colegio.cl'), false);
+  assert.equal(isValidSixDigitCode('482910'), true);
+  assert.equal(isValidSixDigitCode(' 482910 '), true);
+  assert.equal(isValidSixDigitCode('12345'), false);
+  assert.equal(isValidSixDigitCode('12ab56'), false);
+  assert.equal(normalizeReferralCode(' ref-ab12cd '), 'REF-AB12CD');
+  assert.equal(isValidReferralCode('REF-AB12CD'), true);
+  assert.equal(isValidReferralCode('INVALID'), false);
 });
