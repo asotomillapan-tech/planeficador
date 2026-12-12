@@ -1,0 +1,107 @@
+export const ALLOWED_REGISTRATION_DOMAIN = 'ufromail.cl';
+export const ADMIN_EMAIL = 'a.sotomillapan@gmail.com';
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;
+
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmailFormat(raw: string): boolean {
+  const email = normalizeEmail(raw);
+  if (!email || email.length > 254) return false;
+  const parts = email.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || !domain || local.length > 64) return false;
+  if (/\s/.test(email)) return false;
+  if (!domain.includes('.') || domain.startsWith('.') || domain.endsWith('.')) return false;
+  return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local) && /^[a-z0-9.-]+$/i.test(domain);
+}
+
+export function isAllowedRegistrationEmail(raw: string): boolean {
+  if (!isValidEmailFormat(raw)) return false;
+  const email = normalizeEmail(raw);
+  const [, domain] = email.split('@');
+  return domain === ALLOWED_REGISTRATION_DOMAIN;
+}
+
+export function isAdminEmail(raw: string): boolean {
+  return normalizeEmail(raw) === ADMIN_EMAIL;
+}
+
+export function validatePasswordStrength(password: string): { valid: boolean; reason?: string } {
+  if (typeof password !== 'string' || password.trim().length < MIN_PASSWORD_LENGTH) {
+    return {
+      valid: false,
+      reason: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+    };
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return {
+      valid: false,
+      reason: `La contraseña no puede superar los ${MAX_PASSWORD_LENGTH} caracteres.`,
+    };
+  }
+  return { valid: true };
+}
+
+export function validatePasswordRotation(params: {
+  currentPassword?: string | null;
+  newPassword: string;
+  confirmPassword: string;
+}): { valid: boolean; reason?: string } {
+  const strength = validatePasswordStrength(params.newPassword);
+  if (!strength.valid) return strength;
+
+  if (params.newPassword !== params.confirmPassword) {
+    return { valid: false, reason: 'Las contraseñas nuevas no coinciden.' };
+  }
+
+  if (params.currentPassword && params.currentPassword === params.newPassword) {
+    return {
+      valid: false,
+      reason: 'La nueva contraseña debe ser diferente a la contraseña anterior.',
+    };
+  }
+
+  return { valid: true };
+}
+
+export function deriveInitialsFromName(name: string, email: string): string {
+  const cleaned = name.trim();
+  if (cleaned) {
+    const tokens = cleaned.split(/\s+/).filter(Boolean);
+    if (tokens.length >= 2) {
+      return `${tokens[0][0]}${tokens[1][0]}`.toUpperCase();
+    }
+    return cleaned.slice(0, 2).toUpperCase();
+  }
+  const local = normalizeEmail(email).split('@')[0] || 'PE';
+  return local.slice(0, 2).toUpperCase();
+}
+
+export function deriveHandleFromEmail(email: string): string {
+  const local = normalizeEmail(email).split('@')[0] || 'usuario';
+  const sanitized = local.replace(/[^a-z0-9._-]/g, '').slice(0, 24) || 'usuario';
+  return `@${sanitized}`;
+}
+
+export function normalizePublicHandle(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/[^a-z0-9._-]/g, '')
+    .slice(0, 32);
+}
+
+export function formatPublicHandle(raw: string): string {
+  const slug = normalizePublicHandle(raw);
+  return slug ? `@${slug}` : '';
+}
+
+export function isValidPublicHandle(raw: string): boolean {
+  const cleaned = raw.trim().toLowerCase().replace(/^@+/, '');
+  return cleaned.length >= 3 && cleaned.length <= 32 && /^[a-z0-9][a-z0-9._-]*$/.test(cleaned);
+}

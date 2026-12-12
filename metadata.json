@@ -1,0 +1,6 @@
+{
+  "name": "KinesisEF",
+  "description": "Planificador docente de Educación Física y entrenamiento deportivo basado en las Bases Curriculares MINEDUC con asistencia opcional de Google Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

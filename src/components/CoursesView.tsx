@@ -1,0 +1,1114 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  ChevronRight,
+  Clock,
+  Download,
+  FileSpreadsheet,
+  Plus,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
+import { EDUCATION_LEVELS } from '../data/curriculum';
+import {
+  AppContextMode,
+  CalendarEvent,
+  Course,
+  CourseScheduleSlot,
+  EducationLevel,
+  GradeEntry,
+  Student,
+  SubscriptionTier,
+  UserRoleMode,
+} from '../types';
+import {
+  calculateCourseAverage,
+  calculateStudentAverage,
+  DAY_NAMES_FULL,
+} from '../utils/curriculumLogic';
+import {
+  computeCourseEvaluationIndicators,
+  computeCrossCourseBenchmarks,
+} from '../utils/evaluationIndicators';
+import { getPlanCapabilities } from '../utils/subscriptionLogic';
+import { exportCourseGradesToExcel, exportCourseGradesToPDF } from '../utils/exporters';
+import { getTodayISO } from '../utils/storage';
+import {
+  formatChileanGrade,
+  getCourseTheme,
+  getGradeChipClasses,
+} from '../utils/themeTokens';
+
+interface CoursesViewProps {
+  courses: Course[];
+  events: CalendarEvent[];
+  selectedCourseId: string;
+  roleMode: UserRoleMode;
+  subscriptionTier: SubscriptionTier;
+  onSelectCourse: (courseId: string) => void;
+  onAddCourse: (course: Omit<Course, 'id'>) => void;
+  onUpdateCourse: (course: Course) => void;
+  onDeleteCourse: (courseId: string) => void;
+  onScheduleExam: (event: Omit<CalendarEvent, 'id'>) => void;
+}
+
+export const CoursesView: React.FC<CoursesViewProps> = ({
+  courses,
+  events,
+  selectedCourseId,
+  roleMode,
+  subscriptionTier,
+  onSelectCourse,
+  onAddCourse,
+  onUpdateCourse,
+  onDeleteCourse,
+  onScheduleExam,
+}) => {
+  const [innerTab, setInnerTab] = useState<'students' | 'indicators' | 'schedule' | 'exams'>('students');
+  const [showNewCourse, setShowNewCourse] = useState(false);
+
+  const caps = useMemo(() => getPlanCapabilities(subscriptionTier), [subscriptionTier]);
+  const isCoachMode = roleMode === 'entrenador' && caps.canUseCoachMode;
+
+  // New Course form
+  const [courseName, setCourseName] = useState('');
+  const [courseLevel, setCourseLevel] = useState<EducationLevel>('5° Básico');
+  const [courseContext, setCourseContext] = useState<AppContextMode>('escolar');
+  const [courseInstitution, setCourseInstitution] = useState('');
+
+  // New Student form
+  const [studentName, setStudentName] = useState('');
+  const [studentIdCode, setStudentIdCode] = useState('');
+  const [studentNotes, setStudentNotes] = useState('');
+
+  // Add Grade inline state
+  const [gradeStudentId, setGradeStudentId] = useState<string | null>(null);
+  const [gradeTitle, setGradeTitle] = useState('');
+  const [gradeScore, setGradeScore] = useState('6.0');
+  const [gradeCategory, setGradeCategory] = useState<GradeEntry['category']>('Práctica');
+
+  // Schedule form
+  const [slotDay, setSlotDay] = useState<CourseScheduleSlot['dayOfWeek']>(1);
+  const [slotStart, setSlotStart] = useState('08:30');
+  const [slotEnd, setSlotEnd] = useState('10:00');
+  const [slotLocation, setSlotLocation] = useState('Multicancha');
+
+  // Exam form
+  const [examTitle, setExamTitle] = useState('');
+  const [examDate, setExamDate] = useState(getTodayISO());
+  const [examTime, setExamTime] = useState('09:00');
+  const [examReminderDays, setExamReminderDays] = useState(3);
+  const [examNotes, setExamNotes] = useState('');
+  const [feedbackMsg, setFeedbackMsg] = useState('');
+
+  const activeCourse = useMemo(
+    () => courses.find((c) => c.id === selectedCourseId) ?? courses[0] ?? null,
+    [courses, selectedCourseId]
+  );
+
+  const courseExams = useMemo(
+    () =>
+      activeCourse
+        ? events
+            .filter((e) => e.courseId === activeCourse.id && e.type === 'examen')
+            .sort((a, b) => a.date.localeCompare(b.date))
+        : [],
+    [events, activeCourse]
+  );
+
+  const notify = (msg: string) => {
+    setFeedbackMsg(msg);
+    window.setTimeout(() => setFeedbackMsg(''), 2800);
+  };
+
+  const handleCreateCourse = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!courseName.trim()) return;
+    onAddCourse({
+      name: courseName.trim(),
+      level: courseLevel,
+      context: courseContext,
+      institution: courseInstitution.trim() || 'Establecimiento / Club',
+      students: [],
+      schedule: [],
+    });
+    setCourseName('');
+    setCourseInstitution('');
+    setShowNewCourse(false);
+    notify('Curso creado correctamente.');
+  };
+
+  const handleAddStudent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCourse || !studentName.trim()) return;
+    const newStudent: Student = {
+      id: `st-${Date.now()}`,
+      name: studentName.trim(),
+      identifier: studentIdCode.trim() || `ID-${activeCourse.students.length + 1}`,
+      notes: studentNotes.trim(),
+      attendancePct: 100,
+      grades: [],
+    };
+    onUpdateCourse({
+      ...activeCourse,
+      students: [...activeCourse.students, newStudent],
+    });
+    setStudentName('');
+    setStudentIdCode('');
+    setStudentNotes('');
+    notify(`Estudiante ${newStudent.name} agregado al curso.`);
+  };
+
+  const handleRemoveStudent = (studentId: string) => {
+    if (!activeCourse) return;
+    onUpdateCourse({
+      ...activeCourse,
+      students: activeCourse.students.filter((s) => s.id !== studentId),
+    });
+  };
+
+  const handleAddGrade = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCourse || !gradeStudentId || !gradeTitle.trim()) return;
+    const numeric = Math.max(1.0, Math.min(7.0, Number(gradeScore)));
+    if (Number.isNaN(numeric)) return;
+    const entry: GradeEntry = {
+      id: `gr-${Date.now()}`,
+      title: gradeTitle.trim(),
+      score: Math.round(numeric * 10) / 10,
+      date: getTodayISO(),
+      category: gradeCategory,
+    };
+    onUpdateCourse({
+      ...activeCourse,
+      students: activeCourse.students.map((st) =>
+        st.id === gradeStudentId ? { ...st, grades: [...st.grades, entry] } : st
+      ),
+    });
+    setGradeTitle('');
+    setGradeScore('6.0');
+    setGradeStudentId(null);
+    notify('Calificación registrada y promedio actualizado.');
+  };
+
+  const handleAddScheduleSlot = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCourse) return;
+    const slot: CourseScheduleSlot = {
+      id: `sch-${Date.now()}`,
+      dayOfWeek: slotDay,
+      startTime: slotStart,
+      endTime: slotEnd,
+      location: slotLocation.trim() || 'Cancha',
+    };
+    onUpdateCourse({
+      ...activeCourse,
+      schedule: [...activeCourse.schedule, slot],
+    });
+    notify('Horario agregado y sincronizado con el calendario.');
+  };
+
+  const handleRemoveScheduleSlot = (slotId: string) => {
+    if (!activeCourse) return;
+    onUpdateCourse({
+      ...activeCourse,
+      schedule: activeCourse.schedule.filter((s) => s.id !== slotId),
+    });
+  };
+
+  const handleCreateExam = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCourse || !examTitle.trim() || !examDate) return;
+    onScheduleExam({
+      title: `${examTitle.trim()} (${activeCourse.name})`,
+      date: examDate,
+      startTime: examTime,
+      endTime: examTime,
+      type: 'examen',
+      courseId: activeCourse.id,
+      notes: examNotes.trim() || `Evaluación programada para ${activeCourse.name}.`,
+      reminderDaysBefore: examReminderDays,
+    });
+    setExamTitle('');
+    setExamNotes('');
+    notify('Evaluación guardada con recordatorio en el Calendario Académico.');
+  };
+
+  const courseAvg = activeCourse ? calculateCourseAverage(activeCourse.students) : null;
+  const courseIndicators = useMemo(
+    () => (activeCourse ? computeCourseEvaluationIndicators(activeCourse) : null),
+    [activeCourse]
+  );
+  const crossBenchmarks = useMemo(() => computeCrossCourseBenchmarks(courses), [courses]);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Toolbar (Directly inspired by Image 4 "Grades | Analytics" + Right Controls) */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        {/* Segmented Control */}
+        <div className="inline-flex w-fit flex-wrap items-center rounded-2xl bg-[#F4F5F7] p-1">
+          {(
+            [
+              ['students', isCoachMode ? 'Atletas y Tests' : 'Notas'],
+              ['indicators', 'Indicadores'],
+              ['schedule', isCoachMode ? 'Entrenamientos' : 'Horarios'],
+              ['exams', isCoachMode ? 'Tests y Partidos' : 'Evaluaciones'],
+            ] as const
+          ).map(([tabKey, label]) => (
+            <button
+              key={tabKey}
+              type="button"
+              onClick={() => setInnerTab(tabKey)}
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                innerTab === tabKey
+                  ? 'bg-[#111214] text-white shadow-xs'
+                  : 'text-[#6B7280] hover:text-[#111214]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Right Actions: Export PDF / Excel + New Course */}
+        <div className="flex flex-wrap items-center gap-2">
+          {activeCourse && (
+            <>
+              <button
+                type="button"
+                onClick={() => exportCourseGradesToPDF(activeCourse)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+                PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => exportCourseGradesToExcel(activeCourse)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+                Excel
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowNewCourse((prev) => !prev)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {isCoachMode ? 'Nuevo plantel' : 'Nuevo curso'}
+          </button>
+        </div>
+      </div>
+
+      {feedbackMsg && (
+        <div
+          role="status"
+          className="rounded-2xl bg-[#D7F5E3] px-4 py-2.5 text-xs font-semibold text-[#14532D]"
+        >
+          {feedbackMsg}
+        </div>
+      )}
+
+      {/* Horizontal Course Switcher Pills */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {courses.map((course, idx) => {
+          const avg = calculateCourseAverage(course.students);
+          const active = activeCourse?.id === course.id;
+          const theme = getCourseTheme(idx);
+          return (
+            <button
+              key={course.id}
+              type="button"
+              onClick={() => onSelectCourse(course.id)}
+              className={`group inline-flex items-center gap-2.5 rounded-2xl px-4 py-2.5 text-left transition-all ${
+                active
+                  ? 'bg-[#111214] text-white shadow-xs'
+                  : 'bg-[#F6F7F9] text-[#111214] hover:bg-[#ECEEF2]'
+              }`}
+            >
+              <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${theme.accentBar}`} />
+              <div>
+                <p className="font-display text-xs font-semibold leading-tight">
+                  {course.name}
+                </p>
+                <p className={`text-[10px] ${active ? 'text-white/70' : 'text-[#6B7280]'}`}>
+                  {course.level} · {course.students.length} est.
+                </p>
+              </div>
+              {avg !== null && (
+                <span
+                  className={`ml-1 rounded-lg px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                    active ? 'bg-white/15 text-white' : getGradeChipClasses(avg)
+                  }`}
+                >
+                  {formatChileanGrade(avg)}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Create New Course Form */}
+      {showNewCourse && (
+        <form
+          onSubmit={handleCreateCourse}
+          className="rounded-[26px] bg-[#F6F7F9] p-5 space-y-4"
+        >
+          <h2 className="font-display text-sm font-semibold text-[#111214]">
+            Crear nuevo curso o categoría deportiva
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="new-course-name" className="block text-xs font-medium text-[#6B7280]">
+                Nombre del curso o grupo
+              </label>
+              <input
+                id="new-course-name"
+                type="text"
+                required
+                value={courseName}
+                onChange={(e) => setCourseName(e.target.value)}
+                placeholder="Ej. 6° Básico B o Sub-16 Vóleibol"
+                className="mt-1 w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm text-[#111214]"
+              />
+            </div>
+            <div>
+              <label htmlFor="new-course-level" className="block text-xs font-medium text-[#6B7280]">
+                Nivel curricular
+              </label>
+              <select
+                id="new-course-level"
+                value={courseLevel}
+                onChange={(e) => setCourseLevel(e.target.value as EducationLevel)}
+                className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-sm text-[#111214]"
+              >
+                {EDUCATION_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="new-course-context" className="block text-xs font-medium text-[#6B7280]">
+                Contexto
+              </label>
+              <select
+                id="new-course-context"
+                value={courseContext}
+                onChange={(e) => setCourseContext(e.target.value as AppContextMode)}
+                className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-sm text-[#111214]"
+              >
+                <option value="escolar">Establecimiento Educacional</option>
+                <option value="academia">Academia / Club Deportivo</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="new-course-inst" className="block text-xs font-medium text-[#6B7280]">
+                Colegio o Academia
+              </label>
+              <input
+                id="new-course-inst"
+                type="text"
+                value={courseInstitution}
+                onChange={(e) => setCourseInstitution(e.target.value)}
+                placeholder="Nombre institución"
+                className="mt-1 w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm text-[#111214]"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowNewCourse(false)}
+              className="rounded-full px-4 py-2 text-xs font-medium text-[#6B7280] hover:bg-black/5"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+            >
+              Guardar curso
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Selected Course Workspace */}
+      {!activeCourse ? (
+        <div className="rounded-[28px] border border-dashed border-[#E5E7EB] bg-[#F6F7F9] p-10 text-center text-sm text-[#6B7280]">
+          Crea un curso para gestionar estudiantes, notas y horarios.
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* Selected Course Summary Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[#F6F7F9] px-5 py-4">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#111214]">
+                {activeCourse.name}
+              </h2>
+              <p className="text-xs text-[#6B7280]">
+                {activeCourse.level} · {activeCourse.institution}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 rounded-2xl bg-white px-3.5 py-2">
+                <span className="text-xs text-[#6B7280]">Promedio curso</span>
+                <span
+                  className={`rounded-lg px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                    courseAvg !== null ? getGradeChipClasses(courseAvg) : 'bg-[#EEF0F3] text-[#6B7280]'
+                  }`}
+                >
+                  {courseAvg !== null ? formatChileanGrade(courseAvg) : 'S/N'}
+                </span>
+              </div>
+              {courses.length > 1 && (
+                <button
+                  type="button"
+                  aria-label={`Eliminar curso ${activeCourse.name}`}
+                  onClick={() => onDeleteCourse(activeCourse.id)}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#9CA3AF] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* TAB 1: GRADES TABLE (Direct match to Reference Image 4 "Grades") */}
+          {innerTab === 'students' && (
+            <div className="space-y-4">
+              {/* Clean Full-Width Table with Color-Coded Horizontal Grade Chips */}
+              <div className="overflow-hidden rounded-[26px] border border-[#ECEEF2] bg-white">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-[#F6F7F9] text-[#6B7280]">
+                        <th className="py-3.5 pl-5 pr-3 font-medium">Estudiante</th>
+                        <th className="py-3.5 px-3 font-medium">Calificaciones (1,0 – 7,0)</th>
+                        <th className="py-3.5 px-4 font-medium text-center">Promedio</th>
+                        <th className="py-3.5 pl-3 pr-5 font-medium text-right">Asist. / Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F2F5]">
+                      {activeCourse.students.map((st) => {
+                        const avg = calculateStudentAverage(st.grades);
+                        const isAddingHere = gradeStudentId === st.id;
+                        return (
+                          <React.Fragment key={st.id}>
+                            <tr className="hover:bg-[#FAFAFB] transition-colors">
+                              <td className="py-4 pl-5 pr-3 align-middle min-w-[180px]">
+                                <p className="font-display text-[13px] font-semibold text-[#111214]">
+                                  {st.name}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-[#8E929B]">
+                                  <span className="font-mono">{st.identifier}</span>
+                                  {st.notes && ` · ${st.notes}`}
+                                </p>
+                              </td>
+
+                              <td className="py-4 px-3 align-middle">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {st.grades.length === 0 ? (
+                                    <span className="text-[#9CA3AF]">Sin notas aún</span>
+                                  ) : (
+                                    st.grades.map((g) => (
+                                      <span
+                                        key={g.id}
+                                        title={`${g.title} (${g.category}) · ${g.date}`}
+                                        className={`inline-flex h-8 min-w-[36px] items-center justify-center rounded-lg px-2 font-mono text-xs font-semibold tabular-nums ${getGradeChipClasses(
+                                          g.score
+                                        )}`}
+                                      >
+                                        {formatChileanGrade(g.score)}
+                                      </span>
+                                    ))
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setGradeStudentId(isAddingHere ? null : st.id)}
+                                    title={`Agregar calificación a ${st.name}`}
+                                    aria-label={`Agregar nota a ${st.name}`}
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#111214] hover:border-[#111214] transition-colors"
+                                  >
+                                    <span>+ Nota</span>
+                                    <ChevronRight className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </td>
+
+                              <td className="py-4 px-4 align-middle text-center">
+                                {avg !== null ? (
+                                  <span
+                                    className={`inline-flex h-8 min-w-[44px] items-center justify-center rounded-lg px-2.5 font-mono text-xs font-bold tabular-nums ${getGradeChipClasses(
+                                      avg
+                                    )}`}
+                                  >
+                                    {formatChileanGrade(avg)}
+                                  </span>
+                                ) : (
+                                  <span className="font-mono text-[#9CA3AF]">—</span>
+                                )}
+                              </td>
+
+                              <td className="py-4 pl-3 pr-5 align-middle text-right whitespace-nowrap">
+                                <span className="mr-3 font-mono text-[11px] text-[#6B7280] tabular-nums">
+                                  {st.attendancePct}%
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Eliminar estudiante ${st.name}`}
+                                  onClick={() => handleRemoveStudent(st.id)}
+                                  className="text-[#9CA3AF] hover:text-[#B84A47] font-medium"
+                                >
+                                  Quitar
+                                </button>
+                              </td>
+                            </tr>
+
+                            {isAddingHere && (
+                              <tr className="bg-[#F6F7F9]">
+                                <td colSpan={4} className="px-5 py-3.5">
+                                  <form
+                                    onSubmit={handleAddGrade}
+                                    className="flex flex-wrap items-center gap-2.5"
+                                  >
+                                    <input
+                                      type="text"
+                                      required
+                                      value={gradeTitle}
+                                      onChange={(e) => setGradeTitle(e.target.value)}
+                                      placeholder="Evaluación (ej. Test de Navette)"
+                                      aria-label="Nombre de evaluación"
+                                      className="flex-1 min-w-[180px] rounded-xl bg-white px-3 py-2 text-xs text-[#111214]"
+                                    />
+                                    <select
+                                      value={gradeCategory}
+                                      onChange={(e) =>
+                                        setGradeCategory(e.target.value as GradeEntry['category'])
+                                      }
+                                      aria-label="Tipo de calificación"
+                                      className="rounded-xl bg-white px-3 py-2 text-xs text-[#111214]"
+                                    >
+                                      <option value="Práctica">Práctica</option>
+                                      <option value="Test Físico">Test Físico</option>
+                                      <option value="Actitudinal">Actitudinal</option>
+                                      <option value="Teórica">Teórica</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      min={1.0}
+                                      max={7.0}
+                                      step={0.1}
+                                      required
+                                      value={gradeScore}
+                                      onChange={(e) => setGradeScore(e.target.value)}
+                                      aria-label="Nota escala 1.0 a 7.0"
+                                      className="w-20 rounded-xl bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#111214]"
+                                    />
+                                    <button
+                                      type="submit"
+                                      className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                                    >
+                                      Guardar nota
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setGradeStudentId(null)}
+                                      className="px-2 py-1.5 text-xs text-[#6B7280]"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </form>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Add Student Inline Bar */}
+              <form
+                onSubmit={handleAddStudent}
+                className="grid grid-cols-1 gap-2.5 rounded-[24px] bg-[#F6F7F9] p-4 sm:grid-cols-12"
+              >
+                <div className="sm:col-span-4">
+                  <label htmlFor="st-name" className="sr-only">Nombre estudiante</label>
+                  <input
+                    id="st-name"
+                    type="text"
+                    required
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
+                    placeholder="Agregar estudiante (nombre completo)"
+                    className="w-full rounded-2xl bg-white px-3.5 py-2.5 text-xs text-[#111214]"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label htmlFor="st-id" className="sr-only">RUT o código</label>
+                  <input
+                    id="st-id"
+                    type="text"
+                    value={studentIdCode}
+                    onChange={(e) => setStudentIdCode(e.target.value)}
+                    placeholder="RUT / Código (opc.)"
+                    className="w-full rounded-2xl bg-white px-3.5 py-2.5 font-mono text-xs text-[#111214]"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label htmlFor="st-notes" className="sr-only">Observaciones</label>
+                  <input
+                    id="st-notes"
+                    type="text"
+                    value={studentNotes}
+                    onChange={(e) => setStudentNotes(e.target.value)}
+                    placeholder="Obs. salud o avance"
+                    className="w-full rounded-2xl bg-white px-3.5 py-2.5 text-xs text-[#111214]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] sm:col-span-2 whitespace-nowrap"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Agregar
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* TAB 2: AUTOMATIC EVALUATION INDICATORS (PLUS & PRO) */}
+          {innerTab === 'indicators' && courseIndicators && (
+            <div data-testid="evaluation-indicators-panel" className="space-y-5">
+              {/* 4 Clean Unboxed KPI Metrics */}
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-[24px] bg-[#F6F7F9] p-5">
+                  <p className="text-xs text-[#6B7280]">
+                    {isCoachMode ? 'Promedio plantel' : 'Promedio curso'}
+                  </p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#111214] tabular-nums">
+                    {courseIndicators.courseAverage !== null
+                      ? formatChileanGrade(courseIndicators.courseAverage)
+                      : 'S/N'}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#8E929B] tabular-nums">
+                    {courseIndicators.totalGrades} evaluaciones registradas
+                  </p>
+                </div>
+
+                <div className="rounded-[24px] bg-[#E2F9EB] p-5">
+                  <p className="text-xs text-[#14532D]">Tasa de aprobación</p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#14532D] tabular-nums">
+                    {courseIndicators.approvalRatePct}%
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#14532D]/80 tabular-nums">
+                    Nota igual o superior a 4,0
+                  </p>
+                </div>
+
+                <div className="rounded-[24px] bg-[#EFEBFD] p-5">
+                  <p className="text-xs text-[#503BB0]">Logro destacado</p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#503BB0] tabular-nums">
+                    {courseIndicators.distinctionRatePct}%
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#503BB0]/80 tabular-nums">
+                    Promedio entre 6,0 y 7,0
+                  </p>
+                </div>
+
+                <div className="rounded-[24px] bg-[#E5F6FE] p-5">
+                  <p className="text-xs text-[#0E5B7D]">Asistencia promedio</p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#0E5B7D] tabular-nums">
+                    {courseIndicators.averageAttendancePct}%
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#0E5B7D]/80 tabular-nums">
+                    {courseIndicators.evaluatedStudents} de {courseIndicators.totalStudents} evaluados
+                  </p>
+                </div>
+              </div>
+
+              {/* Category Breakdown + Score Distribution */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <section className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#111214]">
+                      <BarChart3 className="h-4 w-4 text-[#503BB0]" aria-hidden="true" />
+                      Indicadores por tipo de evaluación
+                    </h3>
+                    <span className="font-mono text-[11px] text-[#8E929B]">Escala 1,0–7,0</span>
+                  </div>
+
+                  {courseIndicators.byCategory.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-[#6B7280]">
+                      Registra al menos una evaluación para generar indicadores automáticos por área.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {courseIndicators.byCategory.map((cat) => {
+                        const widthPct = Math.round((cat.average / 7.0) * 100);
+                        return (
+                          <div key={cat.category} className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-[#111214]">
+                                {cat.category}{' '}
+                                <span className="font-normal text-[#8E929B] tabular-nums">
+                                  ({cat.count})
+                                </span>
+                              </span>
+                              <span className="font-mono font-bold text-[#111214] tabular-nums">
+                                {formatChileanGrade(cat.average)}
+                              </span>
+                            </div>
+                            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F2F5]">
+                              <div
+                                style={{ width: `${widthPct}%` }}
+                                className="h-full rounded-full bg-[#111214]"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-4">
+                  <h3 className="font-display text-sm font-bold text-[#111214]">
+                    Distribución de logro
+                  </h3>
+                  <div className="space-y-3">
+                    {courseIndicators.distribution.map((bucket) => {
+                      const barColor =
+                        bucket.key === 'destacado'
+                          ? 'bg-[#85E8A8]'
+                          : bucket.key === 'logrado'
+                          ? 'bg-[#7CD4FA]'
+                          : bucket.key === 'desarrollo'
+                          ? 'bg-[#E8EE63]'
+                          : 'bg-[#F26666]';
+                      return (
+                        <div key={bucket.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-[#111214]">
+                              {bucket.label}{' '}
+                              <span className="font-mono text-[11px] text-[#8E929B]">
+                                {bucket.rangeLabel}
+                              </span>
+                            </span>
+                            <span className="font-mono font-semibold text-[#111214] tabular-nums">
+                              {bucket.count} ({bucket.pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F2F5]">
+                            <div
+                              style={{ width: `${Math.max(bucket.pct, bucket.count > 0 ? 8 : 0)}%` }}
+                              className={`h-full rounded-full ${barColor}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+
+              {/* Support / Follow-up Alerts */}
+              <section className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#111214]">
+                    <AlertTriangle className="h-4 w-4 text-[#B84A47]" aria-hidden="true" />
+                    {isCoachMode ? 'Atletas en seguimiento' : 'Estudiantes en seguimiento'}
+                  </h3>
+                  <span className="font-mono text-xs text-[#6B7280] tabular-nums">
+                    {courseIndicators.attentionList.length} alertas
+                  </span>
+                </div>
+
+                {courseIndicators.attentionList.length === 0 ? (
+                  <p className="rounded-2xl bg-[#E2F9EB] px-4 py-3 text-xs font-medium text-[#14532D]">
+                    Todo el grupo mantiene promedio sobre 5,0 y asistencia igual o superior al 90%.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {courseIndicators.attentionList.map((item) => (
+                      <div
+                        key={item.studentId}
+                        className="flex items-center justify-between gap-3 rounded-2xl bg-[#FCEEEC] px-4 py-3 text-xs"
+                      >
+                        <span className="font-semibold text-[#111214]">{item.studentName}</span>
+                        <span className="font-mono font-semibold text-[#B84A47] tabular-nums">
+                          {item.reason}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Cross-Course / Squad Benchmark (PRO Advanced Analytics) */}
+              {caps.canUseAdvancedIndicators ? (
+                <section
+                  data-testid="pro-cross-course-benchmarks"
+                  className="rounded-[26px] bg-[#111214] p-5 text-white space-y-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-sm font-bold">
+                      Comparativa global de {isCoachMode ? 'planteles' : 'cursos'} (PRO)
+                    </h3>
+                    <span className="font-mono text-[11px] text-[#E8EE63]">
+                      {crossBenchmarks.length} grupos
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    {crossBenchmarks.map((b) => (
+                      <button
+                        key={b.courseId}
+                        type="button"
+                        onClick={() => onSelectCourse(b.courseId)}
+                        className="rounded-2xl bg-white/10 p-4 text-left hover:bg-white/15 transition-colors"
+                      >
+                        <p className="font-display text-xs font-bold text-white truncate">
+                          {b.courseName}
+                        </p>
+                        <div className="mt-2 flex items-baseline justify-between font-mono text-xs tabular-nums">
+                          <span className="text-[#E8EE63] font-bold">
+                            {b.average !== null ? formatChileanGrade(b.average) : 'S/N'}
+                          </span>
+                          <span className="text-white/70">
+                            {b.approvalRatePct}% apr. · {b.attendancePct}% asist.
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[#F6F7F9] px-5 py-4 text-xs">
+                  <span className="text-[#525866]">
+                    <strong className="text-[#111214]">Comparativa global entre cursos y planteles</strong> disponible en Plan PRO (activación por administración).
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: COURSE SCHEDULE */}
+          {innerTab === 'schedule' && (
+            <div className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-5">
+              <form
+                onSubmit={handleAddScheduleSlot}
+                className="grid grid-cols-1 gap-2.5 rounded-2xl bg-[#F6F7F9] p-4 sm:grid-cols-12"
+              >
+                <div className="sm:col-span-3">
+                  <label htmlFor="sch-day" className="block text-xs font-medium text-[#6B7280]">Día</label>
+                  <select
+                    id="sch-day"
+                    value={slotDay}
+                    onChange={(e) => setSlotDay(Number(e.target.value) as CourseScheduleSlot['dayOfWeek'])}
+                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-xs text-[#111214]"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                      <option key={d} value={d}>{DAY_NAMES_FULL[d]}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="sch-start" className="block text-xs font-medium text-[#6B7280]">Inicio</label>
+                  <input
+                    id="sch-start"
+                    type="time"
+                    value={slotStart}
+                    onChange={(e) => setSlotStart(e.target.value)}
+                    className="mt-1 w-full rounded-xl bg-white px-2.5 py-2 font-mono text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="sch-end" className="block text-xs font-medium text-[#6B7280]">Término</label>
+                  <input
+                    id="sch-end"
+                    type="time"
+                    value={slotEnd}
+                    onChange={(e) => setSlotEnd(e.target.value)}
+                    className="mt-1 w-full rounded-xl bg-white px-2.5 py-2 font-mono text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label htmlFor="sch-loc" className="block text-xs font-medium text-[#6B7280]">Espacio</label>
+                  <input
+                    id="sch-loc"
+                    type="text"
+                    value={slotLocation}
+                    onChange={(e) => setSlotLocation(e.target.value)}
+                    placeholder="Gimnasio / Cancha"
+                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex items-end">
+                  <button
+                    type="submit"
+                    className="w-full min-h-[36px] rounded-xl bg-[#111214] px-3 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                  >
+                    Agregar
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2">
+                {activeCourse.schedule.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[#6B7280]">
+                    Sin horarios asignados aún.
+                  </p>
+                ) : (
+                  activeCourse.schedule.map((slot) => (
+                    <div
+                      key={slot.id}
+                      className="flex items-center justify-between rounded-2xl bg-[#F6F7F9] px-4 py-3 text-xs"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Clock className="h-4 w-4 text-[#111214] shrink-0" aria-hidden="true" />
+                        <div>
+                          <p className="font-semibold text-[#111214]">
+                            {DAY_NAMES_FULL[slot.dayOfWeek]} ·{' '}
+                            <span className="font-mono tabular-nums">
+                              {slot.startTime} – {slot.endTime}
+                            </span>
+                          </p>
+                          <p className="text-[#6B7280]">{slot.location}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveScheduleSlot(slot.id)}
+                        className="text-[#6B7280] hover:text-[#B84A47] font-medium"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: EXAMS & CALENDAR REMINDERS */}
+          {innerTab === 'exams' && (
+            <div className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-5">
+              <form
+                onSubmit={handleCreateExam}
+                className="space-y-3 rounded-2xl bg-[#F6F7F9] p-4"
+              >
+                <p className="font-display text-xs font-semibold text-[#111214]">
+                  Programar evaluación con recordatorio automático al calendario
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                  <div className="sm:col-span-5">
+                    <label htmlFor="ex-title" className="block text-xs font-medium text-[#6B7280]">
+                      Título de evaluación / examen
+                    </label>
+                    <input
+                      id="ex-title"
+                      type="text"
+                      required
+                      value={examTitle}
+                      onChange={(e) => setExamTitle(e.target.value)}
+                      placeholder="Ej. Rúbrica circuito gimnástico"
+                      className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label htmlFor="ex-date" className="block text-xs font-medium text-[#6B7280]">Fecha</label>
+                    <input
+                      id="ex-date"
+                      type="date"
+                      required
+                      value={examDate}
+                      onChange={(e) => setExamDate(e.target.value)}
+                      className="mt-1 w-full rounded-xl bg-white px-2.5 py-2 font-mono text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="ex-time" className="block text-xs font-medium text-[#6B7280]">Hora</label>
+                    <input
+                      id="ex-time"
+                      type="time"
+                      value={examTime}
+                      onChange={(e) => setExamTime(e.target.value)}
+                      className="mt-1 w-full rounded-xl bg-white px-2.5 py-2 font-mono text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="ex-rem" className="block text-xs font-medium text-[#6B7280]">Aviso (días)</label>
+                    <input
+                      id="ex-rem"
+                      type="number"
+                      min={1}
+                      max={14}
+                      value={examReminderDays}
+                      onChange={(e) => setExamReminderDays(Number(e.target.value) || 3)}
+                      className="mt-1 w-full rounded-xl bg-white px-2.5 py-2 font-mono text-xs tabular-nums"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <input
+                    type="text"
+                    value={examNotes}
+                    onChange={(e) => setExamNotes(e.target.value)}
+                    placeholder="Indicaciones, materiales o criterios a evaluar..."
+                    aria-label="Notas de la evaluación"
+                    className="flex-1 rounded-xl bg-white px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+                  >
+                    <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                    Guardar en Calendario
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2">
+                {courseExams.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[#6B7280]">
+                    No hay evaluaciones programadas para este curso.
+                  </p>
+                ) : (
+                  courseExams.map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="flex items-start justify-between gap-3 rounded-2xl bg-[#F6F7F9] px-4 py-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-[#111214]">{ex.title}</p>
+                        <p className="mt-0.5 text-[#6B7280]">{ex.notes}</p>
+                        <span className="mt-1.5 inline-block rounded-lg bg-[#FCEEEC] px-2 py-0.5 text-[10px] font-semibold text-[#B84A47]">
+                          Aviso {ex.reminderDaysBefore} días antes
+                        </span>
+                      </div>
+                      <div className="text-right font-mono text-[#111214] tabular-nums shrink-0">
+                        <p className="font-semibold">{ex.date}</p>
+                        <p className="text-[11px] text-[#6B7280]">{ex.startTime}</p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

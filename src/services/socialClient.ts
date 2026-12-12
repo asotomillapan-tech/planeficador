@@ -1,0 +1,122 @@
+import type {
+  FeedComment,
+  FeedPost,
+  FriendConnection,
+  FriendStatus,
+  LessonPlan,
+  PublicProfileData,
+} from '../types';
+import { getAuthHeaders } from './authClient';
+
+async function parseJson<T>(res: Response): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Error ${res.status}`);
+  }
+  return data;
+}
+
+export async function fetchPublicProfile(handle: string): Promise<PublicProfileData> {
+  const slug = handle.trim().replace(/^@+/, '');
+  const res = await fetch(`/api/public/profiles/${encodeURIComponent(slug)}`, {
+    method: 'GET',
+  });
+  return parseJson<PublicProfileData>(res);
+}
+
+export async function searchUsersByName(query: string): Promise<FriendConnection[]> {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set('q', query.trim());
+  const qs = params.toString();
+  const res = await fetch(`/api/social/users${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+  });
+  const data = await parseJson<{ users: FriendConnection[] }>(res);
+  return data.users ?? [];
+}
+
+export async function fetchMyFriends(): Promise<FriendConnection[]> {
+  const res = await fetch('/api/social/friends', {
+    method: 'GET',
+    headers: getAuthHeaders(),
+  });
+  const data = await parseJson<{ friends: FriendConnection[] }>(res);
+  return data.friends ?? [];
+}
+
+export async function sendFriendRequest(targetUserId: string): Promise<FriendStatus> {
+  const res = await fetch('/api/social/friends/request', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ targetUserId }),
+  });
+  const data = await parseJson<{ status: FriendStatus }>(res);
+  return data.status;
+}
+
+export async function respondToFriendRequest(
+  targetUserId: string,
+  action: 'accept' | 'decline'
+): Promise<FriendStatus> {
+  const res = await fetch('/api/social/friends/respond', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ targetUserId, action }),
+  });
+  const data = await parseJson<{ status: FriendStatus }>(res);
+  return data.status;
+}
+
+export async function removeOrCancelFriend(targetUserId: string): Promise<void> {
+  const res = await fetch(`/api/social/friends/${encodeURIComponent(targetUserId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  await parseJson<{ ok: boolean }>(res);
+}
+
+export async function fetchCommunityFeed(): Promise<FeedPost[]> {
+  const res = await fetch('/api/social/feed', {
+    method: 'GET',
+    headers: getAuthHeaders(),
+  });
+  const data = await parseJson<{ posts: FeedPost[] }>(res);
+  return data.posts ?? [];
+}
+
+export async function publishPlanToTursoFeed(
+  plan: LessonPlan,
+  commentary: string
+): Promise<FeedPost> {
+  const res = await fetch('/api/social/feed', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ plan, commentary }),
+  });
+  const data = await parseJson<{ post: FeedPost }>(res);
+  return data.post;
+}
+
+export async function toggleTursoFeedLike(
+  postId: string
+): Promise<{ postId: string; likedByMe: boolean; likes: number }> {
+  const res = await fetch(`/api/social/feed/${encodeURIComponent(postId)}/like`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  return parseJson<{ postId: string; likedByMe: boolean; likes: number }>(res);
+}
+
+export async function addTursoFeedComment(
+  postId: string,
+  text: string
+): Promise<FeedComment> {
+  const res = await fetch(`/api/social/feed/${encodeURIComponent(postId)}/comments`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ text }),
+  });
+  const data = await parseJson<{ comment: FeedComment }>(res);
+  return data.comment;
+}

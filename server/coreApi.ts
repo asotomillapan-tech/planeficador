@@ -1,0 +1,2339 @@
+import crypto from 'node:crypto';
+import type { Client } from '@libsql/client';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  ADMIN_EMAIL,
+  ALLOWED_REGISTRATION_DOMAIN,
+  deriveHandleFromEmail,
+  deriveInitialsFromName,
+  formatPublicHandle,
+  isAllowedRegistrationEmail,
+  isValidEmailFormat,
+  isValidPublicHandle,
+  normalizeEmail,
+  normalizePublicHandle,
+  validatePasswordRotation,
+  validatePasswordStrength,
+} from '../src/utils/authValidation.ts';
+import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
+import {
+  canTierUpgradeTo,
+  formatRandomKeyFromBytes,
+  isPromoCodeExpired,
+  isValidPromoCodeFormat,
+  normalizePromoCode,
+  validateCreatePromoCodeInput,
+} from '../src/utils/promoCodeLogic.ts';
+import type {
+  AdminPromoCode,
+  AuthUser,
+  FeedComment,
+  FeedPost,
+  FriendConnection,
+  FriendStatus,
+  LessonPlan,
+  PaidSubscriptionTier,
+  PromoCodeKind,
+  PublicProfileData,
+  SubscriptionTier,
+  SystemRole,
+  UserRedeemedBenefit,
+  UserRoleMode,
+} from '../src/types.ts';
+
+export type StorageEngine = 'turso' | 'local-sqlite';
+
+export interface ApiEnv {
+  GEMINI_API_KEY?: string;
+  ADMIN_INITIAL_PASSWORD?: string;
+  TURSO_DATABASE_URL?: string;
+  TURSO_AUTH_TOKEN?: string;
+}
+
+export interface ApiRuntimeContext {
+  getDb: () => Client;
+  storageEngine: StorageEngine;
+  env: ApiEnv;
+  clientIp: string;
+}
+
+const MODEL_NAME = 'gemini-4-hydrogen';
+const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_ATTEMPTS = 25;
+const ALLOWED_AVATAR_COLORS = new Set([
+  '#111214',
+  '#F26666',
+  '#9884F4',
+  '#7CD4FA',
+  '#85E8A8',
+  '#E8EE63',
+]);
+
+const attemptBuckets = new Map<string, { count: number; resetAt: number }>();
+const initializedClients = new WeakSet<Client>();
+const initPromises = new WeakMap<Client, Promise<void>>();
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const text = await request.text();
+    if (!text) return {};
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function hashPassword(plainPassword: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(plainPassword, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(plainPassword: string, storedHash: string | null): boolean {
+  if (!storedHash) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(plainPassword, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function hashSessionToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+function checkRateLimit(bucketKey: string): boolean {
+  const now = Date.now();
+  const entry = attemptBuckets.get(bucketKey);
+  if (!entry || entry.resetAt <= now) {
+    attemptBuckets.set(bucketKey, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= RATE_LIMIT_MAX_ATTEMPTS;
+}
+
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&');
+}
+
+function defaultRoleTitleForMode(roleMode: UserRoleMode): string {
+  if (roleMode === 'estudiante') return 'Estudiante de Pedagogía en EF';
+  if (roleMode === 'entrenador') return 'Entrenador Deportivo';
+  return 'Profesor de Educación Física';
+}
+
+function mapUserRow(row: Record<string, unknown>): AuthUser {
+  const subscriptionTier = (
+    row.subscription_tier === 'plus' || row.subscription_tier === 'pro'
+      ? row.subscription_tier
+      : 'free'
+  ) as SubscriptionTier;
+  const rawRoleMode = (
+    row.role_mode === 'estudiante' || row.role_mode === 'entrenador'
+      ? row.role_mode
+      : 'docente'
+  ) as UserRoleMode;
+  const effectiveRole = resolveEffectiveRoleMode(rawRoleMode, subscriptionTier);
+
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    name: String(row.name),
+    handle: String(row.handle),
+    roleTitle: String(row.role_title || defaultRoleTitleForMode(effectiveRole)),
+    institution: String(row.institution || ''),
+    city: String(row.city || ''),
+    specialty: String(row.specialty || ''),
+    bio: String(row.bio || ''),
+    avatarInitials: String(row.avatar_initials || 'PE'),
+    avatarColor: String(row.avatar_color || '#111214'),
+    systemRole: (row.system_role === 'admin' ? 'admin' : 'user') as SystemRole,
+    roleMode: effectiveRole,
+    subscriptionTier,
+    mustChangePassword: Number(row.must_change_password) === 1,
+    createdAt: String(row.created_at),
+  };
+}
+
+function formatRelativeTimeEs(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return iso;
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 1) return 'Ahora';
+  if (diffMin < 60) return `Hace ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Hace ${diffHours} h`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'Ayer';
+  if (diffDays < 30) return `Hace ${diffDays} d`;
+  return iso.slice(0, 10);
+}
+
+export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<void> {
+  if (initializedClients.has(client)) return;
+  const existing = initPromises.get(client);
+  if (existing) {
+    await existing;
+    return;
+  }
+
+  const run = (async () => {
+    await client.batch(
+      [
+        `CREATE TABLE IF NOT EXISTS users (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT,
+          name TEXT NOT NULL,
+          handle TEXT NOT NULL,
+          role_title TEXT NOT NULL DEFAULT '',
+          institution TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL DEFAULT '',
+          specialty TEXT NOT NULL DEFAULT '',
+          bio TEXT NOT NULL DEFAULT '',
+          avatar_initials TEXT NOT NULL,
+          avatar_color TEXT NOT NULL DEFAULT '#111214',
+          system_role TEXT NOT NULL DEFAULT 'user',
+          role_mode TEXT NOT NULL DEFAULT 'docente',
+          subscription_tier TEXT NOT NULL DEFAULT 'free',
+          must_change_password INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_users_handle ON users(LOWER(handle))`,
+        `CREATE INDEX IF NOT EXISTS idx_users_name ON users(LOWER(name))`,
+        `CREATE TABLE IF NOT EXISTS sessions (
+          token_hash TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)`,
+        `CREATE TABLE IF NOT EXISTS lesson_plans (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          context TEXT NOT NULL DEFAULT 'escolar',
+          level TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          course_id TEXT NOT NULL DEFAULT '',
+          plan_date TEXT NOT NULL DEFAULT '',
+          duration_minutes INTEGER NOT NULL DEFAULT 90,
+          status TEXT NOT NULL DEFAULT 'borrador',
+          is_public INTEGER NOT NULL DEFAULT 0,
+          oa_codes_json TEXT NOT NULL DEFAULT '[]',
+          payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_lesson_plans_user_updated
+          ON lesson_plans(user_id, updated_at DESC)`,
+        `CREATE INDEX IF NOT EXISTS idx_lesson_plans_public
+          ON lesson_plans(is_public, updated_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS friendships (
+          id TEXT PRIMARY KEY,
+          requester_id TEXT NOT NULL,
+          addressee_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE(requester_id, addressee_id),
+          FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
+          FOREIGN KEY (addressee_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_friendships_requester ON friendships(requester_id, status)`,
+        `CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships(addressee_id, status)`,
+        `CREATE TABLE IF NOT EXISTS feed_posts (
+          id TEXT PRIMARY KEY,
+          author_id TEXT NOT NULL,
+          plan_id TEXT NOT NULL DEFAULT '',
+          commentary TEXT NOT NULL DEFAULT '',
+          plan_snapshot_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_feed_posts_created ON feed_posts(created_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS feed_likes (
+          post_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (post_id, user_id),
+          FOREIGN KEY (post_id) REFERENCES feed_posts(id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE TABLE IF NOT EXISTS feed_comments (
+          id TEXT PRIMARY KEY,
+          post_id TEXT NOT NULL,
+          author_id TEXT NOT NULL,
+          text TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (post_id) REFERENCES feed_posts(id) ON DELETE CASCADE,
+          FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_feed_comments_post ON feed_comments(post_id, created_at ASC)`,
+        `CREATE TABLE IF NOT EXISTS promo_codes (
+          id TEXT PRIMARY KEY,
+          code TEXT NOT NULL UNIQUE,
+          kind TEXT NOT NULL,
+          target_tier TEXT NOT NULL,
+          discount_percent INTEGER,
+          max_uses INTEGER NOT NULL DEFAULT 1,
+          uses_count INTEGER NOT NULL DEFAULT 0,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          expires_at TEXT,
+          note TEXT NOT NULL DEFAULT '',
+          created_by_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (created_by_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_promo_codes_code ON promo_codes(code)`,
+        `CREATE TABLE IF NOT EXISTS code_redemptions (
+          id TEXT PRIMARY KEY,
+          code_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          target_tier TEXT NOT NULL,
+          discount_percent INTEGER,
+          redeemed_at TEXT NOT NULL,
+          UNIQUE(code_id, user_id),
+          FOREIGN KEY (code_id) REFERENCES promo_codes(id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_code_redemptions_user ON code_redemptions(user_id, redeemed_at DESC)`,
+      ],
+      'write'
+    );
+
+    // Safe idempotent migrations for existing Turso databases created before profile columns existed
+    const profileColumns = [
+      `ALTER TABLE users ADD COLUMN role_title TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE users ADD COLUMN institution TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE users ADD COLUMN city TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE users ADD COLUMN specialty TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''`,
+    ];
+    for (const stmt of profileColumns) {
+      try {
+        await client.execute(stmt);
+      } catch {
+        // Column already exists
+      }
+    }
+
+    await ensureAdminBootstrap(client, env);
+    initializedClients.add(client);
+  })();
+
+  initPromises.set(client, run);
+  try {
+    await run;
+  } catch (err) {
+    initPromises.delete(client);
+    throw err;
+  }
+}
+
+async function ensureAdminBootstrap(client: Client, env: ApiEnv): Promise<void> {
+  const now = new Date().toISOString();
+  const initialPassword = (env.ADMIN_INITIAL_PASSWORD || '').trim();
+
+  const existing = await client.execute({
+    sql: 'SELECT id, password_hash, system_role FROM users WHERE email = ?',
+    args: [ADMIN_EMAIL],
+  });
+
+  if (existing.rows.length === 0) {
+    const passwordHash = initialPassword ? hashPassword(initialPassword) : null;
+    await client.execute({
+      sql: `INSERT INTO users (
+              id, email, password_hash, name, handle, role_title, institution, city, specialty, bio,
+              avatar_initials, avatar_color, system_role, role_mode, subscription_tier,
+              must_change_password, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', 'docente', 'pro', 1, ?, ?)`,
+      args: [
+        'user-admin-root',
+        ADMIN_EMAIL,
+        passwordHash,
+        'Administrador PlanEFIcador',
+        '@admin.planeficador',
+        'Administrador · Educación Física',
+        'PlanEFIcador',
+        '',
+        '',
+        '',
+        'AS',
+        '#111214',
+        now,
+        now,
+      ],
+    });
+    return;
+  }
+
+  const row = existing.rows[0];
+  const hasHash = Boolean(row.password_hash);
+  const currentSystemRole = String(row.system_role || 'user');
+
+  if (currentSystemRole !== 'admin') {
+    await client.execute({
+      sql: `UPDATE users SET system_role = 'admin', subscription_tier = 'pro', updated_at = ? WHERE email = ?`,
+      args: [now, ADMIN_EMAIL],
+    });
+  }
+
+  if (!hasHash && initialPassword) {
+    await client.execute({
+      sql: `UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE email = ? AND password_hash IS NULL`,
+      args: [hashPassword(initialPassword), now, ADMIN_EMAIL],
+    });
+  }
+}
+
+async function createSessionForUser(client: Client, userId: string): Promise<string> {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+
+  await client.execute({
+    sql: `INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+    args: [tokenHash, userId, now.toISOString(), expiresAt.toISOString()],
+  });
+
+  return rawToken;
+}
+
+async function authenticateRequest(
+  request: Request,
+  client: Client
+): Promise<{ user: AuthUser; tokenHash: string } | { errorResponse: Response }> {
+  const header = request.headers.get('authorization');
+  if (!header || !header.startsWith('Bearer ')) {
+    return { errorResponse: jsonResponse({ error: 'Debes iniciar sesión para acceder a este recurso.' }, 401) };
+  }
+  const rawToken = header.slice('Bearer '.length).trim();
+  if (rawToken.length < 32) {
+    return { errorResponse: jsonResponse({ error: 'Debes iniciar sesión para acceder a este recurso.' }, 401) };
+  }
+
+  const tokenHash = hashSessionToken(rawToken);
+  const nowIso = new Date().toISOString();
+
+  const result = await client.execute({
+    sql: `SELECT u.*
+          FROM sessions s
+          INNER JOIN users u ON u.id = s.user_id
+          WHERE s.token_hash = ? AND s.expires_at > ?
+          LIMIT 1`,
+    args: [tokenHash, nowIso],
+  });
+
+  if (result.rows.length === 0) {
+    return {
+      errorResponse: jsonResponse(
+        { error: 'Tu sesión expiró o no es válida. Vuelve a iniciar sesión.' },
+        401
+      ),
+    };
+  }
+
+  return {
+    user: mapUserRow(result.rows[0] as unknown as Record<string, unknown>),
+    tokenHash,
+  };
+}
+
+function checkPasswordUpdated(user: AuthUser): Response | null {
+  if (user.mustChangePassword) {
+    return jsonResponse(
+      {
+        error: 'Debes cambiar tu contraseña antes de continuar.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      },
+      403
+    );
+  }
+  return null;
+}
+
+async function ensureUniqueHandle(client: Client, desiredHandle: string, excludeUserId?: string): Promise<string> {
+  const baseSlug = normalizePublicHandle(desiredHandle) || 'usuario';
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const candidate = attempt === 0 ? `@${baseSlug}` : `@${baseSlug.slice(0, 26)}${attempt + 1}`;
+    const existing = await client.execute({
+      sql: excludeUserId
+        ? 'SELECT id FROM users WHERE LOWER(handle) = LOWER(?) AND id != ? LIMIT 1'
+        : 'SELECT id FROM users WHERE LOWER(handle) = LOWER(?) LIMIT 1',
+      args: excludeUserId ? [candidate, excludeUserId] : [candidate],
+    });
+    if (existing.rows.length === 0) {
+      return candidate;
+    }
+  }
+  return `@${baseSlug.slice(0, 22)}${crypto.randomBytes(2).toString('hex')}`;
+}
+
+function sanitizePlanPayload(raw: Partial<LessonPlan>, fallbackId?: string): LessonPlan {
+  const today = new Date().toISOString().slice(0, 10);
+  const id = (raw.id || fallbackId || `plan-${crypto.randomUUID()}`).toString().slice(0, 120);
+  const duration = Number(raw.durationMinutes);
+  return {
+    id,
+    title: String(raw.title ?? '').slice(0, 200),
+    context: raw.context === 'academia' ? 'academia' : 'escolar',
+    templateId: String(raw.templateId ?? 'tpl-escolar-mineduc').slice(0, 80),
+    courseId: String(raw.courseId ?? '').slice(0, 80),
+    level: (raw.level ?? '5° Básico') as LessonPlan['level'],
+    subject: (raw.subject ?? 'Educación Física y Salud') as LessonPlan['subject'],
+    unidad: String(raw.unidad ?? '').slice(0, 200),
+    oaCodes: Array.isArray(raw.oaCodes) ? raw.oaCodes.map((c) => String(c).slice(0, 40)).slice(0, 20) : [],
+    oaText: String(raw.oaText ?? '').slice(0, 4000),
+    date: String(raw.date ?? '').slice(0, 30),
+    durationMinutes: Number.isFinite(duration) && duration > 0 && duration <= 600 ? Math.round(duration) : 90,
+    objetivoClase: String(raw.objetivoClase ?? '').slice(0, 2000),
+    aptitudesHabilidades: String(raw.aptitudesHabilidades ?? '').slice(0, 2000),
+    actitudes: String(raw.actitudes ?? '').slice(0, 2000),
+    inicio: String(raw.inicio ?? '').slice(0, 6000),
+    desarrollo: String(raw.desarrollo ?? '').slice(0, 12000),
+    cierre: String(raw.cierre ?? '').slice(0, 4000),
+    evaluacion: String(raw.evaluacion ?? '').slice(0, 4000),
+    instrumentoEvaluacion: String(raw.instrumentoEvaluacion ?? 'Lista de cotejo formativa').slice(0, 120),
+    recursos: String(raw.recursos ?? '').slice(0, 2000),
+    adaptacionesDUA: String(raw.adaptacionesDUA ?? '').slice(0, 3000),
+    customFields: Array.isArray(raw.customFields)
+      ? raw.customFields.slice(0, 20).map((f, idx) => ({
+          id: String(f?.id ?? `cf-${idx}`).slice(0, 80),
+          label: String(f?.label ?? '').slice(0, 120),
+          value: String(f?.value ?? '').slice(0, 4000),
+        }))
+      : [],
+    status: raw.status === 'revisada' || raw.status === 'lista' ? raw.status : 'borrador',
+    isPublic: Boolean(raw.isPublic),
+    createdAt: String(raw.createdAt ?? today).slice(0, 40),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function parsePlanRow(row: Record<string, unknown>): LessonPlan | null {
+  try {
+    const parsed = JSON.parse(String(row.payload_json || '{}')) as LessonPlan;
+    return {
+      ...parsed,
+      id: String(row.id),
+      isPublic: Number(row.is_public) === 1,
+      updatedAt: String(row.updated_at || parsed.updatedAt || ''),
+      createdAt: String(row.created_at || parsed.createdAt || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildUpsertPlanStatement(userId: string, plan: LessonPlan) {
+  return {
+    sql: `INSERT INTO lesson_plans (
+            id, user_id, title, context, level, subject, course_id, plan_date,
+            duration_minutes, status, is_public, oa_codes_json, payload_json,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            title = excluded.title,
+            context = excluded.context,
+            level = excluded.level,
+            subject = excluded.subject,
+            course_id = excluded.course_id,
+            plan_date = excluded.plan_date,
+            duration_minutes = excluded.duration_minutes,
+            status = excluded.status,
+            is_public = excluded.is_public,
+            oa_codes_json = excluded.oa_codes_json,
+            payload_json = excluded.payload_json,
+            updated_at = excluded.updated_at
+          WHERE lesson_plans.user_id = excluded.user_id`,
+    args: [
+      plan.id,
+      userId,
+      plan.title,
+      plan.context,
+      plan.level,
+      plan.subject,
+      plan.courseId,
+      plan.date,
+      plan.durationMinutes,
+      plan.status,
+      plan.isPublic ? 1 : 0,
+      JSON.stringify(plan.oaCodes),
+      JSON.stringify(plan),
+      plan.createdAt,
+      plan.updatedAt,
+    ],
+  };
+}
+
+async function getFriendRelationshipMap(
+  client: Client,
+  viewerId: string
+): Promise<Map<string, FriendStatus>> {
+  const res = await client.execute({
+    sql: `SELECT requester_id, addressee_id, status
+          FROM friendships
+          WHERE requester_id = ? OR addressee_id = ?`,
+    args: [viewerId, viewerId],
+  });
+  const map = new Map<string, FriendStatus>();
+  for (const row of res.rows) {
+    const reqId = String(row.requester_id);
+    const addrId = String(row.addressee_id);
+    const status = String(row.status);
+    const otherId = reqId === viewerId ? addrId : reqId;
+    if (status === 'accepted') {
+      map.set(otherId, 'connected');
+    } else if (reqId === viewerId) {
+      map.set(otherId, 'pending_outgoing');
+    } else {
+      map.set(otherId, 'pending_incoming');
+    }
+  }
+  return map;
+}
+
+function mapFriendConnectionRow(
+  row: Record<string, unknown>,
+  status: FriendStatus
+): FriendConnection {
+  const roleMode = (
+    row.role_mode === 'estudiante' || row.role_mode === 'entrenador' ? row.role_mode : 'docente'
+  ) as UserRoleMode;
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    handle: String(row.handle),
+    roleTitle: String(row.role_title || defaultRoleTitleForMode(roleMode)),
+    institution: String(row.institution || 'PlanEFIcador'),
+    city: String(row.city || ''),
+    specialty: String(row.specialty || ''),
+    avatarInitials: String(row.avatar_initials || 'PE'),
+    avatarColor: String(row.avatar_color || '#111214'),
+    status,
+    publicPlansCount: Number(row.public_plans_count || 0),
+    mutualFriends: 0,
+  };
+}
+
+interface PlanPromptPayload {
+  title?: string;
+  context?: string;
+  level?: string;
+  subject?: string;
+  unidad?: string;
+  oaCodes?: string[];
+  oaText?: string;
+  durationMinutes?: number;
+  objetivoClase?: string;
+  aptitudesHabilidades?: string;
+  actitudes?: string;
+  inicio?: string;
+  desarrollo?: string;
+  cierre?: string;
+  evaluacion?: string;
+  instrumentoEvaluacion?: string;
+  recursos?: string;
+  adaptacionesDUA?: string;
+  customFields?: Array<{ label: string; value: string }>;
+}
+
+interface ReferenceOA {
+  code: string;
+  level: string;
+  eje: string;
+  description: string;
+  indicadores: string[];
+}
+
+function serializePlanForPrompt(plan: PlanPromptPayload, referenceOAs: ReferenceOA[]): string {
+  const customBlock =
+    plan.customFields && plan.customFields.length > 0
+      ? plan.customFields.map((f) => `- ${f.label}: ${f.value || '(vacío)'}`).join('\n')
+      : 'Ninguno';
+
+  const refsBlock =
+    referenceOAs.length > 0
+      ? referenceOAs
+          .map(
+            (oa) =>
+              `• ${oa.code} (${oa.level} — ${oa.eje}): ${oa.description}\n  Indicadores sugeridos: ${oa.indicadores.join(' | ')}`
+          )
+          .join('\n')
+      : 'No hay OA oficiales exactos cargados para este nivel; evalúa según las Bases Curriculares MINEDUC de Educación Física y Salud de Chile o principios del entrenamiento deportivo formativo.';
+
+  return `
+=== DOCUMENTOS DE REFERENCIA CURRICULAR (BASES Y PLANES DE ESTUDIO MINEDUC CHILE) ===
+${refsBlock}
+
+=== PLANIFICACIÓN DEL USUARIO ===
+Contexto: ${plan.context === 'academia' ? 'Academia privada / Entrenamiento deportivo' : 'Establecimiento educacional (Chile - MINEDUC)'}
+Título: ${plan.title || '(sin título)'}
+Nivel / Categoría: ${plan.level || '(no especificado)'}
+Asignatura / Área: ${plan.subject || '(no especificada)'}
+Unidad / Microciclo: ${plan.unidad || '(no especificada)'}
+Duración: ${plan.durationMinutes ?? 90} minutos
+OA declarados: ${(plan.oaCodes || []).join(', ') || '(ninguno)'}
+Texto OA: ${plan.oaText || '(vacío)'}
+Objetivo de la clase: ${plan.objetivoClase || '(vacío)'}
+Aptitudes / Habilidades motrices: ${plan.aptitudesHabilidades || '(vacío)'}
+Actitudes (OAA/OAT): ${plan.actitudes || '(vacío)'}
+Inicio / Activación: ${plan.inicio || '(vacío)'}
+Desarrollo / Parte Principal: ${plan.desarrollo || '(vacío)'}
+Cierre / Vuelta a la Calma: ${plan.cierre || '(vacío)'}
+Evaluación e indicadores: ${plan.evaluacion || '(vacío)'}
+Instrumento de evaluación: ${plan.instrumentoEvaluacion || '(vacío)'}
+Recursos y espacio: ${plan.recursos || '(vacío)'}
+Adaptaciones / Inclusión (DUA): ${plan.adaptacionesDUA || '(vacío)'}
+Campos personalizados:
+${customBlock}
+`.trim();
+}
+
+function getGeminiClient(env: ApiEnv): GoogleGenAI | null {
+  const apiKey = (env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'planeficador-web',
+      },
+    },
+  });
+}
+
+export async function handleApiRequest(
+  request: Request,
+  ctx: ApiRuntimeContext
+): Promise<Response> {
+  const url = new URL(request.url);
+  const pathname = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method.toUpperCase();
+
+  try {
+    const client = ctx.getDb();
+    await ensureDatabaseReady(client, ctx.env);
+
+    // 1. HEALTH
+    if (pathname === '/api/health' && method === 'GET') {
+      return jsonResponse({ ok: true, storageEngine: ctx.storageEngine });
+    }
+
+    // 2. PUBLIC PROFILE (NO LOGIN REQUIRED — STRICTLY SAFE PUBLIC FIELDS ONLY)
+    const publicProfileMatch = pathname.match(/^\/api\/public\/profiles\/([^/]+)$/);
+    if (publicProfileMatch && method === 'GET') {
+      const rawParam = decodeURIComponent(publicProfileMatch[1]);
+      const slug = normalizePublicHandle(rawParam);
+      if (!slug || slug.length < 2) {
+        return jsonResponse({ error: 'Perfil no encontrado.' }, 404);
+      }
+
+      const handleWithAt = `@${slug}`;
+      const userRes = await client.execute({
+        sql: `SELECT id, name, handle, role_mode, role_title, institution, city, specialty, bio,
+                     avatar_initials, avatar_color, created_at
+              FROM users
+              WHERE LOWER(handle) = LOWER(?) OR LOWER(handle) = LOWER(?)
+              LIMIT 1`,
+        args: [handleWithAt, slug],
+      });
+
+      if (userRes.rows.length === 0) {
+        return jsonResponse({ error: 'No encontramos un perfil público con ese usuario.' }, 404);
+      }
+
+      const u = userRes.rows[0] as unknown as Record<string, unknown>;
+      const targetUserId = String(u.id);
+      const roleMode = (
+        u.role_mode === 'estudiante' || u.role_mode === 'entrenador' ? u.role_mode : 'docente'
+      ) as UserRoleMode;
+
+      const [plansRes, friendsRes] = await Promise.all([
+        client.execute({
+          sql: `SELECT id, is_public, payload_json, created_at, updated_at
+                FROM lesson_plans
+                WHERE user_id = ? AND is_public = 1
+                ORDER BY updated_at DESC
+                LIMIT 50`,
+          args: [targetUserId],
+        }),
+        client.execute({
+          sql: `SELECT u.id, u.name, u.handle, u.institution, u.avatar_initials, u.avatar_color
+                FROM friendships f
+                INNER JOIN users u
+                  ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+                WHERE (f.requester_id = ? OR f.addressee_id = ?) AND f.status = 'accepted'
+                ORDER BY f.updated_at DESC
+                LIMIT 12`,
+          args: [targetUserId, targetUserId, targetUserId],
+        }),
+      ]);
+
+      const publicPlans: LessonPlan[] = [];
+      for (const r of plansRes.rows) {
+        const parsed = parsePlanRow(r as unknown as Record<string, unknown>);
+        if (parsed) publicPlans.push(parsed);
+      }
+
+      const data: PublicProfileData = {
+        profile: {
+          id: targetUserId,
+          name: String(u.name),
+          handle: String(u.handle),
+          roleMode,
+          roleTitle: String(u.role_title || defaultRoleTitleForMode(roleMode)),
+          institution: String(u.institution || ''),
+          city: String(u.city || ''),
+          specialty: String(u.specialty || ''),
+          bio: String(u.bio || ''),
+          avatarInitials: String(u.avatar_initials || 'PE'),
+          avatarColor: String(u.avatar_color || '#111214'),
+          createdAt: String(u.created_at),
+        },
+        publicPlans,
+        friendsCount: friendsRes.rows.length,
+        friendsPreview: friendsRes.rows.map((f) => ({
+          id: String(f.id),
+          name: String(f.name),
+          handle: String(f.handle),
+          institution: String(f.institution || ''),
+          avatarInitials: String(f.avatar_initials || 'PE'),
+          avatarColor: String(f.avatar_color || '#111214'),
+        })),
+      };
+
+      return jsonResponse(data);
+    }
+
+    // 3. AUTH ROUTES
+    if (pathname === '/api/auth/bootstrap-status' && method === 'GET') {
+      const result = await client.execute({
+        sql: 'SELECT password_hash FROM users WHERE email = ? LIMIT 1',
+        args: [ADMIN_EMAIL],
+      });
+      const row = result.rows[0];
+      return jsonResponse({
+        adminEmail: ADMIN_EMAIL,
+        adminNeedsSetup: !row || !row.password_hash,
+        allowedDomain: ALLOWED_REGISTRATION_DOMAIN,
+        storageEngine: ctx.storageEngine,
+      });
+    }
+
+    if (pathname === '/api/auth/admin-setup' && method === 'POST') {
+      if (!checkRateLimit(`admin-setup:${ctx.clientIp}`)) {
+        return jsonResponse({ error: 'Demasiados intentos. Espera unos minutos.' }, 429);
+      }
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(String(body.email ?? ''));
+      const newPassword = String(body.newPassword ?? '');
+      const confirmPassword = String(body.confirmPassword ?? '');
+
+      if (email !== ADMIN_EMAIL) {
+        return jsonResponse(
+          { error: 'Solo la cuenta administradora principal puede usar esta activación.' },
+          403
+        );
+      }
+
+      const validation = validatePasswordRotation({ newPassword, confirmPassword });
+      if (!validation.valid) {
+        return jsonResponse({ error: validation.reason }, 400);
+      }
+
+      const now = new Date().toISOString();
+      const updateRes = await client.execute({
+        sql: `UPDATE users
+              SET password_hash = ?, must_change_password = 0, updated_at = ?
+              WHERE email = ? AND password_hash IS NULL`,
+        args: [hashPassword(newPassword), now, ADMIN_EMAIL],
+      });
+
+      if ((updateRes.rowsAffected ?? 0) === 0) {
+        return jsonResponse(
+          { error: 'La cuenta administradora ya tiene contraseña configurada. Inicia sesión normalmente.' },
+          409
+        );
+      }
+
+      const userResult = await client.execute({
+        sql: 'SELECT * FROM users WHERE email = ? LIMIT 1',
+        args: [ADMIN_EMAIL],
+      });
+      const user = mapUserRow(userResult.rows[0] as unknown as Record<string, unknown>);
+      const token = await createSessionForUser(client, user.id);
+      return jsonResponse({ token, user });
+    }
+
+    if (pathname === '/api/auth/register' && method === 'POST') {
+      if (!checkRateLimit(`register:${ctx.clientIp}`)) {
+        return jsonResponse({ error: 'Demasiados intentos de registro. Intenta más tarde.' }, 429);
+      }
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(String(body.email ?? ''));
+      const password = String(body.password ?? '');
+      const name = String(body.name ?? '').trim();
+      const requestedRole = String(body.roleMode ?? 'docente');
+      const roleMode: UserRoleMode = requestedRole === 'estudiante' ? 'estudiante' : 'docente';
+
+      if (!name || name.length < 2 || name.length > 80) {
+        return jsonResponse({ error: 'Ingresa tu nombre completo (entre 2 y 80 caracteres).' }, 400);
+      }
+      if (!isAllowedRegistrationEmail(email)) {
+        return jsonResponse(
+          {
+            error: `Por ahora el registro está habilitado únicamente para correos institucionales @${ALLOWED_REGISTRATION_DOMAIN}.`,
+          },
+          403
+        );
+      }
+      const passCheck = validatePasswordStrength(password);
+      if (!passCheck.valid) {
+        return jsonResponse({ error: passCheck.reason }, 400);
+      }
+
+      const existing = await client.execute({
+        sql: 'SELECT id FROM users WHERE email = ? LIMIT 1',
+        args: [email],
+      });
+      if (existing.rows.length > 0) {
+        return jsonResponse({ error: 'Ya existe una cuenta registrada con este correo.' }, 409);
+      }
+
+      const now = new Date().toISOString();
+      const userId = `usr_${crypto.randomUUID()}`;
+      const handle = await ensureUniqueHandle(client, deriveHandleFromEmail(email));
+      const avatarInitials = deriveInitialsFromName(name, email);
+
+      await client.execute({
+        sql: `INSERT INTO users (
+                id, email, password_hash, name, handle, role_title, institution, city, specialty, bio,
+                avatar_initials, avatar_color, system_role, role_mode, subscription_tier,
+                must_change_password, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, '#111214', 'user', ?, 'free', 0, ?, ?)`,
+        args: [
+          userId,
+          email,
+          hashPassword(password),
+          name,
+          handle,
+          defaultRoleTitleForMode(roleMode),
+          avatarInitials,
+          roleMode,
+          now,
+          now,
+        ],
+      });
+
+      const created = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [userId],
+      });
+      const user = mapUserRow(created.rows[0] as unknown as Record<string, unknown>);
+      const token = await createSessionForUser(client, user.id);
+      return jsonResponse({ token, user }, 201);
+    }
+
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(String(body.email ?? ''));
+      const password = String(body.password ?? '');
+
+      if (!checkRateLimit(`login:${ctx.clientIp}:${email}`)) {
+        return jsonResponse({ error: 'Demasiados intentos fallidos. Espera unos minutos.' }, 429);
+      }
+      if (!isValidEmailFormat(email) || !password) {
+        return jsonResponse({ error: 'Ingresa un correo válido y tu contraseña.' }, 400);
+      }
+
+      const result = await client.execute({
+        sql: 'SELECT * FROM users WHERE email = ? LIMIT 1',
+        args: [email],
+      });
+      if (result.rows.length === 0) {
+        return jsonResponse({ error: 'Correo o contraseña incorrectos.' }, 401);
+      }
+
+      const row = result.rows[0] as unknown as Record<string, unknown>;
+      if (!row.password_hash && email === ADMIN_EMAIL) {
+        return jsonResponse(
+          {
+            error: 'Tu cuenta administradora necesita activar su primera contraseña desde la pestaña de activación.',
+            code: 'ADMIN_SETUP_REQUIRED',
+          },
+          409
+        );
+      }
+
+      const ok = verifyPassword(password, row.password_hash ? String(row.password_hash) : null);
+      if (!ok) {
+        return jsonResponse({ error: 'Correo o contraseña incorrectos.' }, 401);
+      }
+
+      const user = mapUserRow(row);
+      const token = await createSessionForUser(client, user.id);
+      return jsonResponse({ token, user });
+    }
+
+    // All routes below require authentication
+    const auth = await authenticateRequest(request, client);
+    if ('errorResponse' in auth) {
+      return auth.errorResponse;
+    }
+    const { user, tokenHash } = auth;
+
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      return jsonResponse({ user });
+    }
+
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      await client.execute({
+        sql: 'DELETE FROM sessions WHERE token_hash = ?',
+        args: [tokenHash],
+      });
+      return jsonResponse({ ok: true });
+    }
+
+    if (pathname === '/api/auth/change-password' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const currentPassword = String(body.currentPassword ?? '');
+      const newPassword = String(body.newPassword ?? '');
+      const confirmPassword = String(body.confirmPassword ?? '');
+
+      const rowRes = await client.execute({
+        sql: 'SELECT password_hash FROM users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      const storedHash = rowRes.rows[0]?.password_hash ? String(rowRes.rows[0].password_hash) : null;
+
+      if (!verifyPassword(currentPassword, storedHash)) {
+        return jsonResponse({ error: 'La contraseña actual no es correcta.' }, 401);
+      }
+
+      const validation = validatePasswordRotation({
+        currentPassword,
+        newPassword,
+        confirmPassword,
+      });
+      if (!validation.valid) {
+        return jsonResponse({ error: validation.reason }, 400);
+      }
+
+      const now = new Date().toISOString();
+      const nextRawToken = crypto.randomBytes(32).toString('hex');
+      const nextTokenHash = hashSessionToken(nextRawToken);
+      const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+
+      await client.batch(
+        [
+          {
+            sql: `UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?`,
+            args: [hashPassword(newPassword), now, user.id],
+          },
+          {
+            sql: `DELETE FROM sessions WHERE user_id = ?`,
+            args: [user.id],
+          },
+          {
+            sql: `INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+            args: [nextTokenHash, user.id, now, expiresAt],
+          },
+        ],
+        'write'
+      );
+
+      return jsonResponse({
+        token: nextRawToken,
+        user: { ...user, mustChangePassword: false },
+      });
+    }
+
+    // Enforce password rotation before entering workspace APIs
+    const pwBlock = checkPasswordUpdated(user);
+    if (pwBlock) return pwBlock;
+
+    // DELETE /api/auth/account — Authenticated non-admin self-deletion
+    if (pathname === '/api/auth/account' && method === 'DELETE') {
+      if (user.systemRole === 'admin') {
+        return jsonResponse(
+          { error: 'La cuenta administradora principal no puede eliminarse desde este endpoint.' },
+          403
+        );
+      }
+      await client.batch(
+        [
+          { sql: 'DELETE FROM sessions WHERE user_id = ?', args: [user.id] },
+          { sql: 'DELETE FROM feed_likes WHERE user_id = ?', args: [user.id] },
+          { sql: 'DELETE FROM feed_comments WHERE author_id = ?', args: [user.id] },
+          { sql: 'DELETE FROM feed_posts WHERE author_id = ?', args: [user.id] },
+          {
+            sql: 'DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?',
+            args: [user.id, user.id],
+          },
+          { sql: 'DELETE FROM code_redemptions WHERE user_id = ?', args: [user.id] },
+          { sql: 'DELETE FROM lesson_plans WHERE user_id = ?', args: [user.id] },
+          { sql: 'DELETE FROM users WHERE id = ?', args: [user.id] },
+        ],
+        'write'
+      );
+      return jsonResponse({ ok: true });
+    }
+
+    // PATCH /api/auth/preferences — STRICTLY LOCK PAID PLANS TO ADMIN ONLY
+    if (pathname === '/api/auth/preferences' && method === 'PATCH') {
+      const body = await readJsonBody(request);
+      const rawTier = body.subscriptionTier;
+      const rawRole = body.roleMode;
+
+      const requestedTier: SubscriptionTier | undefined =
+        rawTier === 'free' || rawTier === 'plus' || rawTier === 'pro' ? rawTier : undefined;
+
+      if (requestedTier && requestedTier !== user.subscriptionTier && user.systemRole !== 'admin') {
+        return jsonResponse(
+          { error: 'Los planes Plus y Pro solo pueden ser activados por el administrador.' },
+          403
+        );
+      }
+
+      const nextTier: SubscriptionTier =
+        user.systemRole === 'admin' && requestedTier ? requestedTier : user.subscriptionTier;
+
+      const requestedRole: UserRoleMode =
+        rawRole === 'docente' || rawRole === 'estudiante' || rawRole === 'entrenador'
+          ? rawRole
+          : user.roleMode;
+
+      if (requestedRole === 'entrenador' && nextTier !== 'pro') {
+        return jsonResponse(
+          { error: 'El Modo Entrenador requiere Plan PRO activado por administración.' },
+          403
+        );
+      }
+
+      const effectiveRole = resolveEffectiveRoleMode(requestedRole, nextTier);
+
+      await client.execute({
+        sql: `UPDATE users SET subscription_tier = ?, role_mode = ?, updated_at = ? WHERE id = ?`,
+        args: [nextTier, effectiveRole, new Date().toISOString(), user.id],
+      });
+
+      return jsonResponse({
+        user: {
+          ...user,
+          subscriptionTier: nextTier,
+          roleMode: effectiveRole,
+        },
+      });
+    }
+
+    // PATCH /api/auth/profile — Update signed-in user's public profile persisted in Turso
+    if (pathname === '/api/auth/profile' && method === 'PATCH') {
+      const body = await readJsonBody(request);
+      const nextName = String(body.name ?? user.name).trim().slice(0, 80);
+      if (nextName.length < 2) {
+        return jsonResponse({ error: 'Ingresa un nombre válido de al menos 2 caracteres.' }, 400);
+      }
+
+      let nextHandle = user.handle;
+      if (typeof body.handle === 'string' && body.handle.trim()) {
+        if (!isValidPublicHandle(body.handle)) {
+          return jsonResponse(
+            { error: 'El usuario público debe tener entre 3 y 32 caracteres (letras, números, punto o guion).' },
+            400
+          );
+        }
+        const formatted = formatPublicHandle(body.handle);
+        const collision = await client.execute({
+          sql: 'SELECT id FROM users WHERE LOWER(handle) = LOWER(?) AND id != ? LIMIT 1',
+          args: [formatted, user.id],
+        });
+        if (collision.rows.length > 0) {
+          return jsonResponse({ error: 'Ese usuario público ya está ocupado por otra cuenta.' }, 409);
+        }
+        nextHandle = formatted;
+      }
+
+      const roleTitle = String(body.roleTitle ?? user.roleTitle).trim().slice(0, 90);
+      const institution = String(body.institution ?? user.institution).trim().slice(0, 120);
+      const city = String(body.city ?? user.city).trim().slice(0, 80);
+      const specialty = String(body.specialty ?? user.specialty).trim().slice(0, 140);
+      const bio = String(body.bio ?? user.bio).trim().slice(0, 320);
+      const rawColor = String(body.avatarColor ?? user.avatarColor);
+      const avatarColor = ALLOWED_AVATAR_COLORS.has(rawColor) ? rawColor : user.avatarColor;
+      const avatarInitials = deriveInitialsFromName(nextName, user.email);
+      const now = new Date().toISOString();
+
+      await client.execute({
+        sql: `UPDATE users
+              SET name = ?, handle = ?, role_title = ?, institution = ?, city = ?,
+                  specialty = ?, bio = ?, avatar_initials = ?, avatar_color = ?, updated_at = ?
+              WHERE id = ?`,
+        args: [
+          nextName,
+          nextHandle,
+          roleTitle,
+          institution,
+          city,
+          specialty,
+          bio,
+          avatarInitials,
+          avatarColor,
+          now,
+          user.id,
+        ],
+      });
+
+      const updatedRes = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      return jsonResponse({
+        user: mapUserRow(updatedRes.rows[0] as unknown as Record<string, unknown>),
+      });
+    }
+
+    // ADMIN ROUTES
+    if (pathname === '/api/auth/admin/users' && method === 'GET') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Acceso restringido solo a cuentas administradoras.' }, 403);
+      }
+      const result = await client.execute({
+        sql: `SELECT u.id, u.email, u.name, u.handle, u.system_role, u.role_mode,
+                     u.subscription_tier, u.must_change_password, u.created_at,
+                     COUNT(p.id) AS plans_count
+              FROM users u
+              LEFT JOIN lesson_plans p ON p.user_id = u.id
+              GROUP BY u.id
+              ORDER BY u.created_at DESC`,
+        args: [],
+      });
+
+      const users = result.rows.map((r) => ({
+        id: String(r.id),
+        email: String(r.email),
+        name: String(r.name),
+        handle: String(r.handle),
+        systemRole: r.system_role === 'admin' ? 'admin' : 'user',
+        roleMode: String(r.role_mode || 'docente'),
+        subscriptionTier: String(r.subscription_tier || 'free'),
+        mustChangePassword: Number(r.must_change_password) === 1,
+        plansCount: Number(r.plans_count || 0),
+        createdAt: String(r.created_at),
+      }));
+
+      return jsonResponse({ users, storageEngine: ctx.storageEngine });
+    }
+
+    const adminPatchMatch = pathname.match(/^\/api\/auth\/admin\/users\/([^/]+)$/);
+    if (adminPatchMatch && method === 'PATCH') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Acceso restringido solo a cuentas administradoras.' }, 403);
+      }
+      const targetId = decodeURIComponent(adminPatchMatch[1]).trim();
+      const body = await readJsonBody(request);
+      const validTier =
+        body.subscriptionTier === 'free' ||
+        body.subscriptionTier === 'plus' ||
+        body.subscriptionTier === 'pro'
+          ? (body.subscriptionTier as SubscriptionTier)
+          : null;
+      const validRole =
+        body.roleMode === 'docente' ||
+        body.roleMode === 'estudiante' ||
+        body.roleMode === 'entrenador'
+          ? (body.roleMode as UserRoleMode)
+          : null;
+
+      if (!validTier && !validRole) {
+        return jsonResponse({ error: 'Especifica un plan o modo válido.' }, 400);
+      }
+
+      const existing = await client.execute({
+        sql: 'SELECT subscription_tier, role_mode FROM users WHERE id = ? LIMIT 1',
+        args: [targetId],
+      });
+      if (existing.rows.length === 0) {
+        return jsonResponse({ error: 'Usuario no encontrado.' }, 404);
+      }
+
+      const nextTier = (validTier ?? existing.rows[0].subscription_tier) as SubscriptionTier;
+      const nextRole = resolveEffectiveRoleMode(
+        (validRole ?? existing.rows[0].role_mode) as UserRoleMode,
+        nextTier
+      );
+
+      await client.execute({
+        sql: 'UPDATE users SET subscription_tier = ?, role_mode = ?, updated_at = ? WHERE id = ?',
+        args: [nextTier, nextRole, new Date().toISOString(), targetId],
+      });
+
+      return jsonResponse({ ok: true, id: targetId, subscriptionTier: nextTier, roleMode: nextRole });
+    }
+
+    // 3B. ADMIN PROMO / ACTIVATION KEYS (STRICTLY ADMIN-ONLY GENERATION & MANAGEMENT)
+    if (pathname === '/api/admin/codes' && method === 'GET') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede gestionar códigos y keys.' }, 403);
+      }
+      const res = await client.execute({
+        sql: `SELECT c.id, c.code, c.kind, c.target_tier, c.discount_percent,
+                     c.max_uses, c.uses_count, c.is_active, c.expires_at,
+                     c.note, c.created_at, u.email AS created_by_email
+              FROM promo_codes c
+              LEFT JOIN users u ON u.id = c.created_by_id
+              ORDER BY c.created_at DESC
+              LIMIT 200`,
+        args: [],
+      });
+
+      const codes: AdminPromoCode[] = res.rows.map((r) => ({
+        id: String(r.id),
+        code: String(r.code),
+        kind: r.kind === 'discount' ? 'discount' : 'activate_plan',
+        targetTier: r.target_tier === 'pro' ? 'pro' : 'plus',
+        discountPercent:
+          r.discount_percent === null || r.discount_percent === undefined
+            ? null
+            : Number(r.discount_percent),
+        maxUses: Number(r.max_uses || 1),
+        usesCount: Number(r.uses_count || 0),
+        isActive: Number(r.is_active) === 1,
+        expiresAt: r.expires_at ? String(r.expires_at) : null,
+        note: String(r.note || ''),
+        createdByEmail: String(r.created_by_email || user.email),
+        createdAt: String(r.created_at),
+      }));
+
+      return jsonResponse({ codes });
+    }
+
+    if (pathname === '/api/admin/codes' && method === 'POST') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede generar keys.' }, 403);
+      }
+      const body = await readJsonBody(request);
+      const parsed = validateCreatePromoCodeInput({
+        kind: body.kind,
+        targetTier: body.targetTier,
+        discountPercent: body.discountPercent,
+        maxUses: body.maxUses,
+        expiresAt: body.expiresAt,
+        customCode: body.customCode,
+        note: body.note,
+      });
+      if (!parsed.valid) {
+        return jsonResponse({ error: parsed.reason }, 400);
+      }
+
+      const { kind, targetTier, discountPercent, maxUses, expiresAt, customCode, note } =
+        parsed.data;
+
+      let finalCode = customCode;
+      if (finalCode) {
+        const dup = await client.execute({
+          sql: 'SELECT id FROM promo_codes WHERE code = ? LIMIT 1',
+          args: [finalCode],
+        });
+        if (dup.rows.length > 0) {
+          return jsonResponse({ error: 'Ese código ya existe. Elige otro o genera uno automático.' }, 409);
+        }
+      } else {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const candidate = formatRandomKeyFromBytes(kind, targetTier, crypto.randomBytes(12));
+          const dup = await client.execute({
+            sql: 'SELECT id FROM promo_codes WHERE code = ? LIMIT 1',
+            args: [candidate],
+          });
+          if (dup.rows.length === 0) {
+            finalCode = candidate;
+            break;
+          }
+        }
+      }
+
+      if (!finalCode) {
+        return jsonResponse({ error: 'No se pudo generar un código único. Intenta nuevamente.' }, 500);
+      }
+
+      const id = `key_${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      await client.execute({
+        sql: `INSERT INTO promo_codes (
+                id, code, kind, target_tier, discount_percent,
+                max_uses, uses_count, is_active, expires_at,
+                note, created_by_id, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)`,
+        args: [
+          id,
+          finalCode,
+          kind,
+          targetTier,
+          discountPercent,
+          maxUses,
+          expiresAt,
+          note,
+          user.id,
+          now,
+        ],
+      });
+
+      const created: AdminPromoCode = {
+        id,
+        code: finalCode,
+        kind,
+        targetTier,
+        discountPercent,
+        maxUses,
+        usesCount: 0,
+        isActive: true,
+        expiresAt,
+        note,
+        createdByEmail: user.email,
+        createdAt: now,
+      };
+      return jsonResponse({ code: created }, 201);
+    }
+
+    const adminCodeMatch = pathname.match(/^\/api\/admin\/codes\/([^/]+)$/);
+    if (adminCodeMatch && method === 'PATCH') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede modificar keys.' }, 403);
+      }
+      const codeId = decodeURIComponent(adminCodeMatch[1]).trim();
+      const body = await readJsonBody(request);
+      if (typeof body.isActive !== 'boolean') {
+        return jsonResponse({ error: 'Indica un estado válido (isActive).' }, 400);
+      }
+      const res = await client.execute({
+        sql: 'UPDATE promo_codes SET is_active = ? WHERE id = ?',
+        args: [body.isActive ? 1 : 0, codeId],
+      });
+      if (res.rowsAffected === 0) {
+        return jsonResponse({ error: 'Código no encontrado.' }, 404);
+      }
+      return jsonResponse({ ok: true, id: codeId, isActive: body.isActive });
+    }
+
+    if (adminCodeMatch && method === 'DELETE') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede eliminar keys.' }, 403);
+      }
+      const codeId = decodeURIComponent(adminCodeMatch[1]).trim();
+      await client.batch(
+        [
+          { sql: 'DELETE FROM code_redemptions WHERE code_id = ?', args: [codeId] },
+          { sql: 'DELETE FROM promo_codes WHERE id = ?', args: [codeId] },
+        ],
+        'write'
+      );
+      return jsonResponse({ ok: true, id: codeId });
+    }
+
+    // 3C. USER CODE REDEMPTION & ACTIVE BENEFITS
+    if (pathname === '/api/codes/my-benefits' && method === 'GET') {
+      const res = await client.execute({
+        sql: `SELECT r.id, c.code, r.kind, r.target_tier, r.discount_percent, r.redeemed_at
+              FROM code_redemptions r
+              JOIN promo_codes c ON c.id = r.code_id
+              WHERE r.user_id = ?
+              ORDER BY r.redeemed_at DESC`,
+        args: [user.id],
+      });
+
+      const benefits: UserRedeemedBenefit[] = res.rows.map((r) => ({
+        id: String(r.id),
+        code: String(r.code),
+        kind: r.kind === 'discount' ? 'discount' : 'activate_plan',
+        targetTier: r.target_tier === 'pro' ? 'pro' : 'plus',
+        discountPercent:
+          r.discount_percent === null || r.discount_percent === undefined
+            ? null
+            : Number(r.discount_percent),
+        redeemedAt: String(r.redeemed_at),
+      }));
+
+      return jsonResponse({ benefits });
+    }
+
+    if (pathname === '/api/codes/redeem' && method === 'POST') {
+      if (!checkRateLimit(`redeem:${ctx.clientIp}:${user.id}`)) {
+        return jsonResponse(
+          { error: 'Demasiados intentos de canje. Espera unos minutos e intenta de nuevo.' },
+          429
+        );
+      }
+
+      const body = await readJsonBody(request);
+      const rawCode = typeof body.code === 'string' ? body.code : '';
+      const normalized = normalizePromoCode(rawCode);
+      if (!isValidPromoCodeFormat(normalized)) {
+        return jsonResponse({ error: 'Ingresa un código válido (ej. PE-PLUS-XXXX-XXXX).' }, 400);
+      }
+
+      const lookup = await client.execute({
+        sql: `SELECT id, code, kind, target_tier, discount_percent,
+                     max_uses, uses_count, is_active, expires_at
+              FROM promo_codes
+              WHERE code = ?
+              LIMIT 1`,
+        args: [normalized],
+      });
+
+      if (lookup.rows.length === 0) {
+        return jsonResponse({ error: 'El código ingresado no existe o no es válido.' }, 404);
+      }
+
+      const row = lookup.rows[0];
+      const codeId = String(row.id);
+      const codeStr = String(row.code);
+      const kind: PromoCodeKind = row.kind === 'discount' ? 'discount' : 'activate_plan';
+      const targetTier: PaidSubscriptionTier = row.target_tier === 'pro' ? 'pro' : 'plus';
+      const discountPercent =
+        row.discount_percent === null || row.discount_percent === undefined
+          ? null
+          : Number(row.discount_percent);
+      const maxUses = Number(row.max_uses || 1);
+      const usesCount = Number(row.uses_count || 0);
+      const isActive = Number(row.is_active) === 1;
+      const expiresAt = row.expires_at ? String(row.expires_at) : null;
+
+      if (!isActive) {
+        return jsonResponse({ error: 'Este código fue desactivado por administración.' }, 400);
+      }
+
+      const todayISO = new Date().toISOString().slice(0, 10);
+      if (isPromoCodeExpired(expiresAt, todayISO)) {
+        return jsonResponse({ error: 'Este código ya venció y no puede ser canjeado.' }, 400);
+      }
+
+      if (usesCount >= maxUses) {
+        return jsonResponse({ error: 'Este código ya alcanzó su límite máximo de usos.' }, 409);
+      }
+
+      const alreadyUsed = await client.execute({
+        sql: 'SELECT id FROM code_redemptions WHERE code_id = ? AND user_id = ? LIMIT 1',
+        args: [codeId, user.id],
+      });
+      if (alreadyUsed.rows.length > 0) {
+        return jsonResponse({ error: 'Ya canjeaste este código anteriormente en tu cuenta.' }, 409);
+      }
+
+      if (kind === 'activate_plan' && !canTierUpgradeTo(user.subscriptionTier, targetTier)) {
+        return jsonResponse(
+          {
+            error:
+              user.subscriptionTier === 'pro'
+                ? 'Tu cuenta ya tiene el Plan PRO activo.'
+                : 'Tu cuenta ya tiene este plan activo.',
+          },
+          400
+        );
+      }
+
+      // Atomic conditional increment prevents concurrent over-redemption
+      const claimRes = await client.execute({
+        sql: `UPDATE promo_codes
+              SET uses_count = uses_count + 1
+              WHERE id = ? AND is_active = 1 AND uses_count < max_uses`,
+        args: [codeId],
+      });
+      if (claimRes.rowsAffected === 0) {
+        return jsonResponse({ error: 'Este código ya no tiene usos disponibles.' }, 409);
+      }
+
+      const now = new Date().toISOString();
+      const redemptionId = `red_${crypto.randomUUID()}`;
+
+      let nextTier: SubscriptionTier = user.subscriptionTier;
+      let nextRole: UserRoleMode = user.roleMode;
+
+      if (kind === 'activate_plan') {
+        nextTier = targetTier;
+        nextRole = resolveEffectiveRoleMode(user.roleMode, nextTier);
+        await client.batch(
+          [
+            {
+              sql: `INSERT INTO code_redemptions (
+                      id, code_id, user_id, kind, target_tier, discount_percent, redeemed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              args: [redemptionId, codeId, user.id, kind, targetTier, discountPercent, now],
+            },
+            {
+              sql: `UPDATE users SET subscription_tier = ?, role_mode = ?, updated_at = ? WHERE id = ?`,
+              args: [nextTier, nextRole, now, user.id],
+            },
+          ],
+          'write'
+        );
+      } else {
+        await client.execute({
+          sql: `INSERT INTO code_redemptions (
+                  id, code_id, user_id, kind, target_tier, discount_percent, redeemed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          args: [redemptionId, codeId, user.id, kind, targetTier, discountPercent, now],
+        });
+      }
+
+      const benefit: UserRedeemedBenefit = {
+        id: redemptionId,
+        code: codeStr,
+        kind,
+        targetTier,
+        discountPercent,
+        redeemedAt: now,
+      };
+
+      const updatedUser: AuthUser = {
+        ...user,
+        subscriptionTier: nextTier,
+        roleMode: nextRole,
+      };
+
+      const planLabel = targetTier === 'pro' ? 'PRO' : 'PLUS';
+      const message =
+        kind === 'activate_plan'
+          ? `¡Código canjeado! Activaste el Plan ${planLabel} en tu cuenta.`
+          : `¡Descuento aplicado! Obtuviste ${discountPercent}% de descuento para el Plan ${planLabel}.`;
+
+      return jsonResponse({ ok: true, message, benefit, user: updatedUser }, 200);
+    }
+
+    // 4. PLANS ROUTES
+    if (pathname === '/api/plans' && method === 'GET') {
+      const result = await client.execute({
+        sql: `SELECT id, is_public, payload_json, created_at, updated_at
+              FROM lesson_plans
+              WHERE user_id = ?
+              ORDER BY updated_at DESC
+              LIMIT 200`,
+        args: [user.id],
+      });
+      const plans: LessonPlan[] = [];
+      for (const row of result.rows) {
+        const parsed = parsePlanRow(row as unknown as Record<string, unknown>);
+        if (parsed) plans.push(parsed);
+      }
+      return jsonResponse({ plans });
+    }
+
+    if (pathname === '/api/plans/sync' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const incoming = Array.isArray(body.plans) ? body.plans : [];
+      if (incoming.length === 0) {
+        return jsonResponse({ synced: 0, plans: [] });
+      }
+      const bounded = incoming.slice(0, 50);
+      const userPrefix = user.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12);
+      const statements = [];
+      const saved: LessonPlan[] = [];
+
+      for (const rawItem of bounded) {
+        const sanitized = sanitizePlanPayload(rawItem as Partial<LessonPlan>);
+        if (!sanitized.id.startsWith(`${userPrefix}_`)) {
+          sanitized.id = `${userPrefix}_${sanitized.id}`.slice(0, 120);
+        }
+        statements.push(buildUpsertPlanStatement(user.id, sanitized));
+        saved.push(sanitized);
+      }
+
+      await client.batch(statements, 'write');
+      return jsonResponse({ synced: saved.length, plans: saved });
+    }
+
+    const planIdMatch = pathname.match(/^\/api\/plans\/([^/]+)$/);
+    if (planIdMatch && method === 'PUT') {
+      const paramId = decodeURIComponent(planIdMatch[1]).trim();
+      if (!paramId || paramId.length > 120) {
+        return jsonResponse({ error: 'Identificador de planificación inválido.' }, 400);
+      }
+
+      const ownerCheck = await client.execute({
+        sql: 'SELECT user_id FROM lesson_plans WHERE id = ? LIMIT 1',
+        args: [paramId],
+      });
+      if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
+        return jsonResponse({ error: 'No tienes permiso para modificar esta planificación.' }, 403);
+      }
+
+      const body = await readJsonBody(request);
+      const rawPlan = (body.plan && typeof body.plan === 'object' ? body.plan : body) as Partial<LessonPlan>;
+      const sanitized = sanitizePlanPayload(rawPlan, paramId);
+      sanitized.id = paramId;
+
+      await client.execute(buildUpsertPlanStatement(user.id, sanitized));
+      return jsonResponse({ plan: sanitized });
+    }
+
+    if (planIdMatch && method === 'DELETE') {
+      const planId = decodeURIComponent(planIdMatch[1]).trim();
+      await client.execute({
+        sql: 'DELETE FROM lesson_plans WHERE id = ? AND user_id = ?',
+        args: [planId, user.id],
+      });
+      return jsonResponse({ ok: true, id: planId });
+    }
+
+    // 5. SOCIAL & FRIEND SEARCH ROUTES (ALL REAL TURSO DATA)
+    if (pathname === '/api/social/users' && method === 'GET') {
+      const rawQuery = (url.searchParams.get('q') || '').trim().slice(0, 80);
+      const relMap = await getFriendRelationshipMap(client, user.id);
+
+      let rowsResult;
+      if (rawQuery) {
+        const like = `%${escapeLikePattern(rawQuery.toLowerCase())}%`;
+        rowsResult = await client.execute({
+          sql: `SELECT u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                       u.city, u.specialty, u.avatar_initials, u.avatar_color,
+                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
+                FROM users u
+                WHERE u.id != ?
+                  AND (
+                    LOWER(u.name) LIKE ? ESCAPE '\\'
+                    OR LOWER(u.handle) LIKE ? ESCAPE '\\'
+                    OR LOWER(u.institution) LIKE ? ESCAPE '\\'
+                    OR LOWER(u.specialty) LIKE ? ESCAPE '\\'
+                  )
+                ORDER BY
+                  CASE WHEN LOWER(u.name) LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END,
+                  u.name ASC
+                LIMIT 25`,
+          args: [user.id, like, like, like, like, `${escapeLikePattern(rawQuery.toLowerCase())}%`],
+        });
+      } else {
+        rowsResult = await client.execute({
+          sql: `SELECT u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                       u.city, u.specialty, u.avatar_initials, u.avatar_color,
+                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
+                FROM users u
+                WHERE u.id != ?
+                ORDER BY u.created_at DESC
+                LIMIT 20`,
+          args: [user.id],
+        });
+      }
+
+      const users: FriendConnection[] = rowsResult.rows.map((r) => {
+        const rec = r as unknown as Record<string, unknown>;
+        const id = String(rec.id);
+        return mapFriendConnectionRow(rec, relMap.get(id) ?? 'none');
+      });
+
+      return jsonResponse({ users });
+    }
+
+    if (pathname === '/api/social/friends' && method === 'GET') {
+      const result = await client.execute({
+        sql: `SELECT f.requester_id, f.addressee_id, f.status,
+                     u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                     u.city, u.specialty, u.avatar_initials, u.avatar_color,
+                     (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
+              FROM friendships f
+              INNER JOIN users u
+                ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+              WHERE f.requester_id = ? OR f.addressee_id = ?
+              ORDER BY f.updated_at DESC`,
+        args: [user.id, user.id, user.id],
+      });
+
+      const friends: FriendConnection[] = result.rows.map((r) => {
+        const rec = r as unknown as Record<string, unknown>;
+        const rawStatus = String(rec.status);
+        const status: FriendStatus =
+          rawStatus === 'accepted'
+            ? 'connected'
+            : String(rec.requester_id) === user.id
+            ? 'pending_outgoing'
+            : 'pending_incoming';
+        return mapFriendConnectionRow(rec, status);
+      });
+
+      return jsonResponse({ friends });
+    }
+
+    if (pathname === '/api/social/friends/request' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const targetUserId = String(body.targetUserId ?? '').trim();
+      if (!targetUserId || targetUserId === user.id) {
+        return jsonResponse({ error: 'Usuario destino inválido.' }, 400);
+      }
+
+      const targetExists = await client.execute({
+        sql: 'SELECT id FROM users WHERE id = ? LIMIT 1',
+        args: [targetUserId],
+      });
+      if (targetExists.rows.length === 0) {
+        return jsonResponse({ error: 'No encontramos esa cuenta.' }, 404);
+      }
+
+      const existing = await client.execute({
+        sql: `SELECT id, requester_id, addressee_id, status
+              FROM friendships
+              WHERE (requester_id = ? AND addressee_id = ?)
+                 OR (requester_id = ? AND addressee_id = ?)
+              LIMIT 1`,
+        args: [user.id, targetUserId, targetUserId, user.id],
+      });
+
+      const now = new Date().toISOString();
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0];
+        const status = String(row.status);
+        if (status === 'accepted') {
+          return jsonResponse({ ok: true, status: 'connected' });
+        }
+        // If the other user already sent a pending request, accept it automatically
+        if (String(row.addressee_id) === user.id) {
+          await client.execute({
+            sql: `UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?`,
+            args: [now, String(row.id)],
+          });
+          return jsonResponse({ ok: true, status: 'connected' });
+        }
+        return jsonResponse({ ok: true, status: 'pending_outgoing' });
+      }
+
+      await client.execute({
+        sql: `INSERT INTO friendships (id, requester_id, addressee_id, status, created_at, updated_at)
+              VALUES (?, ?, ?, 'pending', ?, ?)`,
+        args: [`fr_${crypto.randomUUID()}`, user.id, targetUserId, now, now],
+      });
+
+      return jsonResponse({ ok: true, status: 'pending_outgoing' }, 201);
+    }
+
+    if (pathname === '/api/social/friends/respond' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const targetUserId = String(body.targetUserId ?? '').trim();
+      const action = String(body.action ?? '');
+
+      if (!targetUserId || (action !== 'accept' && action !== 'decline')) {
+        return jsonResponse({ error: 'Solicitud inválida.' }, 400);
+      }
+
+      const existing = await client.execute({
+        sql: `SELECT id FROM friendships
+              WHERE requester_id = ? AND addressee_id = ? AND status = 'pending'
+              LIMIT 1`,
+        args: [targetUserId, user.id],
+      });
+
+      if (existing.rows.length === 0) {
+        return jsonResponse({ error: 'No existe una solicitud pendiente de este usuario.' }, 404);
+      }
+
+      const rowId = String(existing.rows[0].id);
+      if (action === 'accept') {
+        await client.execute({
+          sql: `UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?`,
+          args: [new Date().toISOString(), rowId],
+        });
+        return jsonResponse({ ok: true, status: 'connected' });
+      }
+
+      await client.execute({
+        sql: 'DELETE FROM friendships WHERE id = ?',
+        args: [rowId],
+      });
+      return jsonResponse({ ok: true, status: 'none' });
+    }
+
+    const deleteFriendMatch = pathname.match(/^\/api\/social\/friends\/([^/]+)$/);
+    if (deleteFriendMatch && method === 'DELETE') {
+      const targetUserId = decodeURIComponent(deleteFriendMatch[1]).trim();
+      await client.execute({
+        sql: `DELETE FROM friendships
+              WHERE (requester_id = ? AND addressee_id = ?)
+                 OR (requester_id = ? AND addressee_id = ?)`,
+        args: [user.id, targetUserId, targetUserId, user.id],
+      });
+      return jsonResponse({ ok: true, status: 'none' });
+    }
+
+    // REAL FEED BACKED BY TURSO
+    if (pathname === '/api/social/feed' && method === 'GET') {
+      const postsRes = await client.execute({
+        sql: `SELECT fp.id, fp.author_id, fp.commentary, fp.plan_snapshot_json, fp.created_at,
+                     u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
+                     u.role_title AS author_role_title, u.institution AS author_institution,
+                     u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                     (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id) AS likes_count,
+                     (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id AND fl.user_id = ?) AS liked_by_me
+              FROM feed_posts fp
+              INNER JOIN users u ON u.id = fp.author_id
+              ORDER BY fp.created_at DESC
+              LIMIT 50`,
+        args: [user.id],
+      });
+
+      const commentsRes = await client.execute({
+        sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
+                     u.name AS author_name, u.handle AS author_handle,
+                     u.avatar_initials AS author_initials, u.avatar_color AS author_color
+              FROM feed_comments fc
+              INNER JOIN users u ON u.id = fc.author_id
+              ORDER BY fc.created_at ASC
+              LIMIT 300`,
+        args: [],
+      });
+
+      const commentsByPost = new Map<string, FeedComment[]>();
+      for (const c of commentsRes.rows) {
+        const postId = String(c.post_id);
+        const list = commentsByPost.get(postId) ?? [];
+        list.push({
+          id: String(c.id),
+          authorId: String(c.author_id),
+          authorName: String(c.author_name),
+          authorHandle: String(c.author_handle),
+          authorInitials: String(c.author_initials || 'PE'),
+          authorColor: String(c.author_color || '#111214'),
+          text: String(c.text),
+          createdAt: formatRelativeTimeEs(String(c.created_at)),
+        });
+        commentsByPost.set(postId, list);
+      }
+
+      const posts: FeedPost[] = [];
+      for (const p of postsRes.rows) {
+        try {
+          const snapshot = JSON.parse(String(p.plan_snapshot_json)) as LessonPlan;
+          const roleMode = (
+            p.author_role_mode === 'estudiante' || p.author_role_mode === 'entrenador'
+              ? p.author_role_mode
+              : 'docente'
+          ) as UserRoleMode;
+          posts.push({
+            id: String(p.id),
+            authorId: String(p.author_id),
+            authorName: String(p.author_name),
+            authorHandle: String(p.author_handle),
+            authorRole: String(p.author_role_title || defaultRoleTitleForMode(roleMode)),
+            authorInstitution: String(p.author_institution || 'PlanEFIcador'),
+            authorInitials: String(p.author_initials || 'PE'),
+            authorColor: String(p.author_color || '#111214'),
+            createdAt: formatRelativeTimeEs(String(p.created_at)),
+            commentary: String(p.commentary || ''),
+            planSnapshot: snapshot,
+            likes: Number(p.likes_count || 0),
+            likedByMe: Number(p.liked_by_me || 0) > 0,
+            savedByMe: false,
+            comments: commentsByPost.get(String(p.id)) ?? [],
+          });
+        } catch {
+          // Skip malformed row
+        }
+      }
+
+      return jsonResponse({ posts });
+    }
+
+    if (pathname === '/api/social/feed' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const rawPlan = body.plan as Partial<LessonPlan> | undefined;
+      if (!rawPlan || !rawPlan.title) {
+        return jsonResponse({ error: 'Selecciona una planificación válida para publicar.' }, 400);
+      }
+      const plan = sanitizePlanPayload({ ...rawPlan, isPublic: true });
+      const commentary =
+        String(body.commentary ?? '').trim().slice(0, 600) ||
+        `Comparto esta planificación de ${plan.level}.`;
+      const postId = `post_${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+
+      await client.batch(
+        [
+          buildUpsertPlanStatement(user.id, plan),
+          {
+            sql: `INSERT INTO feed_posts (id, author_id, plan_id, commentary, plan_snapshot_json, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?)`,
+            args: [postId, user.id, plan.id, commentary, JSON.stringify(plan), now],
+          },
+        ],
+        'write'
+      );
+
+      const post: FeedPost = {
+        id: postId,
+        authorId: user.id,
+        authorName: user.name,
+        authorHandle: user.handle,
+        authorRole: user.roleTitle,
+        authorInstitution: user.institution || 'PlanEFIcador',
+        authorInitials: user.avatarInitials,
+        authorColor: user.avatarColor,
+        createdAt: 'Ahora',
+        commentary,
+        planSnapshot: plan,
+        likes: 0,
+        likedByMe: false,
+        savedByMe: false,
+        comments: [],
+      };
+
+      return jsonResponse({ post }, 201);
+    }
+
+    const feedLikeMatch = pathname.match(/^\/api\/social\/feed\/([^/]+)\/like$/);
+    if (feedLikeMatch && method === 'POST') {
+      const postId = decodeURIComponent(feedLikeMatch[1]).trim();
+      const existing = await client.execute({
+        sql: 'SELECT 1 FROM feed_likes WHERE post_id = ? AND user_id = ? LIMIT 1',
+        args: [postId, user.id],
+      });
+      if (existing.rows.length > 0) {
+        await client.execute({
+          sql: 'DELETE FROM feed_likes WHERE post_id = ? AND user_id = ?',
+          args: [postId, user.id],
+        });
+      } else {
+        await client.execute({
+          sql: 'INSERT INTO feed_likes (post_id, user_id, created_at) VALUES (?, ?, ?)',
+          args: [postId, user.id, new Date().toISOString()],
+        });
+      }
+      const countRes = await client.execute({
+        sql: 'SELECT COUNT(*) AS cnt FROM feed_likes WHERE post_id = ?',
+        args: [postId],
+      });
+      return jsonResponse({
+        postId,
+        likedByMe: existing.rows.length === 0,
+        likes: Number(countRes.rows[0]?.cnt || 0),
+      });
+    }
+
+    const feedCommentMatch = pathname.match(/^\/api\/social\/feed\/([^/]+)\/comments$/);
+    if (feedCommentMatch && method === 'POST') {
+      const postId = decodeURIComponent(feedCommentMatch[1]).trim();
+      const body = await readJsonBody(request);
+      const text = String(body.text ?? '').trim().slice(0, 600);
+      if (!text) {
+        return jsonResponse({ error: 'Escribe un comentario antes de enviar.' }, 400);
+      }
+
+      const postCheck = await client.execute({
+        sql: 'SELECT id FROM feed_posts WHERE id = ? LIMIT 1',
+        args: [postId],
+      });
+      if (postCheck.rows.length === 0) {
+        return jsonResponse({ error: 'Publicación no encontrada.' }, 404);
+      }
+
+      const commentId = `cmt_${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      await client.execute({
+        sql: `INSERT INTO feed_comments (id, post_id, author_id, text, created_at)
+              VALUES (?, ?, ?, ?, ?)`,
+        args: [commentId, postId, user.id, text, now],
+      });
+
+      const comment: FeedComment = {
+        id: commentId,
+        authorId: user.id,
+        authorName: user.name,
+        authorHandle: user.handle,
+        authorInitials: user.avatarInitials,
+        authorColor: user.avatarColor,
+        text,
+        createdAt: 'Ahora',
+      };
+      return jsonResponse({ comment }, 201);
+    }
+
+    // 6. GEMINI ROUTES (TIER-GATED ON SERVER)
+    if (pathname === '/api/gemini/plan' && method === 'POST') {
+      const hasBasicGemini =
+        user.systemRole === 'admin' ||
+        user.subscriptionTier === 'plus' ||
+        user.subscriptionTier === 'pro';
+      if (!hasBasicGemini) {
+        return jsonResponse(
+          { error: 'Las herramientas de Google Gemini requieren Plan PLUS o PRO activado por administración.' },
+          403
+        );
+      }
+
+      const body = await readJsonBody(request);
+      const action = body.action as 'review' | 'suggest' | 'correct' | undefined;
+      const authorized = Boolean(body.authorized);
+      const roleMode = (body.roleMode as UserRoleMode | undefined) ?? user.roleMode;
+      const plan = body.plan as PlanPromptPayload | undefined;
+      const referenceOAs = Array.isArray(body.referenceOAs) ? (body.referenceOAs as ReferenceOA[]) : [];
+
+      if (!authorized) {
+        return jsonResponse(
+          { error: 'Debes autorizar explícitamente el uso de Google Gemini antes de analizar tu planificación.' },
+          403
+        );
+      }
+      if (!action || !['review', 'suggest', 'correct'].includes(action)) {
+        return jsonResponse({ error: 'Acción de análisis inválida.' }, 400);
+      }
+      if (!plan) {
+        return jsonResponse({ error: 'Faltan los datos de la planificación.' }, 400);
+      }
+
+      const ai = getGeminiClient(ctx.env);
+      if (!ai) {
+        return jsonResponse(
+          { error: 'El servicio de Google Gemini no cuenta con una clave configurada en el servidor.' },
+          503
+        );
+      }
+
+      const planPrompt = serializePlanForPrompt(plan, referenceOAs);
+      const modeContext =
+        roleMode === 'estudiante'
+          ? 'El usuario es un ESTUDIANTE de Pedagogía en Educación Física en formación. Sé didáctico, formativo y explica el porqué curricular de cada observación según los Planes de Estudio MINEDUC.'
+          : roleMode === 'entrenador'
+          ? 'El usuario trabaja en MODO ENTRENADOR (academia o club deportivo). Evalúa periodización, progresión de carga (RPE/volumen), prevención de lesiones, densidad motriz y transferencia técnico-táctica.'
+          : 'El usuario es un PROFESOR DE EDUCACIÓN FÍSICA en establecimiento educacional. Sé preciso, práctico, respetuoso y directamente útil para la clase en cancha o gimnasio.';
+
+      if (action === 'review') {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: `Revisa rigurosamente la siguiente planificación contra las Bases Curriculares y Planes de Estudio del nivel declarado.\n\n${planPrompt}`,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
+            systemInstruction: `Eres un especialista en currículum chileno de Educación Física y Salud (MINEDUC, desde Sala Cuna hasta IV° Medio) y metodología del entrenamiento deportivo. ${modeContext}
+Evalúa si la planificación:
+1) "cumple": Cumple un estándar de calidad suficiente, coherente con el nivel, OA, progresión motriz, seguridad y evaluación.
+2) "requiere_complementar": Corresponde al nivel pero tiene vacíos, incoherencias de tiempo/evaluación, falta de progresión o DUA.
+3) "no_corresponde": Las actividades, cargas o exigencias no corresponden al nivel ni a los OA estipulados.
+Responde estrictamente en español de Chile y solo en el esquema JSON solicitado.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                verdict: { type: Type.STRING },
+                verdictLabel: { type: Type.STRING },
+                summary: { type: Type.STRING },
+                curriculumAlignment: { type: Type.STRING },
+                strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+                gaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                missingElements: { type: Type.ARRAY, items: { type: Type.STRING } },
+                baseReference: { type: Type.STRING },
+              },
+              required: [
+                'verdict',
+                'verdictLabel',
+                'summary',
+                'curriculumAlignment',
+                'strengths',
+                'gaps',
+                'missingElements',
+                'baseReference',
+              ],
+            },
+          },
+        });
+        return jsonResponse({ action: 'review', data: JSON.parse((response.text ?? '{}').trim()) });
+      }
+
+      if (action === 'suggest') {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: `Analiza la planificación y entrega sugerencias accionables de mejora metodológica, curricular, de seguridad e inclusión (DUA), detectando también posibles errores.\n\n${planPrompt}`,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+            systemInstruction: `Eres un mentor pedagógico experto en Educación Física y Salud (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
+Entrega entre 3 y 6 sugerencias concretas, priorizadas (alta, media, baja), evitando clichés genéricos y apuntando a cambios reales aplicables en cancha o gimnasio. Responde en español de Chile en el esquema JSON solicitado.`,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                overview: { type: Type.STRING },
+                suggestions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      section: { type: Type.STRING },
+                      issue: { type: Type.STRING },
+                      recommendation: { type: Type.STRING },
+                      priority: { type: Type.STRING },
+                    },
+                    required: ['section', 'issue', 'recommendation', 'priority'],
+                  },
+                },
+              },
+              required: ['overview', 'suggestions'],
+            },
+          },
+        });
+        return jsonResponse({ action: 'suggest', data: JSON.parse((response.text ?? '{}').trim()) });
+      }
+
+      const response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: `Reflexiona sobre las Bases Curriculares del nivel y sobre la forma exacta en que escribe el usuario (su extensión, vocabulario, registro y estilo personal). Luego corrige y mejora la planificación conservando su voz natural y evitando redacción robótica o excesivamente extensa.\n\n${planPrompt}`,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
+          systemInstruction: `Eres un editor pedagógico de Educación Física (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
+REGLA FUNDAMENTAL DE CORRECCIÓN NATURAL:
+- Analiza el estilo de escritura del usuario y MANTÉN ese mismo tono natural.
+- NO reescribas innecesariamente lo que ya está bien ni infles el texto con lenguaje artificial.
+- Corrige errores de alineación curricular, progresión motriz, tiempos, seguridad, inclusión o evaluación.
+Responde en español de Chile y solo en el esquema JSON solicitado.`,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              rationale: { type: Type.STRING },
+              tonePreservationNotes: { type: Type.STRING },
+              correctedFields: {
+                type: Type.OBJECT,
+                properties: {
+                  objetivoClase: { type: Type.STRING },
+                  aptitudesHabilidades: { type: Type.STRING },
+                  actitudes: { type: Type.STRING },
+                  inicio: { type: Type.STRING },
+                  desarrollo: { type: Type.STRING },
+                  cierre: { type: Type.STRING },
+                  evaluacion: { type: Type.STRING },
+                  adaptacionesDUA: { type: Type.STRING },
+                },
+                required: [
+                  'objetivoClase',
+                  'aptitudesHabilidades',
+                  'actitudes',
+                  'inicio',
+                  'desarrollo',
+                  'cierre',
+                  'evaluacion',
+                  'adaptacionesDUA',
+                ],
+              },
+            },
+            required: ['rationale', 'tonePreservationNotes', 'correctedFields'],
+          },
+        },
+      });
+      return jsonResponse({ action: 'correct', data: JSON.parse((response.text ?? '{}').trim()) });
+    }
+
+    if (pathname === '/api/gemini/realtime' && method === 'POST') {
+      const hasRealtimeGemini =
+        user.systemRole === 'admin' || user.subscriptionTier === 'pro';
+      if (!hasRealtimeGemini) {
+        return jsonResponse(
+          { error: 'El asistente Gemini en tiempo real requiere Plan PRO activado por administración.' },
+          403
+        );
+      }
+
+      const body = await readJsonBody(request);
+      const authorized = Boolean(body.authorized);
+      const roleMode = (body.roleMode as UserRoleMode | undefined) ?? user.roleMode;
+      const plan = body.plan as PlanPromptPayload | undefined;
+      const referenceOAs = Array.isArray(body.referenceOAs) ? (body.referenceOAs as ReferenceOA[]) : [];
+      const activeField = typeof body.activeField === 'string' ? body.activeField : '';
+
+      if (!authorized) {
+        return jsonResponse(
+          { error: 'Autoriza primero a Google Gemini para activar el asistente en tiempo real.' },
+          403
+        );
+      }
+      if (!plan) {
+        return jsonResponse({ error: 'Faltan los datos de la planificación.' }, 400);
+      }
+
+      const ai = getGeminiClient(ctx.env);
+      if (!ai) {
+        return jsonResponse(
+          { error: 'El servicio de Google Gemini no cuenta con una clave configurada en el servidor.' },
+          503
+        );
+      }
+
+      const planPrompt = serializePlanForPrompt(plan, referenceOAs);
+      const modeContext =
+        roleMode === 'entrenador'
+          ? 'Modo Entrenador Deportivo: prioriza carga RPE, densidad de estímulos, prevención de lesiones y especificidad técnico-táctica.'
+          : roleMode === 'estudiante'
+          ? 'Modo Estudiante de Pedagogía: sugiere mejoras claras y formativas alineadas a MINEDUC.'
+          : 'Modo Docente escolar MINEDUC: prioriza alineación con OA, tiempos de sesión, inclusión DUA y seguridad.';
+
+      const response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: `El usuario está escribiendo su planificación en vivo${activeField ? ` (editando actualmente: ${activeField})` : ''}. Entrega un pulso breve y entre 2 y 3 cambios puntuales listos para aplicar con un clic.\n\n${planPrompt}`,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction: `Eres un asistente en tiempo real para profesores de Educación Física y entrenadores en Chile. ${modeContext}
+REGLAS ESTRICTAS:
+- Sé ultra conciso: cada motivo máximo 1 oración corta.
+- Cada sugerencia debe apuntar a uno de estos campos exactos: objetivoClase, aptitudesHabilidades, inicio, desarrollo, cierre, evaluacion, adaptacionesDUA.
+- "suggestedText" debe ser el texto concreto mejorado y listo para reemplazar ese campo manteniendo el tono del usuario.
+- Responde solo en español de Chile en el esquema JSON pedido.`,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              pulseSummary: { type: Type.STRING },
+              coherenceLevel: { type: Type.STRING },
+              liveTips: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    field: { type: Type.STRING },
+                    fieldLabel: { type: Type.STRING },
+                    reason: { type: Type.STRING },
+                    suggestedText: { type: Type.STRING },
+                  },
+                  required: ['id', 'field', 'fieldLabel', 'reason', 'suggestedText'],
+                },
+              },
+            },
+            required: ['pulseSummary', 'coherenceLevel', 'liveTips'],
+          },
+        },
+      });
+      return jsonResponse({ data: JSON.parse((response.text ?? '{}').trim()) });
+    }
+
+    return jsonResponse({ error: 'Ruta API no encontrada.' }, 404);
+  } catch (err: unknown) {
+    console.error('API Error:', err);
+    const errorObj = err as { status?: number; message?: string };
+    const status = typeof errorObj?.status === 'number' && errorObj.status >= 400 && errorObj.status < 600
+      ? errorObj.status
+      : 500;
+    return jsonResponse(
+      { error: status === 429 ? 'Límite temporal alcanzado. Intenta en unos segundos.' : 'No se pudo completar la solicitud.' },
+      status
+    );
+  }
+}

@@ -1,0 +1,358 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Copy,
+  Download,
+  FilePlus2,
+  FileSpreadsheet,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { EDUCATION_LEVELS } from '../data/curriculum';
+import { Course, EducationLevel, LessonPlan } from '../types';
+import { filterLessonPlans } from '../utils/curriculumLogic';
+import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
+import { getCourseTheme } from '../utils/themeTokens';
+
+interface PlansLibraryViewProps {
+  plans: LessonPlan[];
+  courses: Course[];
+  onOpenPlan: (planId: string) => void;
+  onStartNewPlan: () => void;
+  onDuplicatePlan: (planId: string) => void;
+  onDeletePlan: (planId: string) => void;
+}
+
+export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
+  plans,
+  courses,
+  onOpenPlan,
+  onStartNewPlan,
+  onDuplicatePlan,
+  onDeletePlan,
+}) => {
+  const [query, setQuery] = useState('');
+  const [courseId, setCourseId] = useState('todos');
+  const [level, setLevel] = useState<EducationLevel | 'todos'>('todos');
+  const [oaCode, setOaCode] = useState('');
+  const [dateFilter, setDateFilter] = useState<'todas' | 'con_fecha' | 'sin_fecha'>('todas');
+  const [groupBy, setGroupBy] = useState<'none' | 'course' | 'unit'>('none');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const courseNameMap = useMemo(
+    () => new Map(courses.map((c) => [c.id, c.name])),
+    [courses]
+  );
+  const courseIdxMap = useMemo(
+    () => new Map(courses.map((c, idx) => [c.id, idx])),
+    [courses]
+  );
+
+  const filteredPlans = useMemo(
+    () =>
+      filterLessonPlans(plans, {
+        query,
+        courseId,
+        level,
+        oaCode,
+        dateFilter,
+      }).sort((a, b) => (b.date || '0000').localeCompare(a.date || '0000') || b.updatedAt.localeCompare(a.updatedAt)),
+    [plans, query, courseId, level, oaCode, dateFilter]
+  );
+
+  const grouped = useMemo(() => {
+    if (groupBy === 'none') {
+      return [{ label: 'Todas las planificaciones', items: filteredPlans }];
+    }
+    const map = new Map<string, LessonPlan[]>();
+    for (const plan of filteredPlans) {
+      const key =
+        groupBy === 'course'
+          ? courseNameMap.get(plan.courseId) || `${plan.level} (Sin curso)`
+          : plan.unidad || 'Sin unidad asignada';
+      const arr = map.get(key) ?? [];
+      arr.push(plan);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).map(([label, items]) => ({ label, items }));
+  }, [filteredPlans, groupBy, courseNameMap]);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
+          {(
+            [
+              ['none', 'Todas'],
+              ['course', 'Por Curso'],
+              ['unit', 'Por Unidad'],
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setGroupBy(mode)}
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                groupBy === mode
+                  ? 'bg-[#111214] text-white shadow-xs'
+                  : 'text-[#6B7280] hover:text-[#111214]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={filteredPlans.length === 0}
+            onClick={() => exportPlansToExcel(filteredPlans, courses, 'biblioteca-planificaciones')}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50 whitespace-nowrap"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+            Exportar Excel ({filteredPlans.length})
+          </button>
+          <button
+            type="button"
+            onClick={onStartNewPlan}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+          >
+            <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Nueva Planificación
+          </button>
+        </div>
+      </div>
+
+      {/* Filters Panel */}
+      <section className="rounded-[26px] bg-[#F6F7F9] p-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+          <div className="md:col-span-4">
+            <label htmlFor="lib-search" className="block text-[11px] font-medium text-[#6B7280]">
+              Buscar por título, unidad o contenido
+            </label>
+            <div className="relative mt-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" aria-hidden="true" />
+              <input
+                id="lib-search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar planificación..."
+                className="w-full rounded-2xl bg-white py-2.5 pl-10 pr-3 text-sm text-[#111214] focus:outline-2 focus:outline-[#111214]"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="lib-course" className="block text-[11px] font-medium text-[#6B7280]">
+              Curso
+            </label>
+            <select
+              id="lib-course"
+              value={courseId}
+              onChange={(e) => setCourseId(e.target.value)}
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+            >
+              <option value="todos">Todos los cursos</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="lib-level" className="block text-[11px] font-medium text-[#6B7280]">
+              Nivel
+            </label>
+            <select
+              id="lib-level"
+              value={level}
+              onChange={(e) => setLevel(e.target.value as EducationLevel | 'todos')}
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+            >
+              <option value="todos">Todos</option>
+              {EDUCATION_LEVELS.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="lib-oa" className="block text-[11px] font-medium text-[#6B7280]">
+              Código OA
+            </label>
+            <input
+              id="lib-oa"
+              type="text"
+              value={oaCode}
+              onChange={(e) => setOaCode(e.target.value)}
+              placeholder="Ej. EF05 OA 01"
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 font-mono text-xs text-[#111214]"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="lib-date-mode" className="block text-[11px] font-medium text-[#6B7280]">
+              Fecha
+            </label>
+            <select
+              id="lib-date-mode"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value as 'todas' | 'con_fecha' | 'sin_fecha')}
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+            >
+              <option value="todas">Todas</option>
+              <option value="con_fecha">Con fecha</option>
+              <option value="sin_fecha">Sin fecha</option>
+            </select>
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs text-[#6B7280] tabular-nums">
+          Mostrando <strong className="text-[#111214]">{filteredPlans.length}</strong> de {plans.length} planificaciones guardadas localmente
+        </p>
+      </section>
+
+      {/* Plans List */}
+      {filteredPlans.length === 0 ? (
+        <div className="rounded-[28px] border border-dashed border-[#E5E7EB] bg-[#F6F7F9] p-10 text-center">
+          <p className="text-sm font-semibold text-[#111214]">
+            No hay planificaciones que coincidan con estos filtros.
+          </p>
+          <button
+            type="button"
+            onClick={onStartNewPlan}
+            className="mt-4 rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white"
+          >
+            Crear nueva planificación
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-6" data-testid="plans-library-list">
+          {grouped.map((group) => (
+            <section key={group.label} className="space-y-3">
+              {groupBy !== 'none' && (
+                <h2 className="font-display text-sm font-semibold text-[#111214] px-1">
+                  {group.label}{' '}
+                  <span className="font-mono text-xs font-normal text-[#8E929B]">
+                    ({group.items.length})
+                  </span>
+                </h2>
+              )}
+
+              <div className="space-y-2.5">
+                {group.items.map((plan) => {
+                  const cIdx = plan.courseId ? courseIdxMap.get(plan.courseId) ?? 0 : 2;
+                  const theme = getCourseTheme(cIdx);
+                  return (
+                    <div
+                      key={plan.id}
+                      className="flex flex-col gap-3 rounded-[22px] border border-[#ECEEF2] bg-white p-4 sm:flex-row sm:items-center sm:justify-between hover:border-[#111214]/25 transition-colors"
+                    >
+                      <div className="flex items-stretch gap-3.5 min-w-0 flex-1">
+                        <span
+                          className={`w-1 shrink-0 rounded-full ${theme.accentBar}`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${theme.softBg} ${theme.softText}`}>
+                              {courseNameMap.get(plan.courseId) || plan.level}
+                            </span>
+                            <span className="rounded-lg bg-[#F4F5F7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111214]">
+                              {plan.oaCodes.join(', ') || 'Sin OA'}
+                            </span>
+                            <span className="font-mono text-[11px] text-[#8E929B] tabular-nums">
+                              {plan.date || 'Sin fecha'}
+                            </span>
+                            <span className="rounded-lg bg-[#EEF0F3] px-2 py-0.5 text-[10px] font-medium capitalize text-[#4B5563]">
+                              {plan.status}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onOpenPlan(plan.id)}
+                            className="mt-1.5 text-left font-display text-[15px] font-semibold text-[#111214] hover:underline"
+                          >
+                            {plan.title || 'Planificación sin título'}
+                          </button>
+                          {plan.unidad && (
+                            <p className="mt-0.5 text-xs text-[#6B7280] truncate">{plan.unidad}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onOpenPlan(plan.id)}
+                          className="rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Exportar ${plan.title} a PDF`}
+                          onClick={() => exportPlanToPDF(plan, courseNameMap.get(plan.courseId))}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                          title="Exportar PDF"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Duplicar ${plan.title}`}
+                          onClick={() => onDuplicatePlan(plan.id)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                          title="Duplicar"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        {confirmDeleteId === plan.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeletePlan(plan.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="rounded-full bg-[#F26666] px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-full px-2.5 py-1.5 text-xs text-[#6B7280]"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Eliminar ${plan.title}`}
+                            onClick={() => setConfirmDeleteId(plan.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                            title="Eliminar"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
