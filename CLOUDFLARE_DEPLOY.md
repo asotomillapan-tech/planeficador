@@ -1,6 +1,6 @@
-# Despliegue de PlanEFIcador en Cloudflare Pages
+# Despliegue de PlanEFIcador en Cloudflare Workers
 
-PlanEFIcador está listo para desplegarse en **Cloudflare Pages** con **Cloudflare Pages Functions** (`/functions/api/[[path]].ts`) conectado directamente a **Turso** mediante `@libsql/client/web`.
+PlanEFIcador está configurado para desplegarse en **Cloudflare Workers con Static Assets** (`wrangler.toml` + `server/cloudflareWorker.ts`), sirviendo el frontend SPA desde `./dist` y la API `/api/*` conectada a **Turso** mediante `@libsql/client/web`.
 
 ## 1. Requisitos previos
 
@@ -9,16 +9,14 @@ PlanEFIcador está listo para desplegarse en **Cloudflare Pages** con **Cloudfla
 - Base de datos creada en **Turso** (`TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`).
 - Clave de **Google Gemini** (`GEMINI_API_KEY`) para cuentas con plan **Plus** o **Pro**.
 
-## 2. Despliegue automático desde Git (recomendado)
+## 2. Despliegue automático desde Git (Cloudflare Workers Builds)
 
-1. En **Cloudflare Dashboard**, ve a **Workers & Pages → Create → Pages → Connect to Git**.
+1. En **Cloudflare Dashboard**, ve a **Workers & Pages → Create → Import a repository**.
 2. Selecciona el repositorio de **PlanEFIcador**.
-3. Configura el build:
-   - **Framework preset**: `Vite` (o `None`)
+3. Configura los comandos:
    - **Build command**: `npm run build`
-   - **Build output directory**: `dist`
-4. En **Settings → Functions → Compatibility flags**, asegúrate de tener habilitado `nodejs_compat` (ya declarado en `wrangler.toml`).
-5. En **Settings → Environment variables (Production y Preview)** agrega los siguientes **Secrets** (cifrados):
+   - **Deploy command**: `npx wrangler deploy`
+4. En **Settings → Variables and Secrets** agrega los siguientes **Secrets** (cifrados):
 
 | Variable | Obligatoria | Descripción |
 | --- | --- | --- |
@@ -27,22 +25,21 @@ PlanEFIcador está listo para desplegarse en **Cloudflare Pages** con **Cloudfla
 | `GEMINI_API_KEY` | Para Plus/Pro | API Key de Gemini para funciones de IA |
 | `ADMIN_INITIAL_PASSWORD` | Opcional | Contraseña inicial de administrador si deseas sobrescribir el valor por defecto |
 
-6. Guarda y lanza el despliegue (**Save and Deploy**).
+5. Guarda y lanza el despliegue (**Save and Deploy**).
 
 ## 3. Despliegue manual con Wrangler CLI
 
 ```bash
 npm install
-npm run build
-npx wrangler pages deploy dist --project-name planeficador
+npm run deploy:cloudflare
 ```
 
 Para configurar los secrets por terminal:
 
 ```bash
-npx wrangler pages secret put TURSO_DATABASE_URL --project-name planeficador
-npx wrangler pages secret put TURSO_AUTH_TOKEN --project-name planeficador
-npx wrangler pages secret put GEMINI_API_KEY --project-name planeficador
+npx wrangler secret put TURSO_DATABASE_URL
+npx wrangler secret put TURSO_AUTH_TOKEN
+npx wrangler secret put GEMINI_API_KEY
 ```
 
 ## 4. Rutas y verificación post-despliegue
@@ -50,5 +47,5 @@ npx wrangler pages secret put GEMINI_API_KEY --project-name planeficador
 - **Inicio promocional**: `/`
 - **Ingreso y registro `@ufromail.cl`**: `/login` y `/registro`
 - **Perfiles públicos compartibles**: `/u/<usuario>` (sin necesidad de iniciar sesión)
-- **Panel administrador (activar planes Plus / Pro)**: `/app/admin` (solo `a.sotomillapan@gmail.com`)
+- **Panel administrador (cuentas y keys)**: `/app/admin` (solo `a.sotomillapan@gmail.com`)
 - **Estado de la API y base de datos**: `/api/health`

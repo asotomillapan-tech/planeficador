@@ -1,0 +1,88 @@
+import { createClient } from '@libsql/client/web';
+import type { Client } from '@libsql/client';
+import { handleApiRequest, type ApiEnv } from './coreApi.ts';
+
+interface AssetsFetcher {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+export interface CloudflareWorkerEnv extends ApiEnv {
+  ASSETS?: AssetsFetcher;
+  TURSO_DATABASE_URL?: string;
+  TURSO_AUTH_TOKEN?: string;
+  GEMINI_API_KEY?: string;
+  ADMIN_INITIAL_PASSWORD?: string;
+}
+
+function normalizeTursoWebUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (trimmed.startsWith('libsql://')) {
+    return `https://${trimmed.slice('libsql://'.length)}`;
+  }
+  return trimmed;
+}
+
+function createTursoWebClient(env: CloudflareWorkerEnv): Client {
+  const rawUrl = env.TURSO_DATABASE_URL?.trim() || '';
+  const authToken = env.TURSO_AUTH_TOKEN?.trim() || '';
+
+  if (!rawUrl || !authToken) {
+    throw new Error(
+      'Faltan variables TURSO_DATABASE_URL y TURSO_AUTH_TOKEN en Cloudflare Workers Secrets.'
+    );
+  }
+
+  return createClient({
+    url: normalizeTursoWebUrl(rawUrl),
+    authToken,
+  }) as unknown as Client;
+}
+
+export default {
+  async fetch(request: Request, env: CloudflareWorkerEnv): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      if (!env.TURSO_DATABASE_URL?.trim() || !env.TURSO_AUTH_TOKEN?.trim()) {
+        return new Response(
+          JSON.stringify({
+            error:
+              'Configuración pendiente en Cloudflare: define TURSO_DATABASE_URL y TURSO_AUTH_TOKEN en Settings → Variables and Secrets.',
+          }),
+          {
+            status: 503,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          }
+        );
+      }
+
+      const clientIp =
+        request.headers.get('CF-Connecting-IP') ||
+        request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+        'unknown';
+
+      const db = createTursoWebClient(env);
+
+      return handleApiRequest(request, {
+        getDb: () => db,
+        storageEngine: 'turso',
+        env: {
+          GEMINI_API_KEY: env.GEMINI_API_KEY,
+          ADMIN_INITIAL_PASSWORD: env.ADMIN_INITIAL_PASSWORD,
+          TURSO_DATABASE_URL: env.TURSO_DATABASE_URL,
+          TURSO_AUTH_TOKEN: env.TURSO_AUTH_TOKEN,
+        },
+        clientIp,
+      });
+    }
+
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+
+    return new Response('Not Found', { status: 404 });
+  },
+};

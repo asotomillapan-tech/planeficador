@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import type { Client } from '@libsql/client';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -73,6 +74,7 @@ const ALLOWED_AVATAR_COLORS = new Set([
 const attemptBuckets = new Map<string, { count: number; resetAt: number }>();
 const initializedClients = new WeakSet<Client>();
 const initPromises = new WeakMap<Client, Promise<void>>();
+const initializedTursoUrls = new Set<string>();
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -190,7 +192,10 @@ function formatRelativeTimeEs(iso: string): string {
 }
 
 export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<void> {
-  if (initializedClients.has(client)) return;
+  const tursoUrlKey = (env.TURSO_DATABASE_URL || '').trim();
+  if (initializedClients.has(client) || (tursoUrlKey && initializedTursoUrls.has(tursoUrlKey))) {
+    return;
+  }
   const existing = initPromises.get(client);
   if (existing) {
     await existing;
@@ -345,6 +350,9 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
 
     await ensureAdminBootstrap(client, env);
     initializedClients.add(client);
+    if (tursoUrlKey) {
+      initializedTursoUrls.add(tursoUrlKey);
+    }
   })();
 
   initPromises.set(client, run);
