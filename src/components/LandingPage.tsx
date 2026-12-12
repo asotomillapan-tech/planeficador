@@ -652,7 +652,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
 
                 <button
                   type="button"
-                  onClick={() => onEnterApp({ authMode: 'register' })}
+                  onClick={() =>
+                    onEnterApp({
+                      authMode: 'register',
+                      targetPath: p.tier === 'free' ? '/app' : '/app/planes',
+                    })
+                  }
                   className={`mt-6 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition-colors ${p.ctaBg}`}
                 >
                   <span>{p.ctaLabel}</span>

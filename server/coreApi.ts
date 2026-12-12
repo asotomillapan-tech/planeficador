@@ -111,6 +111,8 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
     },
   });
 }
@@ -1886,7 +1888,7 @@ export async function handleApiRequest(
 
       if (requestedRole === 'entrenador' && nextTier !== 'pro') {
         return jsonResponse(
-          { error: 'El Modo Entrenador requiere Plan PRO activado por administración.' },
+          { error: 'El Modo Entrenador requiere tener Plan PRO activo.' },
           403
         );
       }
@@ -2047,10 +2049,28 @@ export async function handleApiRequest(
         nextTier
       );
 
-      await client.execute({
-        sql: 'UPDATE users SET subscription_tier = ?, role_mode = ?, updated_at = ? WHERE id = ?',
-        args: [nextTier, nextRole, new Date().toISOString(), targetId],
-      });
+      const now = new Date().toISOString();
+      if (validTier) {
+        const nextSubStatus: SubscriptionStatus = nextTier === 'free' ? 'none' : 'active';
+        const nextSubProvider: SubscriptionProvider | null = nextTier === 'free' ? null : 'admin';
+        await client.execute({
+          sql: `UPDATE users
+                SET subscription_tier = ?,
+                    role_mode = ?,
+                    subscription_status = ?,
+                    subscription_provider = ?,
+                    subscription_renews_at = NULL,
+                    subscription_auto_renew = 0,
+                    updated_at = ?
+                WHERE id = ?`,
+          args: [nextTier, nextRole, nextSubStatus, nextSubProvider, now, targetId],
+        });
+      } else {
+        await client.execute({
+          sql: 'UPDATE users SET role_mode = ?, updated_at = ? WHERE id = ?',
+          args: [nextRole, now, targetId],
+        });
+      }
 
       return jsonResponse({ ok: true, id: targetId, subscriptionTier: nextTier, roleMode: nextRole });
     }
@@ -2877,7 +2897,15 @@ export async function handleApiRequest(
               args: [redemptionId, codeId, user.id, kind, targetTier, discountPercent, now],
             },
             {
-              sql: `UPDATE users SET subscription_tier = ?, role_mode = ?, updated_at = ? WHERE id = ?`,
+              sql: `UPDATE users
+                    SET subscription_tier = ?,
+                        role_mode = ?,
+                        subscription_status = 'active',
+                        subscription_provider = 'promo_key',
+                        subscription_renews_at = NULL,
+                        subscription_auto_renew = 0,
+                        updated_at = ?
+                    WHERE id = ?`,
               args: [nextTier, nextRole, now, user.id],
             },
           ],
@@ -2901,11 +2929,22 @@ export async function handleApiRequest(
         redeemedAt: now,
       };
 
-      const updatedUser: AuthUser = {
-        ...user,
-        subscriptionTier: nextTier,
-        roleMode: nextRole,
-      };
+      const updatedUser: AuthUser =
+        kind === 'activate_plan'
+          ? {
+              ...user,
+              subscriptionTier: nextTier,
+              roleMode: nextRole,
+              subscriptionStatus: 'active',
+              subscriptionProvider: 'promo_key',
+              subscriptionRenewsAt: null,
+              subscriptionAutoRenew: false,
+            }
+          : {
+              ...user,
+              subscriptionTier: nextTier,
+              roleMode: nextRole,
+            };
 
       const planLabel = targetTier === 'pro' ? 'PRO' : 'PLUS';
       const message =
@@ -3252,6 +3291,14 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'Selecciona una planificación válida para publicar.' }, 400);
       }
       const plan = sanitizePlanPayload({ ...rawPlan, isPublic: true });
+      const ownerCheck = await client.execute({
+        sql: 'SELECT user_id FROM lesson_plans WHERE id = ? LIMIT 1',
+        args: [plan.id],
+      });
+      if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
+        const userPrefix = user.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12);
+        plan.id = `${userPrefix}_${crypto.randomUUID()}`.slice(0, 120);
+      }
       const commentary =
         String(body.commentary ?? '').trim().slice(0, 600) ||
         `Comparto esta planificación de ${plan.level}.`;
@@ -3294,6 +3341,13 @@ export async function handleApiRequest(
     const feedLikeMatch = pathname.match(/^\/api\/social\/feed\/([^/]+)\/like$/);
     if (feedLikeMatch && method === 'POST') {
       const postId = decodeURIComponent(feedLikeMatch[1]).trim();
+      const postExists = await client.execute({
+        sql: 'SELECT id FROM feed_posts WHERE id = ? LIMIT 1',
+        args: [postId],
+      });
+      if (postExists.rows.length === 0) {
+        return jsonResponse({ error: 'Publicación no encontrada.' }, 404);
+      }
       const existing = await client.execute({
         sql: 'SELECT 1 FROM feed_likes WHERE post_id = ? AND user_id = ? LIMIT 1',
         args: [postId, user.id],
@@ -3366,8 +3420,15 @@ export async function handleApiRequest(
         user.subscriptionTier === 'pro';
       if (!hasBasicGemini) {
         return jsonResponse(
-          { error: 'Las herramientas de Google Gemini requieren Plan PLUS o PRO activado por administración.' },
+          { error: 'Las herramientas de Google Gemini requieren tener Plan PLUS o PRO activo.' },
           403
+        );
+      }
+
+      if (!checkRateLimit(`gemini_plan:${user.id}:${ctx.clientIp}`, 35)) {
+        return jsonResponse(
+          { error: 'Has alcanzado el límite temporal de análisis con Gemini. Espera unos minutos.' },
+          429
         );
       }
 
@@ -3535,8 +3596,15 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
         user.systemRole === 'admin' || user.subscriptionTier === 'pro';
       if (!hasRealtimeGemini) {
         return jsonResponse(
-          { error: 'El asistente Gemini en tiempo real requiere Plan PRO activado por administración.' },
+          { error: 'El asistente Gemini en tiempo real requiere tener Plan PRO activo.' },
           403
+        );
+      }
+
+      if (!checkRateLimit(`gemini_realtime:${user.id}:${ctx.clientIp}`, 60)) {
+        return jsonResponse(
+          { error: 'Has alcanzado el límite temporal del asistente en tiempo real. Espera unos minutos.' },
+          429
         );
       }
 

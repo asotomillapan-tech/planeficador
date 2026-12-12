@@ -10,28 +10,28 @@ interface PrivacyPolicyPageProps {
 const SECTIONS = [
   {
     num: '01',
-    title: 'Guardado local en tu dispositivo',
-    text: 'Hoy tus planificaciones, cursos, notas, calendario, perfil y chats colaborativos se guardan únicamente en el almacenamiento local de tu navegador. Ningún tercero accede a estos archivos.',
+    title: 'Sincronización en la nube y almacenamiento local',
+    text: 'Tu cuenta, perfil, planificaciones, amistades, feed público e historial de suscripciones se guardan de forma segura en la base de datos en la nube (Turso). Tus cursos, calificaciones, calendario y borradores colaborativos se almacenan localmente en tu navegador.',
   },
   {
     num: '02',
     title: 'Uso autorizado de Google Gemini',
-    text: 'La revisión y mejora con Google Gemini solo se ejecuta cuando activas la casilla de autorización y presionas un botón de análisis. Solo se envía el texto de esa planificación.',
+    text: 'La revisión, sugerencias, corrección y autocompletado con Google Gemini solo se ejecutan cuando activas la autorización explícita en el Planificador. Únicamente se envía el texto de la planificación activa para ese análisis.',
   },
   {
     num: '03',
-    title: 'Planificaciones públicas y comunidad',
-    text: 'Tú decides qué planificaciones mostrar en tu perfil público o en el feed comunitario. Tus listas de cursos, RUT y calificaciones de estudiantes permanecen siempre privadas.',
+    title: 'Planificaciones públicas y privacidad estudiantil',
+    text: 'Tú decides qué planificaciones mostrar en tu perfil público (/u/) o en el feed comunitario. Tus listas de cursos, asistencia y calificaciones de estudiantes permanecen siempre privadas en tu dispositivo.',
   },
   {
     num: '04',
-    title: 'Futuras cuentas y sincronización',
-    text: 'Cuando habilitemos cuentas en la nube y colaboración en tiempo real, te pediremos consentimiento explícito antes de sincronizar datos fuera de tu dispositivo.',
+    title: 'Suscripciones y pagos seguros',
+    text: 'Los pagos mensuales con tarjeta o débito se procesan directamente en la plataforma certificada de Mercado Pago. PlanEFIcador nunca almacena ni tiene acceso a los números de tu tarjeta ni códigos de seguridad.',
   },
   {
     num: '05',
-    title: 'Control total y exportación',
-    text: 'Puedes exportar tus planificaciones y libros de curso a PDF o Excel en cualquier momento, o borrar todos los datos locales desde la configuración de tu navegador.',
+    title: 'Control total, exportación y eliminación',
+    text: 'Puedes exportar tus planificaciones y libros de curso a PDF o Excel en cualquier momento, cancelar la renovación automática de tu plan cuando quieras o solicitar la eliminación de tu cuenta.',
   },
 ];
 

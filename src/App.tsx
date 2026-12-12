@@ -227,6 +227,13 @@ export default function App() {
   }, [state]);
 
   useEffect(() => {
+    if (!authUser && inAppShell) {
+      const fullTarget = `${location.pathname}${location.search}`;
+      setPendingTargetPath(fullTarget || APP_ROUTES.home);
+    }
+  }, [authUser, inAppShell, location.pathname, location.search]);
+
+  useEffect(() => {
     if (!inAppShell || !authUser || authUser.mustChangePassword) return;
     const params = new URLSearchParams(location.search);
     const forcedTour = params.get('tour') === '1';
@@ -393,6 +400,7 @@ export default function App() {
     setActivePlan(createBlankPlan(clean.templates[0], undefined, clean.useCalendarDates));
     setSelectedCourseId('');
     setActiveCollabRoomId('');
+    setPendingTargetPath(APP_ROUTES.home);
     setAuthUser(null);
     navigate(LOGIN_ROUTE, { replace: true });
   }, [navigate]);
@@ -901,11 +909,11 @@ export default function App() {
               onClick={() => navigateToTab('home')}
               className="flex items-center gap-2 text-left focus-visible:outline-2 rounded-lg"
             >
-              <span className="font-display text-xl sm:text-[26px] font-semibold tracking-tight text-[#111214] whitespace-nowrap">
+              <h1 className="font-display text-xl sm:text-[26px] font-semibold tracking-tight text-[#111214] whitespace-nowrap">
                 {state.roleMode === 'entrenador' && activeTab === 'courses'
                   ? 'Planteles'
                   : TAB_TITLES[activeTab]}
-              </span>
+              </h1>
             </button>
             <span className="hidden sm:inline font-display text-base font-normal text-[#8E929B] whitespace-nowrap">
               {formatShortSpanishDate(todayISO)}
@@ -1122,7 +1130,7 @@ export default function App() {
                           title={
                             caps.canUseCoachMode
                               ? 'Activar modo Entrenador'
-                              : 'Requiere Plan PRO (activación solo por administrador)'
+                              : 'Requiere Plan PRO activo'
                           }
                           onClick={() => handleSetRoleMode('entrenador')}
                           className={`inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${

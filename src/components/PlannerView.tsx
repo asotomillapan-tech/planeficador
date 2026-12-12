@@ -625,7 +625,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 type="text"
                 value={draft.title}
                 onChange={(e) => updateField('title', e.target.value)}
-                placeholder="Título de la clase o sesión (ej. Habilidades motrices en juegos reducidos)"
+                placeholder="Título de la clase o sesión..."
                 className="w-full border-0 bg-transparent font-display text-xl font-bold text-[#111214] placeholder:text-[#9CA3AF] focus:outline-none sm:text-2xl"
               />
 
@@ -1149,7 +1149,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               <p className="text-xs leading-relaxed text-[#525866]">
-                En tu cuenta gratuita puedes redactar, guardar en la nube y exportar a PDF/Excel. Los planes <strong>Plus</strong> y <strong>Pro</strong> con Google Gemini son activados únicamente por administración.
+                En tu cuenta gratuita puedes redactar, guardar en la nube y exportar a PDF/Excel. Activa <strong>Plus ($1.990/mes)</strong> o <strong>Pro ($2.990/mes)</strong> para revisar, sugerir y corregir con Google Gemini.
               </p>
 
               <div className="space-y-2">
@@ -1158,7 +1158,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onClick={onOpenPricing}
                   className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-white hover:bg-[#24262C] transition-colors"
                 >
-                  Ver detalle de planes →
+                  Ver planes mensuales →
                 </button>
               </div>
             </section>

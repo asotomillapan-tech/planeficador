@@ -65,7 +65,7 @@ export const UpgradeGate: React.FC<UpgradeGateProps> = ({
           onClick={onOpenPricing}
           className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#111214] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#24262C]"
         >
-          <span>Canjear código o ver planes</span>
+          <span>Suscribirme o ver planes</span>
         </button>
 
         {isAdmin && onOpenAdminPanel && (
@@ -81,7 +81,7 @@ export const UpgradeGate: React.FC<UpgradeGateProps> = ({
       </div>
 
       <p className="mt-4 text-[11px] text-[#8E929B]">
-        Si tienes una Key de activación emitida por administración, puedes canjearla directamente en la sección Planes.
+        Valor de lanzamiento mensual: Plus $1.990/mes y Pro $2.990/mes vía Mercado Pago, transferencia o código promocional.
       </p>
     </section>
   );

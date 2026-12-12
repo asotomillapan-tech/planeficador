@@ -15,6 +15,12 @@ async function createServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
   try {
     await ensureDatabaseReady(getDbClient(), process.env);
     console.log(`PlanEFIcador database ready (engine: ${getStorageEngine()})`);
@@ -26,7 +32,8 @@ async function createServer() {
   // (shared identically with Cloudflare Pages Functions)
   app.all('/api/*', async (req, res) => {
     try {
-      const origin = `http://${req.headers.host || `localhost:${PORT}`}`;
+      const protocol = req.protocol === 'https' ? 'https' : 'http';
+      const origin = `${protocol}://${req.headers.host || `localhost:${PORT}`}`;
       const targetUrl = new URL(req.originalUrl, origin);
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) {
