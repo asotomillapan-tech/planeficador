@@ -73,10 +73,16 @@ const COMPARISON_ROWS: Array<{
     pro: 'Incluido',
   },
   {
-    feature: 'Planificador sincronizado en Turso (PDF y Excel)',
-    free: 'Incluido (sin IA)',
+    feature: 'Motor Pedagógico Local + Autocompletado (0 tokens)',
+    free: 'Ilimitado gratis',
+    plus: 'Ilimitado gratis',
+    pro: 'Ilimitado gratis',
+  },
+  {
+    feature: 'Planificador sincronizado en la nube (PDF y Excel)',
+    free: 'Incluido',
     plus: 'Incluido + Gemini',
-    pro: 'Incluido + Gemini en vivo',
+    pro: 'Incluido + Gemini avanzado',
   },
   {
     feature: 'Roles disponibles',
@@ -109,16 +115,16 @@ const COMPARISON_ROWS: Array<{
     pro: 'Incluido',
   },
   {
-    feature: 'Revisión, sugerencias y corrector Gemini',
-    free: 'No incluido',
-    plus: 'Bajo autorización',
-    pro: 'Bajo autorización',
+    feature: 'Tokens mensuales IA (Revisión, Sugerencias y Corrector Gemini)',
+    free: '0 tokens (solo Motor Local)',
+    plus: '150.000 tokens/mes (~35 análisis)',
+    pro: '500.000 tokens/mes (~120 análisis)',
   },
   {
-    feature: 'Asistente Gemini en tiempo real',
+    feature: 'Pulso IA avanzado bajo demanda + caché inteligente',
     free: 'No incluido',
-    plus: 'No incluido',
-    pro: 'Autocompletado inline + mejoras en vivo',
+    plus: 'Caché 0 tokens incluido',
+    pro: 'Pulso IA + caché 0 tokens',
   },
   {
     feature: 'Modo Entrenador (RPE, cargas, planteles)',

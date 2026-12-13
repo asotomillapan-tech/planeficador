@@ -33,6 +33,130 @@ export const CURRICULUM_SUBJECTS: CurriculumSubject[] = [
   'Entrenamiento Deportivo',
 ];
 
+export const LEVEL_SUBJECTS_CATALOG: Record<EducationLevel, CurriculumSubject[]> = {
+  'Sala Cuna': ['Corporalidad y Movimiento'],
+  'Nivel Medio': ['Corporalidad y Movimiento'],
+  'Transición (NT1-NT2)': ['Corporalidad y Movimiento'],
+  '1° Básico': ['Educación Física y Salud'],
+  '2° Básico': ['Educación Física y Salud'],
+  '3° Básico': ['Educación Física y Salud'],
+  '4° Básico': ['Educación Física y Salud'],
+  '5° Básico': ['Educación Física y Salud'],
+  '6° Básico': ['Educación Física y Salud'],
+  '7° Básico': ['Educación Física y Salud'],
+  '8° Básico': ['Educación Física y Salud'],
+  'I° Medio': ['Educación Física y Salud'],
+  'II° Medio': ['Educación Física y Salud'],
+  'III° Medio': [
+    'Educación Física y Salud',
+    'Promoción de Estilos de Vida Activos y Saludables',
+    'Ciencias del Ejercicio Físico y Deportivo',
+  ],
+  'IV° Medio': [
+    'Educación Física y Salud',
+    'Ciencias del Ejercicio Físico y Deportivo',
+    'Promoción de Estilos de Vida Activos y Saludables',
+  ],
+  'Academia / Entrenamiento Deportivo': ['Entrenamiento Deportivo'],
+};
+
+export const LEVEL_UNITS_CATALOG: Record<EducationLevel, string[]> = {
+  'Sala Cuna': [
+    'Exploración Sensoriomotriz y Bienestar',
+    'Desplazamiento y Equilibrio Inicial',
+    'Juego Libre y Conciencia Corporal',
+  ],
+  'Nivel Medio': [
+    'Coordinación Dinámica Global',
+    'Equilibrio, Saltos y Manipulación Inicial',
+    'Expresión Corporal y Juegos Motores',
+  ],
+  'Transición (NT1-NT2)': [
+    'Habilidades Motrices y Juego Colaborativo',
+    'Desafíos Motores y Equilibrio',
+    'Orientación Espacial y Ritmo Corporal',
+  ],
+  '1° Básico': [
+    'Unidad 1: Habilidades Motrices Básicas',
+    'Unidad 2: Respuestas Corporales al Ejercicio',
+    'Unidad 3: Expresión Corporal, Ritmo y Juegos Tradicionales',
+    'Unidad 4: Juegos Colectivos, Autocuidado y Entorno Natural',
+  ],
+  '2° Básico': [
+    'Unidad 1: Combinación de Habilidades Motrices',
+    'Unidad 2: Vida Activa, Hábitos Saludables e Hidratación',
+    'Unidad 3: Expresión Motriz, Danzas y Secuencias Rítmicas',
+    'Unidad 4: Juegos Cooperativos y Seguridad en el Patio',
+  ],
+  '3° Básico': [
+    'Unidad 1: Habilidades Combinadas y Juegos Predeportivos',
+    'Unidad 2: Intensidad de Esfuerzo y Cuidado Corporal',
+    'Unidad 3: Expresión Corporal, Folclore y Ritmo',
+    'Unidad 4: Juegos en Equipo, Reglas y Juego Limpio',
+  ],
+  '4° Básico': [
+    'Unidad 1: Perfeccionamiento de Habilidades Motrices Combinadas',
+    'Unidad 2: Actividad Física Moderada a Vigorosa',
+    'Unidad 3: Danzas Folclóricas, Expresión y Coordinación',
+    'Unidad 4: Juegos Predeportivos, Cooperación y Autocuidado',
+  ],
+  '5° Básico': [
+    'Unidad 1: Habilidades Motrices Específicas y Juegos',
+    'Unidad 2: Condición Física y Salud',
+    'Unidad 3: Seguridad, Autocuidado y Juego Limpio',
+    'Unidad 4: Deportes Alternativos, Folclore y Vida al Aire Libre',
+  ],
+  '6° Básico': [
+    'Unidad 1: Aplicación Técnica y Táctica Inicial',
+    'Unidad 2: Condición Física, Metas y Bienestar Personal',
+    'Unidad 3: Expresión Motriz, Ritmo y Danzas Tradicionales',
+    'Unidad 4: Deportes Colectivos, Liderazgo y Fair Play',
+  ],
+  '7° Básico': [
+    'Unidad 1: Deportes Individuales y Colectivos',
+    'Unidad 2: Condición Física Saludable y Frecuencia Cardíaca',
+    'Unidad 3: Expresión Motriz y Creatividad Corporal',
+    'Unidad 4: Actividad Física en el Entorno Natural y Liderazgo',
+  ],
+  '8° Básico': [
+    'Unidad 1: Estrategias Tácticas en Deportes de Oposición y Colaboración',
+    'Unidad 2: Principios del Entrenamiento y Salud',
+    'Unidad 3: Expresión Corporal, Danzas y Cultura Motriz',
+    'Unidad 4: Organización Deportiva, Inclusión y Juego Limpio',
+  ],
+  'I° Medio': [
+    'Unidad 1: Estrategias Tácticas en Deportes',
+    'Unidad 2: Condición Física, Principio FITT y Autorregulación',
+    'Unidad 3: Expresión Motriz y Lenguajes Corporales',
+    'Unidad 4: Responsabilidad Social, Arbitraje y Vida Activa',
+  ],
+  'II° Medio': [
+    'Unidad 1: Perfeccionamiento Técnico-Táctico Deportivo',
+    'Unidad 2: Diseño de Planes de Entrenamiento Personal',
+    'Unidad 3: Liderazgo, Inclusión y Organización Deportiva',
+    'Unidad 4: Proyectos de Vida Activa en la Comunidad Escolar',
+  ],
+  'III° Medio': [
+    'Unidad 1: Autogestión de la Actividad Física',
+    'Unidad 2: Evaluación de la Condición Física y Salud',
+    'Unidad 3: Entrenamiento Funcional, Biomecánica y Autocuidado',
+    'Unidad 4: Promoción de Estilos de Vida Saludables',
+  ],
+  'IV° Medio': [
+    'Unidad 1: Sistemas Energéticos y Adaptación Fisiológica',
+    'Unidad 2: Diseño de Proyectos Deportivos y Recreativos',
+    'Unidad 3: Análisis Biomecánico y Prevención de Lesiones',
+    'Unidad 4: Gestión de Eventos Inclusivos y Comunidad Activa',
+  ],
+  'Academia / Entrenamiento Deportivo': [
+    'Microciclo de Adaptación y Base Aeróbica',
+    'Microciclo Técnico-Táctico (Transiciones)',
+    'Microciclo de Fuerza Preventiva y Agilidad',
+    'Microciclo Precompetitivo y Puesta a Punto',
+    'Microciclo de Descarga y Recuperación Activa',
+  ],
+};
+
 export const CURRICULUM_OAS: CurriculumOA[] = [
   // EDUCACIÓN PARVULARIA (Sala Cuna, Nivel Medio, Transición)
   {

@@ -1,4 +1,5 @@
 import {
+  AnnualUnit,
   CalendarEvent,
   Course,
   CurriculumOA,
@@ -8,6 +9,11 @@ import {
   LessonPlan,
   Student,
 } from '../types';
+import {
+  CURRICULUM_SUBJECTS,
+  LEVEL_SUBJECTS_CATALOG,
+  LEVEL_UNITS_CATALOG,
+} from '../data/curriculum';
 
 export function normalizeSpanishText(value: string): string {
   return value
@@ -302,3 +308,128 @@ export const DAY_NAMES_FULL: Record<number, string> = {
   6: 'Sábado',
   7: 'Domingo',
 };
+
+/**
+ * Returns ONLY the didactic units belonging strictly to `level`
+ * (official MINEDUC units for that level + OA suggested units for that level +
+ * user-created AnnualUnits whose level matches `level`).
+ */
+export function getUnitsForLevel(
+  level: EducationLevel,
+  oas: CurriculumOA[],
+  annualUnits: AnnualUnit[] = []
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushUnique = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const key = normalizeSpanishText(trimmed);
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(trimmed);
+  };
+
+  for (const unit of LEVEL_UNITS_CATALOG[level] ?? []) {
+    pushUnique(unit);
+  }
+  for (const oa of oas) {
+    if (oa.level === level && oa.unidadSugerida) {
+      pushUnique(oa.unidadSugerida);
+    }
+  }
+  for (const annual of annualUnits) {
+    if (annual.level === level && annual.title) {
+      pushUnique(annual.title);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Returns ONLY the curriculum subjects applicable to the selected level.
+ */
+export function getSubjectsForLevel(
+  level: EducationLevel | 'todos',
+  oas: CurriculumOA[]
+): CurriculumSubject[] {
+  if (level === 'todos') return [...CURRICULUM_SUBJECTS];
+  const fromCatalog = LEVEL_SUBJECTS_CATALOG[level] ?? [];
+  const fromOAs = oas.filter((oa) => oa.level === level).map((oa) => oa.subject);
+  const merged = Array.from(new Set<CurriculumSubject>([...fromCatalog, ...fromOAs]));
+  return merged.length > 0 ? merged : [...CURRICULUM_SUBJECTS];
+}
+
+/**
+ * Returns ONLY the thematic ejes applicable to the selected level (and optional subject).
+ */
+export function getEjesForLevel(
+  level: EducationLevel | 'todos',
+  oas: CurriculumOA[],
+  subject: CurriculumSubject | 'todas' = 'todas'
+): string[] {
+  const scoped = oas.filter((oa) => {
+    if (level !== 'todos' && oa.level !== level) return false;
+    if (subject !== 'todas' && oa.subject !== subject) return false;
+    return true;
+  });
+  return Array.from(new Set(scoped.map((oa) => oa.eje))).sort();
+}
+
+/**
+ * Reconciles a lesson plan when the user switches `level`, ensuring units,
+ * subjects, OA codes, and courses never stay mismatched from a previous level.
+ */
+export function reconcilePlanForLevelChange(
+  plan: LessonPlan,
+  nextLevel: EducationLevel,
+  oas: CurriculumOA[],
+  annualUnits: AnnualUnit[] = [],
+  courses: Course[] = []
+): LessonPlan {
+  if (plan.level === nextLevel) return plan;
+
+  const validUnits = getUnitsForLevel(nextLevel, oas, annualUnits);
+  const validSubjects = getSubjectsForLevel(nextLevel, oas);
+  const validLevelOAs = oas.filter((oa) => oa.level === nextLevel);
+  const validOACodeSet = new Set(validLevelOAs.map((oa) => oa.code));
+
+  const nextSubject = validSubjects.includes(plan.subject)
+    ? plan.subject
+    : validSubjects[0] ?? plan.subject;
+
+  const normalizedCurrentUnit = normalizeSpanishText(plan.unidad);
+  const unitStillValid = validUnits.some(
+    (u) => normalizeSpanishText(u) === normalizedCurrentUnit
+  );
+  const nextUnidad = unitStillValid ? plan.unidad : validUnits[0] ?? '';
+
+  const filteredOACodes = plan.oaCodes.filter((code) => validOACodeSet.has(code));
+  const oaCodesChanged = filteredOACodes.length !== plan.oaCodes.length;
+  const nextOaText = oaCodesChanged
+    ? filteredOACodes
+        .map((code) => validLevelOAs.find((oa) => oa.code === code)?.description)
+        .filter(Boolean)
+        .join(' | ')
+    : plan.oaText;
+
+  const currentCourse = courses.find((c) => c.id === plan.courseId);
+  const nextCourseId =
+    currentCourse && currentCourse.level !== nextLevel ? '' : plan.courseId;
+
+  const nextContext =
+    nextLevel === 'Academia / Entrenamiento Deportivo' ? 'academia' : 'escolar';
+
+  return {
+    ...plan,
+    level: nextLevel,
+    context: nextContext,
+    subject: nextSubject,
+    unidad: nextUnidad,
+    oaCodes: filteredOACodes,
+    oaText: nextOaText,
+    courseId: nextCourseId,
+  };
+}

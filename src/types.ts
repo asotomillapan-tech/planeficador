@@ -505,6 +505,32 @@ export interface GeminiRealtimeResult {
   liveTips: GeminiRealtimeTip[];
 }
 
+export interface AiUsageLogEntry {
+  id: string;
+  action: 'review' | 'suggest' | 'correct' | 'realtime' | 'autocomplete';
+  model: string;
+  totalTokens: number;
+  cached: boolean;
+  createdAt: string;
+}
+
+export interface AiTokenUsageSummary {
+  monthKey: string;
+  tier: SubscriptionTier;
+  isUnlimited: boolean;
+  monthlyTokenLimit: number;
+  tokensUsed: number;
+  tokensRemaining: number;
+  usagePct: number;
+  monthlyRequestLimit: number;
+  requestsUsed: number;
+  requestsRemaining: number;
+  cacheHits: number;
+  estimatedAnalysesLeft: number;
+  canRunAi: boolean;
+  recentLogs?: AiUsageLogEntry[];
+}
+
 export interface GradeEntry {
   id: string;
   title: string;

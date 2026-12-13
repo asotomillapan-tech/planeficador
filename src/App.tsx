@@ -2194,6 +2194,7 @@ export default function App() {
                   <PlannerView
                     activePlan={activePlan}
                     courses={state.courses}
+                    annualUnits={state.annualUnits}
                     templates={state.templates}
                     roleMode={state.roleMode}
                     subscriptionTier={state.subscriptionTier}
@@ -2480,6 +2481,14 @@ export default function App() {
                 >
                   {item.mobileLabel}
                 </span>
+                {item.id === 'profile' && pendingIncomingFriendsCount > 0 && (
+                  <span
+                    data-testid="dock-friend-requests-badge"
+                    className="relative z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+                  >
+                    {pendingIncomingFriendsCount}
+                  </span>
+                )}
                 {item.id === 'profile' && pendingIncomingFriendsCount > 0 && (
                   <span
                     data-testid="dock-friend-requests-badge"

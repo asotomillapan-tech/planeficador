@@ -17,6 +17,7 @@ import type {
   LessonPlan,
 } from '../types';
 import { CURRICULUM_OAS, EDUCATION_LEVELS } from '../data/curriculum';
+import { getSubjectsForLevel, getUnitsForLevel } from '../utils/curriculumLogic';
 import { exportAnnualPlanToExcel, exportAnnualPlanToPDF } from '../utils/exporters';
 
 interface AnnualPlanViewProps {
@@ -90,9 +91,18 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
   const availableOAsForEditing = useMemo(() => {
     if (!editingUnit) return [];
-    const exact = CURRICULUM_OAS.filter((oa) => oa.level === editingUnit.level);
-    return exact.length > 0 ? exact : CURRICULUM_OAS.slice(0, 12);
+    return CURRICULUM_OAS.filter((oa) => oa.level === editingUnit.level);
   }, [editingUnit]);
+
+  const suggestedUnitsForEditingLevel = useMemo(() => {
+    if (!editingUnit) return [];
+    return getUnitsForLevel(editingUnit.level, CURRICULUM_OAS, []);
+  }, [editingUnit]);
+
+  const coursesForEditingLevel = useMemo(() => {
+    if (!editingUnit) return courses;
+    return courses.filter((c) => c.level === editingUnit.level);
+  }, [editingUnit, courses]);
 
   const totalCoveredOAs = useMemo(() => {
     const set = new Set<string>();
@@ -582,9 +592,25 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   <label className="block text-xs font-bold text-[#111214] mb-1">Nivel educativo</label>
                   <select
                     value={editingUnit.level}
-                    onChange={(e) =>
-                      setEditingUnit({ ...editingUnit, level: e.target.value as EducationLevel })
-                    }
+                    onChange={(e) => {
+                      const nextLevel = e.target.value as EducationLevel;
+                      const nextLevelUnits = getUnitsForLevel(nextLevel, CURRICULUM_OAS, []);
+                      const nextLevelOACodes = new Set(
+                        CURRICULUM_OAS.filter((oa) => oa.level === nextLevel).map((oa) => oa.code)
+                      );
+                      const nextSubjects = getSubjectsForLevel(nextLevel, CURRICULUM_OAS);
+                      const matchedCourse = courses.find(
+                        (c) => c.id === editingUnit.courseId && c.level === nextLevel
+                      );
+                      setEditingUnit({
+                        ...editingUnit,
+                        level: nextLevel,
+                        subject: nextSubjects[0] ?? editingUnit.subject,
+                        title: nextLevelUnits[0] ?? '',
+                        oaCodes: editingUnit.oaCodes.filter((code) => nextLevelOACodes.has(code)),
+                        courseId: matchedCourse ? editingUnit.courseId : '',
+                      });
+                    }}
                     className="w-full px-3 py-2.5 rounded-xl border border-[#E8EAF0] text-sm bg-white"
                   >
                     {EDUCATION_LEVELS.map((lvl) => (
@@ -596,19 +622,43 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#111214] mb-1">Curso asociado (opcional)</label>
+                  <label className="block text-xs font-bold text-[#111214] mb-1">
+                    Curso de {editingUnit.level} (opcional)
+                  </label>
                   <select
                     value={editingUnit.courseId || ''}
                     onChange={(e) => setEditingUnit({ ...editingUnit, courseId: e.target.value })}
                     className="w-full px-3 py-2.5 rounded-xl border border-[#E8EAF0] text-sm bg-white"
                   >
-                    <option value="">Todos los cursos del nivel</option>
-                    {courses.map((c) => (
+                    <option value="">Todos los cursos de {editingUnit.level}</option>
+                    {coursesForEditingLevel.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.level})
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#111214] mb-1">
+                  Unidades oficiales de {editingUnit.level}
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {suggestedUnitsForEditingLevel.map((unitName) => (
+                    <button
+                      key={unitName}
+                      type="button"
+                      onClick={() => setEditingUnit({ ...editingUnit, title: unitName })}
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                        editingUnit.title === unitName
+                          ? 'bg-[#111214] text-[#E8EE63]'
+                          : 'bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]'
+                      }`}
+                    >
+                      {unitName}
+                    </button>
+                  ))}
                 </div>
               </div>
 

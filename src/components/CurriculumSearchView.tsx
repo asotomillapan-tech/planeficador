@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import {
   CURRICULUM_OAS,
-  CURRICULUM_SUBJECTS,
   EDUCATION_LEVELS,
   MINISTRY_DOCUMENTS,
 } from '../data/curriculum';
@@ -19,7 +18,11 @@ import {
   CurriculumSubject,
   EducationLevel,
 } from '../types';
-import { filterOAs } from '../utils/curriculumLogic';
+import {
+  filterOAs,
+  getEjesForLevel,
+  getSubjectsForLevel,
+} from '../utils/curriculumLogic';
 import { downloadMinistryDocumentPDF } from '../utils/exporters';
 import { getCourseTheme } from '../utils/themeTokens';
 
@@ -42,9 +45,29 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
   const [editingNoteDocId, setEditingNoteDocId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
 
-  const allEjes = useMemo(() => {
-    return Array.from(new Set(CURRICULUM_OAS.map((oa) => oa.eje))).sort();
-  }, []);
+  const availableSubjects = useMemo(
+    () => getSubjectsForLevel(level, CURRICULUM_OAS),
+    [level]
+  );
+
+  const availableEjes = useMemo(
+    () => getEjesForLevel(level, CURRICULUM_OAS, subject),
+    [level, subject]
+  );
+
+  const handleLevelChange = (nextLevel: EducationLevel | 'todos') => {
+    setLevel(nextLevel);
+    const nextSubjects = getSubjectsForLevel(nextLevel, CURRICULUM_OAS);
+    const nextSubject: CurriculumSubject | 'todas' =
+      subject !== 'todas' && !nextSubjects.includes(subject) ? 'todas' : subject;
+    if (nextSubject !== subject) {
+      setSubject(nextSubject);
+    }
+    const nextEjes = getEjesForLevel(nextLevel, CURRICULUM_OAS, nextSubject);
+    if (eje !== 'todos' && !nextEjes.includes(eje)) {
+      setEje('todos');
+    }
+  };
 
   const filteredOAs = useMemo(
     () => filterOAs(CURRICULUM_OAS, { query, level, subject, eje }),
@@ -135,7 +158,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                 <select
                   id="oa-level-filter"
                   value={level}
-                  onChange={(e) => setLevel(e.target.value as EducationLevel | 'todos')}
+                  onChange={(e) => handleLevelChange(e.target.value as EducationLevel | 'todos')}
                   className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
                 >
                   <option value="todos">Todos los niveles</option>
@@ -154,11 +177,18 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                 <select
                   id="oa-subject-filter"
                   value={subject}
-                  onChange={(e) => setSubject(e.target.value as CurriculumSubject | 'todas')}
+                  onChange={(e) => {
+                    const nextSub = e.target.value as CurriculumSubject | 'todas';
+                    setSubject(nextSub);
+                    const nextEjes = getEjesForLevel(level, CURRICULUM_OAS, nextSub);
+                    if (eje !== 'todos' && !nextEjes.includes(eje)) {
+                      setEje('todos');
+                    }
+                  }}
                   className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
                 >
                   <option value="todas">Todas las asignaturas</option>
-                  {CURRICULUM_SUBJECTS.map((sub) => (
+                  {availableSubjects.map((sub) => (
                     <option key={sub} value={sub}>
                       {sub}
                     </option>
@@ -177,7 +207,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                   className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
                 >
                   <option value="todos">Todos los ejes</option>
-                  {allEjes.map((item) => (
+                  {availableEjes.map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>

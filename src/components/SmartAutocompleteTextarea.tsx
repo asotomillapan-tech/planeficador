@@ -18,7 +18,9 @@ export interface SmartAutocompleteTextareaProps {
   placeholder?: string;
   surfaceVariant?: 'white' | 'soft';
   autocompleteEnabled: boolean;
-  geminiAuthorized: boolean;
+  geminiAuthorized?: boolean;
+  debounceMs?: number;
+  modeLabel?: string;
   requestSuggestion: (params: {
     fieldName: string;
     fieldLabel: string;
@@ -37,7 +39,9 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
   placeholder,
   surfaceVariant = 'white',
   autocompleteEnabled,
-  geminiAuthorized,
+  geminiAuthorized = true,
+  debounceMs = AUTOCOMPLETE_DEBOUNCE_MS,
+  modeLabel = 'Autocompletado local · 0 tokens',
   requestSuggestion,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -135,9 +139,9 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
             setIsLoading(false);
           }
         }
-      }, AUTOCOMPLETE_DEBOUNCE_MS);
+      }, debounceMs);
     },
-    [autocompleteEnabled, geminiAuthorized, cancelPending, fieldName, fieldLabel, requestSuggestion]
+    [autocompleteEnabled, geminiAuthorized, debounceMs, cancelPending, fieldName, fieldLabel, requestSuggestion]
   );
 
   const acceptSuggestion = useCallback(() => {
@@ -284,13 +288,13 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
           {isLoading ? (
             <span className="inline-flex items-center gap-1.5 font-medium text-[#6B7280]">
               <Loader2 className="h-3 w-3 animate-spin text-[#7C5DF9]" aria-hidden="true" />
-              Gemini sugiriendo cómo continuar...
+              Preparando sugerencia...
             </span>
           ) : (
             <>
               <span className="inline-flex items-center gap-1.5 text-[#525866]">
                 <Sparkles className="h-3 w-3 shrink-0 text-[#7C5DF9]" aria-hidden="true" />
-                <span>Autocompletado PRO</span>
+                <span>{modeLabel}</span>
                 <span className="hidden sm:inline">·</span>
                 <kbd className="hidden sm:inline-block rounded bg-[#ECEEF2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#111214]">
                   Tab

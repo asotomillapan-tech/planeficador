@@ -6,8 +6,11 @@ import {
 } from '../src/utils/authValidation.ts';
 import { computeNextMonthlyRenewalISO, isSubscriptionExpired } from '../src/utils/paymentLogic.ts';
 import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
+import { computeAiTokenSummary, getCurrentMonthKey } from '../src/utils/aiTokenBudget.ts';
 import type {
   AdminMetricsResponse,
+  AiTokenUsageSummary,
+  AiUsageLogEntry,
   AnnualUnit,
   AuthUser,
   CalendarEvent,
@@ -259,6 +262,27 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
       )`,
       `CREATE INDEX IF NOT EXISTS idx_user_follows_following ON user_follows(following_id, created_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_user_follows_follower ON user_follows(follower_id, created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS ai_token_usage (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        month_key TEXT NOT NULL,
+        action TEXT NOT NULL,
+        model TEXT NOT NULL,
+        prompt_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        thought_tokens INTEGER NOT NULL DEFAULT 0,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        cached INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_ai_token_usage_user_month ON ai_token_usage(user_id, month_key, created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS ai_response_cache (
+        cache_key TEXT PRIMARY KEY,
+        action TEXT NOT NULL,
+        response_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
     ],
     'write'
   );
@@ -1708,3 +1732,137 @@ export async function handleWorkspaceCloudRequest(params: {
 
   return null;
 }
+
+export async function getUserAiTokenSummary(
+  client: Client,
+  user: AuthUser,
+  includeLogs = false
+): Promise<AiTokenUsageSummary> {
+  const monthKey = getCurrentMonthKey();
+  const aggRes = await client.execute({
+    sql: `SELECT
+            COALESCE(SUM(CASE WHEN cached = 0 THEN total_tokens ELSE 0 END), 0) AS tokens_used,
+            COALESCE(SUM(CASE WHEN cached = 0 THEN 1 ELSE 0 END), 0) AS requests_used,
+            COALESCE(SUM(CASE WHEN cached = 1 THEN 1 ELSE 0 END), 0) AS cache_hits
+          FROM ai_token_usage
+          WHERE user_id = ? AND month_key = ?`,
+    args: [user.id, monthKey],
+  });
+
+  let recentLogs: AiUsageLogEntry[] | undefined;
+  if (includeLogs) {
+    const logsRes = await client.execute({
+      sql: `SELECT id, action, model, total_tokens, cached, created_at
+            FROM ai_token_usage
+            WHERE user_id = ? AND month_key = ?
+            ORDER BY created_at DESC
+            LIMIT 10`,
+      args: [user.id, monthKey],
+    });
+    recentLogs = logsRes.rows.map((r) => ({
+      id: String(r.id),
+      action: String(r.action) as AiUsageLogEntry['action'],
+      model: String(r.model),
+      totalTokens: Number(r.total_tokens || 0),
+      cached: Number(r.cached || 0) === 1,
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  return computeAiTokenSummary({
+    tier: user.subscriptionTier,
+    isAdmin: user.systemRole === 'admin',
+    monthKey,
+    tokensUsed: Number(aggRes.rows[0]?.tokens_used || 0),
+    requestsUsed: Number(aggRes.rows[0]?.requests_used || 0),
+    cacheHits: Number(aggRes.rows[0]?.cache_hits || 0),
+    recentLogs,
+  });
+}
+
+export async function recordAiTokenUsage(
+  client: Client,
+  params: {
+    userId: string;
+    action: AiUsageLogEntry['action'];
+    model: string;
+    promptTokens?: number;
+    outputTokens?: number;
+    thoughtTokens?: number;
+    totalTokens?: number;
+    cached?: boolean;
+  }
+): Promise<void> {
+  const now = new Date().toISOString();
+  const monthKey = getCurrentMonthKey();
+  const promptTokens = Math.max(0, Math.round(params.promptTokens ?? 0));
+  const outputTokens = Math.max(0, Math.round(params.outputTokens ?? 0));
+  const thoughtTokens = Math.max(0, Math.round(params.thoughtTokens ?? 0));
+  const totalTokens = Math.max(
+    0,
+    Math.round(params.totalTokens ?? promptTokens + outputTokens + thoughtTokens)
+  );
+  await client.execute({
+    sql: `INSERT INTO ai_token_usage (
+            id, user_id, month_key, action, model,
+            prompt_tokens, output_tokens, thought_tokens, total_tokens, cached, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      `aiu-${crypto.randomUUID()}`,
+      params.userId,
+      monthKey,
+      params.action,
+      params.model,
+      promptTokens,
+      outputTokens,
+      thoughtTokens,
+      params.cached ? 0 : totalTokens,
+      params.cached ? 1 : 0,
+      now,
+    ],
+  });
+}
+
+export async function getCachedAiResponse(
+  client: Client,
+  cacheKey: string
+): Promise<unknown | null> {
+  const res = await client.execute({
+    sql: `SELECT response_json, created_at FROM ai_response_cache WHERE cache_key = ? LIMIT 1`,
+    args: [cacheKey],
+  });
+  const row = res.rows[0];
+  if (!row || !row.response_json) return null;
+
+  // Cache entries stay valid for 14 days
+  const ageMs = Date.now() - new Date(String(row.created_at)).getTime();
+  if (Number.isFinite(ageMs) && ageMs > 14 * 24 * 60 * 60 * 1000) {
+    return null;
+  }
+  try {
+    return JSON.parse(String(row.response_json));
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedAiResponse(
+  client: Client,
+  cacheKey: string,
+  action: string,
+  data: unknown
+): Promise<void> {
+  try {
+    await client.execute({
+      sql: `INSERT INTO ai_response_cache (cache_key, action, response_json, created_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(cache_key) DO UPDATE SET
+              response_json = excluded.response_json,
+              created_at = excluded.created_at`,
+      args: [cacheKey, action, JSON.stringify(data), new Date().toISOString()],
+    });
+  } catch {
+    // Non-blocking cache write
+  }
+}
+

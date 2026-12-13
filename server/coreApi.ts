@@ -54,19 +54,24 @@ import {
   MIN_AUTOCOMPLETE_CHARS,
   sanitizeAutocompleteSuggestion,
 } from '../src/utils/autocompleteLogic.ts';
+import { buildAiCacheFingerprint } from '../src/utils/aiTokenBudget.ts';
 import {
   buildClearSessionCookie,
   buildSessionCookie,
   ensurePlatformExtensionsSchema,
   extractSessionTokenFromRequest,
   generateReferralCode,
+  getCachedAiResponse,
+  getUserAiTokenSummary,
   handlePublicCatalogRequest,
   handleSitemapRequest,
   handleWorkspaceCloudRequest,
   isHttpsRequest,
   maybeQualifyReferralAndReward,
+  recordAiTokenUsage,
   recordAnalyticsEvent,
   recordClientError,
+  saveCachedAiResponse,
 } from './platformExtensions.ts';
 import type {
   AdminPromoCode,
@@ -118,6 +123,7 @@ export interface ApiRuntimeContext {
 }
 
 const MODEL_NAME = 'gemini-4-hydrogen';
+const FAST_MODEL_NAME = 'gemini-3.5-flash-lite';
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_ATTEMPTS = 25;
@@ -584,6 +590,7 @@ async function deleteUserAndRelatedData(client: Client, userId: string): Promise
       { sql: 'DELETE FROM annual_units WHERE user_id = ?', args: [userId] },
       { sql: 'DELETE FROM collab_messages WHERE sender_id = ?', args: [userId] },
       { sql: 'DELETE FROM collab_rooms WHERE owner_id = ?', args: [userId] },
+      { sql: 'DELETE FROM ai_token_usage WHERE user_id = ?', args: [userId] },
       {
         sql: 'DELETE FROM referrals WHERE referrer_user_id = ? OR referred_user_id = ?',
         args: [userId, userId],
@@ -1411,15 +1418,22 @@ function serializePlanForPrompt(plan: PlanPromptPayload, referenceOAs: Reference
       ? plan.customFields.map((f) => `- ${f.label}: ${f.value || '(vacío)'}`).join('\n')
       : 'Ninguno';
 
+  const selectedCodes = new Set(plan.oaCodes || []);
+  const scopedOAs =
+    selectedCodes.size > 0
+      ? referenceOAs.filter((oa) => selectedCodes.has(oa.code))
+      : referenceOAs.slice(0, 3);
+  const compactOAs = scopedOAs.length > 0 ? scopedOAs : referenceOAs.slice(0, 3);
+
   const refsBlock =
-    referenceOAs.length > 0
-      ? referenceOAs
+    compactOAs.length > 0
+      ? compactOAs
           .map(
             (oa) =>
-              `• ${oa.code} (${oa.level} — ${oa.eje}): ${oa.description}\n  Indicadores sugeridos: ${oa.indicadores.join(' | ')}`
+              `• ${oa.code} (${oa.level} — ${oa.eje}): ${oa.description}\n  Indicadores: ${oa.indicadores.slice(0, 3).join(' | ')}`
           )
           .join('\n')
-      : 'No hay OA oficiales exactos cargados para este nivel; evalúa según las Bases Curriculares MINEDUC de Educación Física y Salud de Chile o principios del entrenamiento deportivo formativo.';
+      : 'Evalúa según las Bases Curriculares MINEDUC de Educación Física y Salud de Chile o principios del entrenamiento deportivo formativo.';
 
   return `
 === DOCUMENTOS DE REFERENCIA CURRICULAR (BASES Y PLANES DE ESTUDIO MINEDUC CHILE) ===
@@ -3901,7 +3915,12 @@ export async function handleApiRequest(
       return jsonResponse({ comment }, 201);
     }
 
-    // 6. GEMINI ROUTES (TIER-GATED ON SERVER)
+    // 6. GEMINI ROUTES (TIER-GATED + PER-USER MONTHLY TOKEN LEDGER + CACHE)
+    if (pathname === '/api/gemini/usage' && method === 'GET') {
+      const usage = await getUserAiTokenSummary(client, user, true);
+      return jsonResponse({ usage });
+    }
+
     if (pathname === '/api/gemini/plan' && method === 'POST') {
       const hasBasicGemini =
         user.systemRole === 'admin' ||
@@ -3909,7 +3928,7 @@ export async function handleApiRequest(
         user.subscriptionTier === 'pro';
       if (!hasBasicGemini) {
         return jsonResponse(
-          { error: 'Las herramientas de Google Gemini requieren tener Plan PLUS o PRO activo.' },
+          { error: 'Las herramientas de Google Gemini requieren tener Plan PLUS o PRO activo. El Motor Pedagógico Local sigue disponible gratis con 0 tokens.' },
           403
         );
       }
@@ -3941,6 +3960,52 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'Faltan los datos de la planificación.' }, 400);
       }
 
+      const cacheKey = buildAiCacheFingerprint({
+        action,
+        roleMode,
+        level: plan.level || '',
+        durationMinutes: plan.durationMinutes ?? 90,
+        unidad: plan.unidad || '',
+        oaCodes: Array.isArray(plan.oaCodes) ? plan.oaCodes : [],
+        objetivoClase: plan.objetivoClase || '',
+        inicio: plan.inicio || '',
+        desarrollo: plan.desarrollo || '',
+        cierre: plan.cierre || '',
+        evaluacion: plan.evaluacion || '',
+        adaptacionesDUA: plan.adaptacionesDUA || '',
+      });
+
+      const cachedData = await getCachedAiResponse(client, cacheKey);
+      if (cachedData) {
+        await recordAiTokenUsage(client, {
+          userId: user.id,
+          action,
+          model: 'cache',
+          totalTokens: 0,
+          cached: true,
+        });
+        const usage = await getUserAiTokenSummary(client, user, true);
+        return jsonResponse({
+          action,
+          data: cachedData,
+          cached: true,
+          tokensCharged: 0,
+          usage,
+        });
+      }
+
+      const currentQuota = await getUserAiTokenSummary(client, user, false);
+      if (!currentQuota.canRunAi) {
+        return jsonResponse(
+          {
+            error:
+              'Alcanzaste tu cuota mensual de tokens IA para este mes. Puedes seguir usando gratis el Motor Pedagógico Local (0 tokens) o mejorar tu plan.',
+            usage: currentQuota,
+          },
+          429
+        );
+      }
+
       const ai = getGeminiClient(ctx.env);
       if (!ai) {
         return jsonResponse(
@@ -3962,7 +4027,7 @@ export async function handleApiRequest(
           model: MODEL_NAME,
           contents: `Revisa rigurosamente la siguiente planificación contra las Bases Curriculares y Planes de Estudio del nivel declarado.\n\n${planPrompt}`,
           config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             systemInstruction: `Eres un especialista en currículum chileno de Educación Física y Salud (MINEDUC, desde Sala Cuna hasta IV° Medio) y metodología del entrenamiento deportivo. ${modeContext}
 Evalúa si la planificación:
 1) "cumple": Cumple un estándar de calidad suficiente, coherente con el nivel, OA, progresión motriz, seguridad y evaluación.
@@ -3995,17 +4060,31 @@ Responde estrictamente en español de Chile y solo en el esquema JSON solicitado
             },
           },
         });
-        return jsonResponse({ action: 'review', data: JSON.parse((response.text ?? '{}').trim()) });
+        const parsed = JSON.parse((response.text ?? '{}').trim());
+        const meta = response.usageMetadata;
+        const totalTokens = meta?.totalTokenCount ?? 2200;
+        await recordAiTokenUsage(client, {
+          userId: user.id,
+          action: 'review',
+          model: MODEL_NAME,
+          promptTokens: meta?.promptTokenCount,
+          outputTokens: meta?.candidatesTokenCount,
+          thoughtTokens: meta?.thoughtsTokenCount,
+          totalTokens,
+        });
+        await saveCachedAiResponse(client, cacheKey, 'review', parsed);
+        const usage = await getUserAiTokenSummary(client, user, true);
+        return jsonResponse({ action: 'review', data: parsed, cached: false, tokensCharged: totalTokens, usage });
       }
 
       if (action === 'suggest') {
         const response = await ai.models.generateContent({
-          model: MODEL_NAME,
+          model: FAST_MODEL_NAME,
           contents: `Analiza la planificación y entrega sugerencias accionables de mejora metodológica, curricular, de seguridad e inclusión (DUA), detectando también posibles errores.\n\n${planPrompt}`,
           config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
             systemInstruction: `Eres un mentor pedagógico experto en Educación Física y Salud (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
-Entrega entre 3 y 6 sugerencias concretas, priorizadas (alta, media, baja), evitando clichés genéricos y apuntando a cambios reales aplicables en cancha o gimnasio. Responde en español de Chile en el esquema JSON solicitado.`,
+Entrega entre 3 y 5 sugerencias concretas, priorizadas (alta, media, baja), evitando clichés genéricos y apuntando a cambios reales aplicables en cancha o gimnasio. Responde en español de Chile en el esquema JSON solicitado.`,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -4029,14 +4108,28 @@ Entrega entre 3 y 6 sugerencias concretas, priorizadas (alta, media, baja), evit
             },
           },
         });
-        return jsonResponse({ action: 'suggest', data: JSON.parse((response.text ?? '{}').trim()) });
+        const parsed = JSON.parse((response.text ?? '{}').trim());
+        const meta = response.usageMetadata;
+        const totalTokens = meta?.totalTokenCount ?? 1200;
+        await recordAiTokenUsage(client, {
+          userId: user.id,
+          action: 'suggest',
+          model: FAST_MODEL_NAME,
+          promptTokens: meta?.promptTokenCount,
+          outputTokens: meta?.candidatesTokenCount,
+          thoughtTokens: meta?.thoughtsTokenCount,
+          totalTokens,
+        });
+        await saveCachedAiResponse(client, cacheKey, 'suggest', parsed);
+        const usage = await getUserAiTokenSummary(client, user, true);
+        return jsonResponse({ action: 'suggest', data: parsed, cached: false, tokensCharged: totalTokens, usage });
       }
 
       const response = await ai.models.generateContent({
         model: MODEL_NAME,
         contents: `Reflexiona sobre las Bases Curriculares del nivel y sobre la forma exacta en que escribe el usuario (su extensión, vocabulario, registro y estilo personal). Luego corrige y mejora la planificación conservando su voz natural y evitando redacción robótica o excesivamente extensa.\n\n${planPrompt}`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           systemInstruction: `Eres un editor pedagógico de Educación Física (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
 REGLA FUNDAMENTAL DE CORRECCIÓN NATURAL:
 - Analiza el estilo de escritura del usuario y MANTÉN ese mismo tono natural.
@@ -4077,7 +4170,21 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
           },
         },
       });
-      return jsonResponse({ action: 'correct', data: JSON.parse((response.text ?? '{}').trim()) });
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const meta = response.usageMetadata;
+      const totalTokens = meta?.totalTokenCount ?? 2600;
+      await recordAiTokenUsage(client, {
+        userId: user.id,
+        action: 'correct',
+        model: MODEL_NAME,
+        promptTokens: meta?.promptTokenCount,
+        outputTokens: meta?.candidatesTokenCount,
+        thoughtTokens: meta?.thoughtsTokenCount,
+        totalTokens,
+      });
+      await saveCachedAiResponse(client, cacheKey, 'correct', parsed);
+      const usage = await getUserAiTokenSummary(client, user, true);
+      return jsonResponse({ action: 'correct', data: parsed, cached: false, tokensCharged: totalTokens, usage });
     }
 
     if (pathname === '/api/gemini/realtime' && method === 'POST') {
@@ -4085,14 +4192,14 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
         user.systemRole === 'admin' || user.subscriptionTier === 'pro';
       if (!hasRealtimeGemini) {
         return jsonResponse(
-          { error: 'El asistente Gemini en tiempo real requiere tener Plan PRO activo.' },
+          { error: 'El pulso IA avanzado requiere tener Plan PRO activo. El Motor Pedagógico Local funciona gratis con 0 tokens.' },
           403
         );
       }
 
-      if (!checkRateLimit(`gemini_realtime:${user.id}:${ctx.clientIp}`, 60)) {
+      if (!checkRateLimit(`gemini_realtime:${user.id}:${ctx.clientIp}`, 40)) {
         return jsonResponse(
-          { error: 'Has alcanzado el límite temporal del asistente en tiempo real. Espera unos minutos.' },
+          { error: 'Has alcanzado el límite temporal del asistente IA. Espera unos minutos.' },
           429
         );
       }
@@ -4106,12 +4213,52 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
 
       if (!authorized) {
         return jsonResponse(
-          { error: 'Autoriza primero a Google Gemini para activar el asistente en tiempo real.' },
+          { error: 'Autoriza primero a Google Gemini para consultar el pulso IA.' },
           403
         );
       }
       if (!plan) {
         return jsonResponse({ error: 'Faltan los datos de la planificación.' }, 400);
+      }
+
+      const cacheKey = buildAiCacheFingerprint({
+        action: 'realtime',
+        roleMode,
+        level: plan.level || '',
+        durationMinutes: plan.durationMinutes ?? 90,
+        unidad: plan.unidad || '',
+        oaCodes: Array.isArray(plan.oaCodes) ? plan.oaCodes : [],
+        objetivoClase: plan.objetivoClase || '',
+        inicio: plan.inicio || '',
+        desarrollo: plan.desarrollo || '',
+        cierre: plan.cierre || '',
+        evaluacion: plan.evaluacion || '',
+        adaptacionesDUA: plan.adaptacionesDUA || '',
+        extra: activeField,
+      });
+
+      const cachedData = await getCachedAiResponse(client, cacheKey);
+      if (cachedData) {
+        await recordAiTokenUsage(client, {
+          userId: user.id,
+          action: 'realtime',
+          model: 'cache',
+          totalTokens: 0,
+          cached: true,
+        });
+        const usage = await getUserAiTokenSummary(client, user, true);
+        return jsonResponse({ data: cachedData, cached: true, tokensCharged: 0, usage });
+      }
+
+      const currentQuota = await getUserAiTokenSummary(client, user, false);
+      if (!currentQuota.canRunAi) {
+        return jsonResponse(
+          {
+            error: 'Alcanzaste tu cuota mensual de tokens IA. El Motor Pedagógico Local (0 tokens) sigue activo sin límite.',
+            usage: currentQuota,
+          },
+          429
+        );
       }
 
       const ai = getGeminiClient(ctx.env);
@@ -4131,11 +4278,11 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
           : 'Modo Docente escolar MINEDUC: prioriza alineación con OA, tiempos de sesión, inclusión DUA y seguridad.';
 
       const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: `El usuario está escribiendo su planificación en vivo${activeField ? ` (editando actualmente: ${activeField})` : ''}. Entrega un pulso breve y entre 2 y 3 cambios puntuales listos para aplicar con un clic.\n\n${planPrompt}`,
+        model: FAST_MODEL_NAME,
+        contents: `El usuario solicitó un pulso rápido sobre su planificación${activeField ? ` (foco actual: ${activeField})` : ''}. Entrega un pulso breve y entre 2 y 3 cambios puntuales listos para aplicar con un clic.\n\n${planPrompt}`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction: `Eres un asistente en tiempo real para profesores de Educación Física y entrenadores en Chile. ${modeContext}
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+          systemInstruction: `Eres un asistente rápido para profesores de Educación Física y entrenadores en Chile. ${modeContext}
 REGLAS ESTRICTAS:
 - Sé ultra conciso: cada motivo máximo 1 oración corta.
 - Cada sugerencia debe apuntar a uno de estos campos exactos: objetivoClase, aptitudesHabilidades, inicio, desarrollo, cierre, evaluacion, adaptacionesDUA.
@@ -4166,7 +4313,21 @@ REGLAS ESTRICTAS:
           },
         },
       });
-      return jsonResponse({ data: JSON.parse((response.text ?? '{}').trim()) });
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const meta = response.usageMetadata;
+      const totalTokens = meta?.totalTokenCount ?? 1000;
+      await recordAiTokenUsage(client, {
+        userId: user.id,
+        action: 'realtime',
+        model: FAST_MODEL_NAME,
+        promptTokens: meta?.promptTokenCount,
+        outputTokens: meta?.candidatesTokenCount,
+        thoughtTokens: meta?.thoughtsTokenCount,
+        totalTokens,
+      });
+      await saveCachedAiResponse(client, cacheKey, 'realtime', parsed);
+      const usage = await getUserAiTokenSummary(client, user, true);
+      return jsonResponse({ data: parsed, cached: false, tokensCharged: totalTokens, usage });
     }
 
     if (pathname === '/api/gemini/autocomplete' && method === 'POST') {
@@ -4174,14 +4335,14 @@ REGLAS ESTRICTAS:
         user.systemRole === 'admin' || user.subscriptionTier === 'pro';
       if (!hasRealtimeGemini) {
         return jsonResponse(
-          { error: 'El autocompletado inteligente en tiempo real requiere Plan PRO.' },
+          { error: 'El autocompletado con Gemini requiere Plan PRO. Usa el autocompletado local gratis (0 tokens).' },
           403
         );
       }
 
-      if (!checkRateLimit(`autocomplete:${user.id}:${ctx.clientIp}`, 90)) {
+      if (!checkRateLimit(`autocomplete:${user.id}:${ctx.clientIp}`, 60)) {
         return jsonResponse(
-          { error: 'Has alcanzado temporalmente el límite de autocompletado. Espera unos minutos.' },
+          { error: 'Has alcanzado temporalmente el límite de autocompletado IA.' },
           429
         );
       }
@@ -4190,7 +4351,7 @@ REGLAS ESTRICTAS:
       const authorized = Boolean(body.authorized);
       if (!authorized) {
         return jsonResponse(
-          { error: 'Autoriza primero a Google Gemini para usar el autocompletado.' },
+          { error: 'Autoriza primero a Google Gemini para usar el autocompletado IA.' },
           403
         );
       }
@@ -4200,10 +4361,14 @@ REGLAS ESTRICTAS:
       const currentText = typeof body.currentText === 'string' ? body.currentText.slice(0, 4000) : '';
       const roleMode = (body.roleMode as UserRoleMode | undefined) ?? user.roleMode;
       const plan = body.plan as PlanPromptPayload | undefined;
-      const referenceOAs = Array.isArray(body.referenceOAs) ? (body.referenceOAs as ReferenceOA[]) : [];
 
       if (!fieldName || currentText.trim().length < MIN_AUTOCOMPLETE_CHARS) {
         return jsonResponse({ data: { completion: '' } });
+      }
+
+      const currentQuota = await getUserAiTokenSummary(client, user, false);
+      if (!currentQuota.canRunAi) {
+        return jsonResponse({ data: { completion: '' }, usage: currentQuota });
       }
 
       const ai = getGeminiClient(ctx.env);
@@ -4214,7 +4379,9 @@ REGLAS ESTRICTAS:
         );
       }
 
-      const planPrompt = plan ? serializePlanForPrompt(plan, referenceOAs) : '';
+      const compactContext = plan
+        ? `Nivel: ${plan.level || ''} | Unidad: ${plan.unidad || ''} | OA: ${(plan.oaCodes || []).join(', ')} | Duración: ${plan.durationMinutes ?? 90} min`
+        : '';
       const modeContext =
         roleMode === 'entrenador'
           ? 'Modo Entrenador Deportivo: usa lenguaje técnico deportivo (series, carga RPE, pausas, estímulos técnico-tácticos).'
@@ -4223,27 +4390,12 @@ REGLAS ESTRICTAS:
           : 'Modo Docente de Educación Física en Chile: redacta de forma natural, clara y práctica para el patio o gimnasio.';
 
       const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: `Campo actual que el usuario está escribiendo: "${fieldLabel}" (${fieldName}).
-Contexto previo de la planificación:
-${planPrompt}
-
-Texto exacto que el usuario lleva escrito en este campo (termina justo donde está el cursor):
-<<<TEXTO_ACTUAL>>>
-${currentText}
-<<<FIN_TEXTO_ACTUAL>>>
-
-Sugiere ÚNICAMENTE la continuación inmediata que completaría la idea actual de forma coherente con el resto de la planificación.`,
+        model: FAST_MODEL_NAME,
+        contents: `Campo: "${fieldLabel}" (${fieldName}). ${compactContext}\nTexto actual:\n${currentText}\nSugiere SOLO la continuación inmediata (6 a 20 palabras).`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction: `Eres el motor de autocompletado inline (estilo Smart Compose) de PlanEFIcador en Chile. ${modeContext}
-REGLAS ESTRICTAS:
-1. Devuelve SOLO la continuación inmediata del texto en el campo "completion" del JSON.
-2. NUNCA repitas palabras que ya estén al final de TEXTO_ACTUAL.
-3. Mantén exactamente el mismo tono, persona gramatical y estilo de redacción del usuario.
-4. Extensión breve y directa: entre 6 y 22 palabras (una frase o cierre de idea natural, máximo 1 oración).
-5. Sin comillas envolventes, sin markdown, sin explicaciones ni prefijos como "Sugerencia:".
-6. Responde únicamente en español de Chile.`,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+          systemInstruction: `Eres el motor de autocompletado inline de PlanEFIcador en Chile. ${modeContext}
+Devuelve SOLO la continuación en "completion" (JSON), sin repetir el texto previo, en español de Chile.`,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -4264,6 +4416,17 @@ REGLAS ESTRICTAS:
       } catch {
         rawCompletion = '';
       }
+
+      const meta = response.usageMetadata;
+      await recordAiTokenUsage(client, {
+        userId: user.id,
+        action: 'autocomplete',
+        model: FAST_MODEL_NAME,
+        promptTokens: meta?.promptTokenCount,
+        outputTokens: meta?.candidatesTokenCount,
+        thoughtTokens: meta?.thoughtsTokenCount,
+        totalTokens: meta?.totalTokenCount ?? 350,
+      });
 
       const completion = sanitizeAutocompleteSuggestion(currentText, rawCompletion);
       return jsonResponse({ data: { completion } });

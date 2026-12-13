@@ -224,3 +224,79 @@ test('evaluatePlanChecklist accurately tracks Modo Estudiante plan completeness'
   });
   assert.equal(emptyCheck.completedCount, 0);
 });
+
+test('getUnitsForLevel restricts units strictly to the selected level and includes matching annual units', async () => {
+  const { getUnitsForLevel, getSubjectsForLevel, getEjesForLevel, reconcilePlanForLevelChange } =
+    await import('./curriculumLogic');
+
+  const fifthUnits = getUnitsForLevel('5° Básico', CURRICULUM_OAS, [
+    {
+      id: 'u-5',
+      year: 2026,
+      semester: 1,
+      title: 'Unidad Especial 5°: Atletismo Escolar',
+      level: '5° Básico',
+      subject: 'Educación Física y Salud',
+      courseId: '',
+      startMonth: 3,
+      endMonth: 5,
+      plannedSessions: 8,
+      oaCodes: ['EF05 OA 01'],
+      linkedPlanIds: [],
+      objectivesSummary: '',
+      assessmentStrategy: '',
+      color: '#E8EE63',
+      updatedAt: '2026-04-01',
+    },
+    {
+      id: 'u-1m',
+      year: 2026,
+      semester: 1,
+      title: 'Unidad Especial I° Medio: Vóleibol Táctico',
+      level: 'I° Medio',
+      subject: 'Educación Física y Salud',
+      courseId: '',
+      startMonth: 3,
+      endMonth: 5,
+      plannedSessions: 8,
+      oaCodes: ['EF1M OA 01'],
+      linkedPlanIds: [],
+      objectivesSummary: '',
+      assessmentStrategy: '',
+      color: '#7CD4FA',
+      updatedAt: '2026-04-01',
+    },
+  ]);
+
+  assert.ok(fifthUnits.includes('Unidad 1: Habilidades Motrices Específicas y Juegos'));
+  assert.ok(fifthUnits.includes('Unidad 2: Condición Física y Salud'));
+  assert.ok(fifthUnits.includes('Unidad Especial 5°: Atletismo Escolar'));
+  // Must NEVER include units from other levels
+  assert.equal(
+    fifthUnits.some((u) => u.includes('I° Medio') || u.includes('Sistemas Energéticos') || u.includes('Respuestas Corporales')),
+    false
+  );
+
+  // Subjects strictly filtered by level
+  assert.deepEqual(getSubjectsForLevel('5° Básico', CURRICULUM_OAS), ['Educación Física y Salud']);
+  assert.deepEqual(getSubjectsForLevel('Sala Cuna', CURRICULUM_OAS), ['Corporalidad y Movimiento']);
+  assert.ok(getSubjectsForLevel('IV° Medio', CURRICULUM_OAS).includes('Ciencias del Ejercicio Físico y Deportivo'));
+
+  // Ejes strictly filtered by level
+  const fifthEjes = getEjesForLevel('5° Básico', CURRICULUM_OAS);
+  assert.ok(fifthEjes.includes('Habilidades Motrices'));
+  assert.equal(fifthEjes.includes('Fisiología y Biomecánica del Ejercicio'), false);
+
+  // Switching level from 5° Básico to 1° Básico clears incompatible OAs, course, and updates unit
+  const switched = reconcilePlanForLevelChange(
+    SAMPLE_PLANS[0],
+    '1° Básico',
+    CURRICULUM_OAS,
+    [],
+    SAMPLE_COURSES
+  );
+  assert.equal(switched.level, '1° Básico');
+  assert.equal(switched.oaCodes.length, 0);
+  assert.equal(switched.courseId, '');
+  assert.equal(switched.unidad, 'Unidad 1: Habilidades Motrices Básicas');
+});

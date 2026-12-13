@@ -7,9 +7,9 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { EDUCATION_LEVELS } from '../data/curriculum';
+import { CURRICULUM_OAS, EDUCATION_LEVELS } from '../data/curriculum';
 import { Course, EducationLevel, InstitutionalBranding, LessonPlan } from '../types';
-import { filterLessonPlans } from '../utils/curriculumLogic';
+import { filterLessonPlans, getUnitsForLevel } from '../utils/curriculumLogic';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
 import { getCourseTheme } from '../utils/themeTokens';
 
@@ -35,10 +35,34 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
   const [query, setQuery] = useState('');
   const [courseId, setCourseId] = useState('todos');
   const [level, setLevel] = useState<EducationLevel | 'todos'>('todos');
+  const [unidadFilter, setUnidadFilter] = useState('');
   const [oaCode, setOaCode] = useState('');
   const [dateFilter, setDateFilter] = useState<'todas' | 'con_fecha' | 'sin_fecha'>('todas');
   const [groupBy, setGroupBy] = useState<'none' | 'course' | 'unit'>('none');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const visibleCourses = useMemo(
+    () => (level === 'todos' ? courses : courses.filter((c) => c.level === level)),
+    [courses, level]
+  );
+
+  const visibleUnits = useMemo(() => {
+    if (level !== 'todos') {
+      return getUnitsForLevel(level, CURRICULUM_OAS, []);
+    }
+    return Array.from(new Set(plans.map((p) => p.unidad.trim()).filter(Boolean)));
+  }, [level, plans]);
+
+  const handleLevelFilterChange = (nextLevel: EducationLevel | 'todos') => {
+    setLevel(nextLevel);
+    setUnidadFilter('');
+    if (courseId !== 'todos' && nextLevel !== 'todos') {
+      const selected = courses.find((c) => c.id === courseId);
+      if (selected && selected.level !== nextLevel) {
+        setCourseId('todos');
+      }
+    }
+  };
 
   const courseNameMap = useMemo(
     () => new Map(courses.map((c) => [c.id, c.name])),
@@ -55,10 +79,11 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
         query,
         courseId,
         level,
+        unidad: unidadFilter,
         oaCode,
         dateFilter,
       }).sort((a, b) => (b.date || '0000').localeCompare(a.date || '0000') || b.updatedAt.localeCompare(a.updatedAt)),
-    [plans, query, courseId, level, oaCode, dateFilter]
+    [plans, query, courseId, level, unidadFilter, oaCode, dateFilter]
   );
 
   const grouped = useMemo(() => {
@@ -147,6 +172,44 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </div>
 
           <div className="md:col-span-2">
+            <label htmlFor="lib-level" className="block text-[11px] font-medium text-[#6B7280]">
+              Nivel
+            </label>
+            <select
+              id="lib-level"
+              value={level}
+              onChange={(e) => handleLevelFilterChange(e.target.value as EducationLevel | 'todos')}
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+            >
+              <option value="todos">Todos</option>
+              {EDUCATION_LEVELS.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="lib-unit" className="block text-[11px] font-medium text-[#6B7280]">
+              {level === 'todos' ? 'Unidad' : `Unidades de ${level}`}
+            </label>
+            <select
+              id="lib-unit"
+              value={unidadFilter}
+              onChange={(e) => setUnidadFilter(e.target.value)}
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+            >
+              <option value="">Todas las unidades</option>
+              {visibleUnits.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
             <label htmlFor="lib-course" className="block text-[11px] font-medium text-[#6B7280]">
               Curso
             </label>
@@ -157,28 +220,9 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
               className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
             >
               <option value="todos">Todos los cursos</option>
-              {courses.map((c) => (
+              {visibleCourses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="md:col-span-2">
-            <label htmlFor="lib-level" className="block text-[11px] font-medium text-[#6B7280]">
-              Nivel
-            </label>
-            <select
-              id="lib-level"
-              value={level}
-              onChange={(e) => setLevel(e.target.value as EducationLevel | 'todos')}
-              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
-            >
-              <option value="todos">Todos</option>
-              {EDUCATION_LEVELS.map((lvl) => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
                 </option>
               ))}
             </select>
