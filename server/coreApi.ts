@@ -10,6 +10,7 @@ import {
   formatPublicHandle,
   isAllowedRegistrationEmail,
   isTestAccountEmail,
+  isTestAccountProfile,
   isUfroInstitutionalEmail,
   isValidEmailFormat,
   isValidPublicHandle,
@@ -72,6 +73,7 @@ import type {
   AuthUser,
   FeedComment,
   FeedPost,
+  FollowUserSummary,
   FriendConnection,
   FriendStatus,
   LessonPlan,
@@ -570,6 +572,10 @@ async function deleteUserAndRelatedData(client: Client, userId: string): Promise
         sql: 'DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?',
         args: [userId, userId],
       },
+      {
+        sql: 'DELETE FROM user_follows WHERE follower_id = ? OR following_id = ?',
+        args: [userId, userId],
+      },
       { sql: 'DELETE FROM code_redemptions WHERE user_id = ?', args: [userId] },
       { sql: 'DELETE FROM payment_orders WHERE user_id = ?', args: [userId] },
       { sql: 'DELETE FROM lesson_plans WHERE user_id = ?', args: [userId] },
@@ -592,14 +598,16 @@ async function purgeTestAccounts(
   client: Client
 ): Promise<{ deletedCount: number; deletedEmails: string[] }> {
   const res = await client.execute({
-    sql: `SELECT id, email FROM users WHERE system_role != 'admin' AND LOWER(email) != ?`,
+    sql: `SELECT id, email, name, handle FROM users WHERE system_role != 'admin' AND LOWER(email) != ?`,
     args: [ADMIN_EMAIL],
   });
   const deletedEmails: string[] = [];
   for (const row of res.rows) {
     const email = String(row.email || '');
     const id = String(row.id || '');
-    if (id && isTestAccountEmail(email)) {
+    const name = String(row.name || '');
+    const handle = String(row.handle || '');
+    if (id && (isTestAccountEmail(email) || isTestAccountProfile({ email, name, handle }))) {
       await deleteUserAndRelatedData(client, id);
       deletedEmails.push(email);
     }
@@ -1359,7 +1367,11 @@ function mapFriendConnectionRow(
     avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
     status,
     publicPlansCount: Number(row.public_plans_count || 0),
-    mutualFriends: 0,
+    mutualFriends: Number(row.mutual_friends || 0),
+    followersCount: Number(row.followers_count || 0),
+    isFollowing: Number(row.is_following || 0) > 0,
+    followsMe: Number(row.follows_me || 0) > 0,
+    updatedAt: row.rel_updated_at ? formatRelativeTimeEs(String(row.rel_updated_at)) : undefined,
   };
 }
 
@@ -1522,7 +1534,7 @@ export async function handleApiRequest(
         u.role_mode === 'estudiante' || u.role_mode === 'entrenador' ? u.role_mode : 'docente'
       ) as UserRoleMode;
 
-      const [plansRes, friendsRes] = await Promise.all([
+      const [plansRes, friendsRes, followersCountRes, followingCountRes] = await Promise.all([
         client.execute({
           sql: `SELECT id, is_public, payload_json, created_at, updated_at
                 FROM lesson_plans
@@ -1541,7 +1553,27 @@ export async function handleApiRequest(
                 LIMIT 12`,
           args: [targetUserId, targetUserId, targetUserId],
         }),
+        client.execute({
+          sql: `SELECT COUNT(*) AS cnt FROM user_follows WHERE following_id = ?`,
+          args: [targetUserId],
+        }),
+        client.execute({
+          sql: `SELECT COUNT(*) AS cnt FROM user_follows WHERE follower_id = ?`,
+          args: [targetUserId],
+        }),
       ]);
+
+      let isFollowing = false;
+      if (extractSessionTokenFromRequest(request)) {
+        const viewerAuth = await authenticateRequest(request, client);
+        if (!('errorResponse' in viewerAuth) && viewerAuth.user.id !== targetUserId) {
+          const fRes = await client.execute({
+            sql: `SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ? LIMIT 1`,
+            args: [viewerAuth.user.id, targetUserId],
+          });
+          isFollowing = fRes.rows.length > 0;
+        }
+      }
 
       const publicPlans: LessonPlan[] = [];
       for (const r of plansRes.rows) {
@@ -1567,6 +1599,9 @@ export async function handleApiRequest(
         },
         publicPlans,
         friendsCount: friendsRes.rows.length,
+        followersCount: Number(followersCountRes.rows[0]?.cnt || 0),
+        followingCount: Number(followingCountRes.rows[0]?.cnt || 0),
+        isFollowing,
         friendsPreview: friendsRes.rows.map((f) => ({
           id: String(f.id),
           name: String(f.name),
@@ -3317,7 +3352,7 @@ export async function handleApiRequest(
       return cloudWorkspaceResp;
     }
 
-    // 5. SOCIAL & FRIEND SEARCH ROUTES (ALL REAL TURSO DATA)
+    // 5. SOCIAL, FOLLOWS & FRIEND SEARCH ROUTES (ALL REAL TURSO DATA)
     if (pathname === '/api/social/users' && method === 'GET') {
       const rawQuery = (url.searchParams.get('q') || '').trim().slice(0, 80);
       const relMap = await getFriendRelationshipMap(client, user.id);
@@ -3328,7 +3363,10 @@ export async function handleApiRequest(
         rowsResult = await client.execute({
           sql: `SELECT u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
                        u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
-                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
+                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = u.id) AS followers_count,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = u.id) AS is_following,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = u.id AND uf.following_id = ?) AS follows_me
                 FROM users u
                 WHERE u.id != ?
                   AND (
@@ -3339,20 +3377,33 @@ export async function handleApiRequest(
                   )
                 ORDER BY
                   CASE WHEN LOWER(u.name) LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END,
+                  public_plans_count DESC,
                   u.name ASC
-                LIMIT 25`,
-          args: [user.id, like, like, like, like, `${escapeLikePattern(rawQuery.toLowerCase())}%`],
+                LIMIT 30`,
+          args: [
+            user.id,
+            user.id,
+            user.id,
+            like,
+            like,
+            like,
+            like,
+            `${escapeLikePattern(rawQuery.toLowerCase())}%`,
+          ],
         });
       } else {
         rowsResult = await client.execute({
           sql: `SELECT u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
                        u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
-                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
+                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = u.id) AS followers_count,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = u.id) AS is_following,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = u.id AND uf.following_id = ?) AS follows_me
                 FROM users u
                 WHERE u.id != ?
-                ORDER BY u.created_at DESC
-                LIMIT 20`,
-          args: [user.id],
+                ORDER BY public_plans_count DESC, followers_count DESC, u.created_at DESC
+                LIMIT 30`,
+          args: [user.id, user.id, user.id],
         });
       }
 
@@ -3367,16 +3418,19 @@ export async function handleApiRequest(
 
     if (pathname === '/api/social/friends' && method === 'GET') {
       const result = await client.execute({
-        sql: `SELECT f.requester_id, f.addressee_id, f.status,
+        sql: `SELECT f.requester_id, f.addressee_id, f.status, f.updated_at AS rel_updated_at,
                      u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
                      u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
-                     (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count
+                     (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                     (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = u.id) AS followers_count,
+                     (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = u.id) AS is_following,
+                     (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = u.id AND uf.following_id = ?) AS follows_me
               FROM friendships f
               INNER JOIN users u
                 ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
               WHERE f.requester_id = ? OR f.addressee_id = ?
               ORDER BY f.updated_at DESC`,
-        args: [user.id, user.id, user.id],
+        args: [user.id, user.id, user.id, user.id, user.id],
       });
 
       const friends: FriendConnection[] = result.rows.map((r) => {
@@ -3392,6 +3446,143 @@ export async function handleApiRequest(
       });
 
       return jsonResponse({ friends });
+    }
+
+    // --- ONE-WAY FOLLOWS (FOLLOW PLAN CREATORS) ---
+    if (pathname === '/api/social/follows' && method === 'GET') {
+      const relMap = await getFriendRelationshipMap(client, user.id);
+      const [followingRes, followersRes] = await Promise.all([
+        client.execute({
+          sql: `SELECT uf.created_at AS followed_at,
+                       u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                       u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
+                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                       (SELECT COUNT(*) FROM user_follows f2 WHERE f2.following_id = u.id) AS followers_count,
+                       (SELECT COUNT(*) FROM user_follows f3 WHERE f3.follower_id = u.id AND f3.following_id = ?) AS follows_me
+                FROM user_follows uf
+                INNER JOIN users u ON u.id = uf.following_id
+                WHERE uf.follower_id = ?
+                ORDER BY uf.created_at DESC
+                LIMIT 100`,
+          args: [user.id, user.id],
+        }),
+        client.execute({
+          sql: `SELECT uf.created_at AS followed_at,
+                       u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                       u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
+                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                       (SELECT COUNT(*) FROM user_follows f2 WHERE f2.following_id = u.id) AS followers_count,
+                       (SELECT COUNT(*) FROM user_follows f3 WHERE f3.follower_id = ? AND f3.following_id = u.id) AS is_following
+                FROM user_follows uf
+                INNER JOIN users u ON u.id = uf.follower_id
+                WHERE uf.following_id = ?
+                ORDER BY uf.created_at DESC
+                LIMIT 100`,
+          args: [user.id, user.id],
+        }),
+      ]);
+
+      const mapFollowSummary = (
+        row: Record<string, unknown>,
+        isFollowingFlag: boolean,
+        followsMeFlag: boolean
+      ): FollowUserSummary => {
+        const roleMode = (
+          row.role_mode === 'estudiante' || row.role_mode === 'entrenador'
+            ? row.role_mode
+            : 'docente'
+        ) as UserRoleMode;
+        const id = String(row.id);
+        return {
+          id,
+          name: String(row.name),
+          handle: String(row.handle),
+          roleTitle: String(row.role_title || defaultRoleTitleForMode(roleMode)),
+          institution: String(row.institution || 'PlanEFIcador'),
+          city: String(row.city || ''),
+          specialty: String(row.specialty || ''),
+          avatarInitials: String(row.avatar_initials || 'PE'),
+          avatarColor: String(row.avatar_color || '#111214'),
+          avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+          publicPlansCount: Number(row.public_plans_count || 0),
+          followersCount: Number(row.followers_count || 0),
+          isFollowing: isFollowingFlag,
+          followsMe: followsMeFlag,
+          friendStatus: relMap.get(id) ?? 'none',
+          followedAt: row.followed_at ? formatRelativeTimeEs(String(row.followed_at)) : undefined,
+        };
+      };
+
+      const following: FollowUserSummary[] = followingRes.rows.map((r) => {
+        const rec = r as unknown as Record<string, unknown>;
+        return mapFollowSummary(rec, true, Number(rec.follows_me || 0) > 0);
+      });
+
+      const followers: FollowUserSummary[] = followersRes.rows.map((r) => {
+        const rec = r as unknown as Record<string, unknown>;
+        return mapFollowSummary(rec, Number(rec.is_following || 0) > 0, true);
+      });
+
+      return jsonResponse({
+        followingIds: following.map((u) => u.id),
+        following,
+        followers,
+        counts: {
+          following: following.length,
+          followers: followers.length,
+        },
+      });
+    }
+
+    const followTargetMatch = pathname.match(/^\/api\/social\/follows\/([^/]+)$/);
+    if (followTargetMatch && method === 'POST') {
+      const targetUserId = decodeURIComponent(followTargetMatch[1]).trim();
+      if (!targetUserId || targetUserId === user.id) {
+        return jsonResponse({ error: 'No puedes seguirte a ti mismo.' }, 400);
+      }
+      const targetExists = await client.execute({
+        sql: 'SELECT id FROM users WHERE id = ? LIMIT 1',
+        args: [targetUserId],
+      });
+      if (targetExists.rows.length === 0) {
+        return jsonResponse({ error: 'No encontramos esa cuenta.' }, 404);
+      }
+      await client.execute({
+        sql: `INSERT OR IGNORE INTO user_follows (follower_id, following_id, created_at)
+              VALUES (?, ?, ?)`,
+        args: [user.id, targetUserId, new Date().toISOString()],
+      });
+      const countRes = await client.execute({
+        sql: `SELECT COUNT(*) AS cnt FROM user_follows WHERE following_id = ?`,
+        args: [targetUserId],
+      });
+      return jsonResponse(
+        {
+          ok: true,
+          following: true,
+          targetUserId,
+          followersCount: Number(countRes.rows[0]?.cnt || 0),
+        },
+        201
+      );
+    }
+
+    if (followTargetMatch && method === 'DELETE') {
+      const targetUserId = decodeURIComponent(followTargetMatch[1]).trim();
+      await client.execute({
+        sql: `DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?`,
+        args: [user.id, targetUserId],
+      });
+      const countRes = await client.execute({
+        sql: `SELECT COUNT(*) AS cnt FROM user_follows WHERE following_id = ?`,
+        args: [targetUserId],
+      });
+      return jsonResponse({
+        ok: true,
+        following: false,
+        targetUserId,
+        followersCount: Number(countRes.rows[0]?.cnt || 0),
+      });
     }
 
     if (pathname === '/api/social/friends/request' && method === 'POST') {
@@ -3501,13 +3692,15 @@ export async function handleApiRequest(
                      u.role_title AS author_role_title, u.institution AS author_institution,
                      u.avatar_initials AS author_initials, u.avatar_color AS author_color,
                      u.avatar_url AS author_avatar_url,
+                     (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = fp.author_id) AS author_followers_count,
+                     (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = fp.author_id) AS author_is_following,
                      (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id) AS likes_count,
                      (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id AND fl.user_id = ?) AS liked_by_me
               FROM feed_posts fp
               INNER JOIN users u ON u.id = fp.author_id
               ORDER BY fp.created_at DESC
               LIMIT 50`,
-        args: [user.id],
+        args: [user.id, user.id],
       });
 
       const commentsRes = await client.execute({
@@ -3559,6 +3752,8 @@ export async function handleApiRequest(
             authorInitials: String(p.author_initials || 'PE'),
             authorColor: String(p.author_color || '#111214'),
             authorAvatarUrl: p.author_avatar_url ? String(p.author_avatar_url) : null,
+            authorFollowersCount: Number(p.author_followers_count || 0),
+            authorIsFollowing: Number(p.author_is_following || 0) > 0,
             createdAt: formatRelativeTimeEs(String(p.created_at)),
             commentary: String(p.commentary || ''),
             planSnapshot: snapshot,

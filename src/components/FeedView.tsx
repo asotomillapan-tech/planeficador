@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BellPlus,
   Check,
   ChevronDown,
   ChevronUp,
@@ -13,8 +14,10 @@ import {
   MessageCircle,
   Search,
   Send,
+  UserCheck,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import {
   FeedPost,
@@ -23,7 +26,11 @@ import {
   TeacherProfile,
 } from '../types';
 import { searchUsersByName } from '../services/socialClient';
-import { FeedFilterMode, filterFeedPosts } from '../utils/socialLogic';
+import {
+  FeedFilterMode,
+  filterFeedPosts,
+  groupFriendsByStatus,
+} from '../utils/socialLogic';
 import { exportPlanToPDF } from '../utils/exporters';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
 import { UserAvatar } from './UserAvatar';
@@ -32,6 +39,8 @@ interface FeedViewProps {
   profile: TeacherProfile;
   plans: LessonPlan[];
   friends: FriendConnection[];
+  followingIds: string[];
+  followersCount: number;
   posts: FeedPost[];
   canUseCollaborate: boolean;
   onPublishPlan: (planId: string, commentary: string) => void;
@@ -39,6 +48,8 @@ interface FeedViewProps {
   onAddComment: (postId: string, text: string) => void;
   onClonePlan: (plan: LessonPlan) => void;
   onSendFriendRequest: (friendId: string) => Promise<void>;
+  onRespondFriendRequest: (friendId: string, action: 'accept' | 'decline') => Promise<void>;
+  onToggleFollow: (targetUserId: string) => Promise<void>;
   onOpenProfile: () => void;
   onCreateFirstPlan: () => void;
   onStartCollabWithFriend: (friendId: string) => void;
@@ -46,16 +57,19 @@ interface FeedViewProps {
 
 const FILTERS: Array<{ id: FeedFilterMode; label: string }> = [
   { id: 'all', label: 'Todo' },
+  { id: 'following', label: 'Siguiendo' },
+  { id: 'friends', label: 'Amigos' },
   { id: 'escolar', label: 'Escolar' },
   { id: 'parvularia', label: 'Parvularia' },
   { id: 'academia', label: 'Academia' },
-  { id: 'friends', label: 'Amigos' },
 ];
 
 export const FeedView: React.FC<FeedViewProps> = ({
   profile,
   plans,
   friends,
+  followingIds,
+  followersCount,
   posts,
   canUseCollaborate,
   onPublishPlan,
@@ -63,6 +77,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onAddComment,
   onClonePlan,
   onSendFriendRequest,
+  onRespondFriendRequest,
+  onToggleFollow,
   onOpenProfile,
   onCreateFirstPlan,
   onStartCollabWithFriend,
@@ -76,6 +92,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [clonedPostId, setClonedPostId] = useState<string | null>(null);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   // Sidebar live user search by name
   const [peopleQuery, setPeopleQuery] = useState('');
@@ -94,7 +111,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       setLoadingPeople(true);
       try {
         const res = await searchUsersByName(peopleQuery);
-        if (active) setPeopleResults(res.slice(0, 5));
+        if (active) setPeopleResults(res.slice(0, 6));
       } catch {
         if (active) setPeopleResults([]);
       } finally {
@@ -105,12 +122,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [peopleQuery, friends]);
+  }, [peopleQuery, friends, followingIds]);
 
-  const connectedFriends = useMemo(
-    () => friends.filter((f) => f.status === 'connected'),
+  const { connected: connectedFriends, incoming: pendingIncoming } = useMemo(
+    () => groupFriendsByStatus(friends),
     [friends]
   );
+
+  const followingSet = useMemo(() => new Set(followingIds), [followingIds]);
 
   const filteredPosts = useMemo(
     () =>
@@ -119,15 +138,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
         filter,
         query,
         connectedFriends.map((f) => f.id),
-        profile.id
+        profile.id,
+        followingIds
       ),
-    [posts, filter, query, connectedFriends, profile.id]
+    [posts, filter, query, connectedFriends, profile.id, followingIds]
   );
 
   const publicPlansCount = plans.filter((p) => p.isPublic).length;
-  const myLikesTotal = posts
-    .filter((p) => p.authorId === profile.id)
-    .reduce((acc, p) => acc + p.likes, 0);
 
   const handlePublish = (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,9 +171,18 @@ export const FeedView: React.FC<FeedViewProps> = ({
     window.setTimeout(() => setClonedPostId((cur) => (cur === post.id ? null : cur)), 2200);
   };
 
+  const runSidebarAction = async (userId: string, fn: () => Promise<void>) => {
+    setBusyUserId(userId);
+    try {
+      await fn();
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-      {/* LEFT SIDEBAR: Mini Profile & Live Search People by Name */}
+      {/* LEFT SIDEBAR: Mini Profile, Pending Requests & Live Colleague Search */}
       <aside className="space-y-4 lg:col-span-4 xl:col-span-3">
         <div className="rounded-[28px] bg-[#F6F7F9] p-5">
           <button
@@ -182,7 +208,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
           </button>
 
-          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#E6E8EE] pt-3.5 text-center">
+          <div className="mt-4 grid grid-cols-2 gap-y-3 gap-x-2 border-t border-[#E6E8EE] pt-3.5 text-center">
             <div>
               <p className="font-display text-base font-bold text-[#111214] tabular-nums">
                 {publicPlansCount}
@@ -197,9 +223,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
             <div>
               <p className="font-display text-base font-bold text-[#111214] tabular-nums">
-                {myLikesTotal}
+                {followingIds.length}
               </p>
-              <p className="text-[11px] text-[#6B7280]">Me gusta</p>
+              <p className="text-[11px] text-[#6B7280]">Siguiendo</p>
+            </div>
+            <div>
+              <p className="font-display text-base font-bold text-[#111214] tabular-nums">
+                {followersCount}
+              </p>
+              <p className="text-[11px] text-[#6B7280]">Seguidores</p>
             </div>
           </div>
 
@@ -211,10 +243,88 @@ export const FeedView: React.FC<FeedViewProps> = ({
           </Link>
         </div>
 
+        {/* Incoming Friend Requests Quick Widget */}
+        {pendingIncoming.length > 0 && (
+          <div
+            data-testid="feed-pending-requests"
+            className="rounded-[28px] bg-[#F9FBD8] border border-[#E8EE63] p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xs font-bold text-[#111214]">
+                Solicitudes pendientes ({pendingIncoming.length})
+              </h2>
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="text-[11px] font-semibold text-[#5C5E12] hover:underline"
+              >
+                Ver todas
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {pendingIncoming.slice(0, 3).map((person) => (
+                <div
+                  key={person.id}
+                  className="flex items-center justify-between gap-2 rounded-2xl bg-white p-2.5"
+                >
+                  <Link
+                    to={publicProfilePath(person.handle)}
+                    className="flex items-center gap-2 min-w-0 group"
+                  >
+                    <UserAvatar
+                      name={person.name}
+                      initials={person.avatarInitials}
+                      color={person.avatarColor}
+                      avatarUrl={person.avatarUrl}
+                      size="xs"
+                      className="rounded-lg"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
+                        {person.name}
+                      </p>
+                      <p className="text-[10px] text-[#6B7280] truncate">{person.handle}</p>
+                    </div>
+                  </Link>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyUserId === person.id}
+                      onClick={() =>
+                        void runSidebarAction(person.id, () =>
+                          onRespondFriendRequest(person.id, 'accept')
+                        )
+                      }
+                      aria-label={`Aceptar a ${person.name}`}
+                      className="inline-flex h-7 items-center gap-1 rounded-full bg-[#111214] px-2.5 text-[10px] font-bold text-white hover:bg-black"
+                    >
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                      <span>Aceptar</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyUserId === person.id}
+                      onClick={() =>
+                        void runSidebarAction(person.id, () =>
+                          onRespondFriendRequest(person.id, 'decline')
+                        )
+                      }
+                      aria-label={`Rechazar a ${person.name}`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Real Colleague Search by Name */}
         <div className="rounded-[28px] border border-[#ECEEF2] bg-white p-5 space-y-3.5">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[#111214]">Buscar colegas</h2>
+            <h2 className="font-display text-sm font-bold text-[#111214]">Descubrir creadores</h2>
             <Users className="h-4 w-4 text-[#8E929B]" aria-hidden="true" />
           </div>
 
@@ -227,7 +337,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               type="search"
               value={peopleQuery}
               onChange={(e) => setPeopleQuery(e.target.value)}
-              placeholder="Buscar por nombre..."
+              placeholder="Buscar por nombre o @usuario..."
               className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F9] pl-8 pr-3 py-1.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
             />
           </div>
@@ -245,39 +355,99 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </p>
           ) : (
             <div className="space-y-3">
-              {peopleResults.map((person) => (
-                <div key={person.id} className="flex items-center justify-between gap-2.5">
-                  <Link
-                    to={publicProfilePath(person.handle)}
-                    className="flex items-center gap-2.5 min-w-0 group"
-                  >
-                    <UserAvatar
-                      name={person.name}
-                      initials={person.avatarInitials}
-                      color={person.avatarColor}
-                      avatarUrl={person.avatarUrl}
-                      size="sm"
-                      className="rounded-xl"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#111214] truncate group-hover:underline">
-                        {person.name}
-                      </p>
-                      <p className="text-[11px] text-[#6B7280] truncate">{person.handle}</p>
+              {peopleResults.map((person) => {
+                const isFollowingPerson = followingSet.has(person.id) || Boolean(person.isFollowing);
+                return (
+                  <div key={person.id} className="space-y-2 border-b border-[#F4F5F7] pb-2.5 last:border-b-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        to={publicProfilePath(person.handle)}
+                        className="flex items-center gap-2.5 min-w-0 group"
+                      >
+                        <UserAvatar
+                          name={person.name}
+                          initials={person.avatarInitials}
+                          color={person.avatarColor}
+                          avatarUrl={person.avatarUrl}
+                          size="sm"
+                          className="rounded-xl"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#111214] truncate group-hover:underline">
+                            {person.name}
+                          </p>
+                          <p className="text-[10px] text-[#6B7280] truncate">
+                            {person.publicPlansCount} planif. · {person.followersCount ?? 0} seg.
+                          </p>
+                        </div>
+                      </Link>
                     </div>
-                  </Link>
-                  {person.status === 'none' && (
-                    <button
-                      type="button"
-                      onClick={() => void onSendFriendRequest(person.id)}
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#111214] hover:text-white transition-colors shrink-0"
-                    >
-                      <UserPlus className="h-3 w-3" aria-hidden="true" />
-                      <span>Agregar</span>
-                    </button>
-                  )}
-                </div>
-              ))}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busyUserId === person.id}
+                        onClick={() =>
+                          void runSidebarAction(person.id, () => onToggleFollow(person.id))
+                        }
+                        className={`flex-1 inline-flex min-h-[30px] items-center justify-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          isFollowingPerson
+                            ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dce252]'
+                            : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#111214] hover:text-white'
+                        }`}
+                      >
+                        {isFollowingPerson ? (
+                          <>
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                            <span>Siguiendo</span>
+                          </>
+                        ) : (
+                          <>
+                            <BellPlus className="h-3 w-3" aria-hidden="true" />
+                            <span>Seguir</span>
+                          </>
+                        )}
+                      </button>
+
+                      {person.status === 'none' && (
+                        <button
+                          type="button"
+                          disabled={busyUserId === person.id}
+                          onClick={() =>
+                            void runSidebarAction(person.id, () => onSendFriendRequest(person.id))
+                          }
+                          aria-label={`Agregar como amigo a ${person.name}`}
+                          title="Enviar solicitud de amistad"
+                          className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:border-[#111214] transition-colors shrink-0"
+                        >
+                          <UserPlus className="h-3 w-3" aria-hidden="true" />
+                          <span>Amigo</span>
+                        </button>
+                      )}
+                      {person.status === 'pending_incoming' && (
+                        <button
+                          type="button"
+                          disabled={busyUserId === person.id}
+                          onClick={() =>
+                            void runSidebarAction(person.id, () =>
+                              onRespondFriendRequest(person.id, 'accept')
+                            )
+                          }
+                          className="inline-flex min-h-[30px] items-center gap-1 rounded-full bg-[#111214] px-2.5 py-1 text-[11px] font-semibold text-white shrink-0"
+                        >
+                          <UserCheck className="h-3 w-3" aria-hidden="true" />
+                          <span>Aceptar</span>
+                        </button>
+                      )}
+                      {person.status === 'connected' && (
+                        <span className="inline-flex min-h-[30px] items-center gap-1 rounded-full bg-[#85E8A8]/50 px-2.5 py-1 text-[10px] font-bold text-[#111214] shrink-0">
+                          <UserCheck className="h-3 w-3" aria-hidden="true" />
+                          <span>Amigo</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -394,11 +564,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
             <p className="font-display text-base font-bold text-[#111214]">
               {posts.length === 0
                 ? 'Aún no hay planificaciones publicadas'
+                : filter === 'following'
+                ? 'Aún no hay publicaciones de creadores que sigues'
                 : 'No hay publicaciones con ese filtro'}
             </p>
             <p className="text-xs text-[#6B7280]">
               {posts.length === 0
                 ? 'Sé el primero en compartir una clase con tu comunidad docente.'
+                : filter === 'following'
+                ? 'Presiona "Seguir" en cualquier publicación o en el buscador de creadores para ver sus clases aquí.'
                 : 'Prueba otra categoría o limpia el buscador.'}
             </p>
           </div>
@@ -409,6 +583,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
               const isExpanded = !!expandedPlans[post.id];
               const commentsOpen = !!openComments[post.id];
               const isFriend = connectedFriends.some((f) => f.id === post.authorId);
+              const isFollowingAuthor =
+                followingSet.has(post.authorId) || Boolean(post.authorIsFollowing);
               const isMe = post.authorId === profile.id;
               const authorProfileUrl = post.authorHandle
                 ? publicProfilePath(post.authorHandle)
@@ -449,18 +625,52 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         )}
                         <p className="text-xs text-[#6B7280] truncate">
                           {post.authorInstitution} · {post.createdAt}
+                          {(post.authorFollowersCount ?? 0) > 0
+                            ? ` · ${post.authorFollowersCount} seg.`
+                            : ''}
                         </p>
                       </div>
                     </div>
 
-                    {!isMe && isFriend && canUseCollaborate && (
-                      <button
-                        type="button"
-                        onClick={() => onStartCollabWithFriend(post.authorId)}
-                        className="rounded-full bg-[#F9FBD8] px-3 py-1.5 text-[11px] font-bold text-[#5C5E12] hover:bg-[#E8EE63] hover:text-[#111214] transition-colors shrink-0"
-                      >
-                        Colaborar
-                      </button>
+                    {!isMe && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busyUserId === post.authorId}
+                          onClick={() =>
+                            void runSidebarAction(post.authorId, () =>
+                              onToggleFollow(post.authorId)
+                            )
+                          }
+                          className={`inline-flex min-h-[32px] items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                            isFollowingAuthor
+                              ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dce252]'
+                              : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#111214] hover:text-white'
+                          }`}
+                        >
+                          {isFollowingAuthor ? (
+                            <>
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              <span>Siguiendo</span>
+                            </>
+                          ) : (
+                            <>
+                              <BellPlus className="h-3 w-3" aria-hidden="true" />
+                              <span>Seguir</span>
+                            </>
+                          )}
+                        </button>
+
+                        {isFriend && canUseCollaborate && (
+                          <button
+                            type="button"
+                            onClick={() => onStartCollabWithFriend(post.authorId)}
+                            className="rounded-full bg-[#F9FBD8] px-3 py-1.5 text-[11px] font-bold text-[#5C5E12] hover:bg-[#E8EE63] hover:text-[#111214] transition-colors shrink-0"
+                          >
+                            Colaborar
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
 

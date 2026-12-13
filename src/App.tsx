@@ -34,6 +34,7 @@ import {
   AppTab,
   AuthUser,
   CalendarEvent,
+  CollabReactionEmoji,
   CollabRoom,
   Course,
   CurriculumOA,
@@ -77,8 +78,11 @@ import {
 } from './utils/routingAndOnboarding';
 import {
   appendCollabMessage,
+  applyFollowToggleToIds,
   clonePlanFromFeed,
   getDisplayFirstName,
+  mergeCollabMessagesIdempotent,
+  toggleMessageReaction,
 } from './utils/socialLogic';
 import {
   OfflineMutation,
@@ -102,19 +106,24 @@ import {
 import {
   addTursoFeedComment,
   fetchCommunityFeed,
+  fetchMyFollows,
   fetchMyFriends,
+  followUser,
   publishPlanToTursoFeed,
   removeOrCancelFriend,
   respondToFriendRequest,
   sendFriendRequest,
   toggleTursoFeedLike,
+  unfollowUser,
 } from './services/socialClient';
 import {
   createCollabRoomInCloud,
   deleteAnnualUnitFromCloud,
+  deleteCollabMessageFromCloud,
   deleteCourseFromCloud,
   deleteEventFromCloud,
   fetchAnnualUnitsFromCloud,
+  fetchCollabRoomByIdFromCloud,
   fetchCollabRoomsFromCloud,
   fetchCoursesFromCloud,
   fetchEventsFromCloud,
@@ -123,6 +132,8 @@ import {
   saveCourseToCloud,
   saveEventToCloud,
   sendCollabMessageToCloud,
+  togglePinCollabMessageInCloud,
+  toggleReactCollabMessageInCloud,
   trackProductEvent,
   updateCollabRoomInCloud,
 } from './services/workspaceCloudClient';
@@ -485,6 +496,7 @@ export default function App() {
         remoteAnnualUnits,
         remoteRooms,
         remoteFriends,
+        remoteFollows,
         remotePosts,
       ] = await Promise.all([
         fetchPlansFromTurso().catch(() => null),
@@ -493,6 +505,7 @@ export default function App() {
         fetchAnnualUnitsFromCloud().catch(() => null),
         fetchCollabRoomsFromCloud().catch(() => null),
         fetchMyFriends().catch(() => null),
+        fetchMyFollows().catch(() => null),
         fetchCommunityFeed().catch(() => null),
       ]);
 
@@ -504,6 +517,9 @@ export default function App() {
         annualUnits: remoteAnnualUnits ?? prev.annualUnits,
         collabRooms: remoteRooms ?? prev.collabRooms,
         friends: remoteFriends ?? prev.friends,
+        followingIds: remoteFollows ? remoteFollows.followingIds : prev.followingIds ?? [],
+        following: remoteFollows ? remoteFollows.following : prev.following ?? [],
+        followers: remoteFollows ? remoteFollows.followers : prev.followers ?? [],
         feedPosts: remotePosts ?? prev.feedPosts,
       }));
 
@@ -606,6 +622,20 @@ export default function App() {
       setState((prev) => ({ ...prev, friends: remoteFriends }));
     } catch (err) {
       console.error('Friends refresh warning:', err);
+    }
+  }, []);
+
+  const refreshFollows = useCallback(async () => {
+    try {
+      const remoteFollows = await fetchMyFollows();
+      setState((prev) => ({
+        ...prev,
+        followingIds: remoteFollows.followingIds,
+        following: remoteFollows.following,
+        followers: remoteFollows.followers,
+      }));
+    } catch (err) {
+      console.error('Follows refresh warning:', err);
     }
   }, []);
 
@@ -723,6 +753,10 @@ export default function App() {
     [state.events, todayISO]
   );
   const nearestReminder = upcomingReminders[0] ?? null;
+  const pendingIncomingFriendsCount = useMemo(
+    () => state.friends.filter((f) => f.status === 'pending_incoming').length,
+    [state.friends]
+  );
 
   // 7 color-differentiated main dock sections
   const dockItems: Array<{
@@ -1300,6 +1334,7 @@ export default function App() {
     if (!authUser) return;
     await sendFriendRequest(targetUserId);
     await refreshFriends();
+    pushToast('success', 'Solicitud de amistad enviada.');
   };
 
   const handleRespondFriendRequest = async (
@@ -1309,13 +1344,73 @@ export default function App() {
     if (!authUser) return;
     await respondToFriendRequest(targetUserId, action);
     await refreshFriends();
+    pushToast(
+      action === 'accept' ? 'success' : 'info',
+      action === 'accept' ? 'Solicitud aceptada. ¡Ahora son amigos!' : 'Solicitud rechazada.'
+    );
   };
 
   const handleRemoveFriend = async (targetUserId: string) => {
     if (!authUser) return;
     await removeOrCancelFriend(targetUserId);
     await refreshFriends();
+    pushToast('info', 'Relación actualizada.');
   };
+
+  const handleToggleFollow = useCallback(
+    async (targetUserId: string) => {
+      if (!authUser || targetUserId === authUser.id) return;
+      const currentlyFollowing = (state.followingIds ?? []).includes(targetUserId);
+      const nextFollowing = !currentlyFollowing;
+
+      setState((prev) => ({
+        ...prev,
+        followingIds: applyFollowToggleToIds(prev.followingIds ?? [], targetUserId, nextFollowing),
+        feedPosts: prev.feedPosts.map((p) =>
+          p.authorId === targetUserId
+            ? {
+                ...p,
+                authorIsFollowing: nextFollowing,
+                authorFollowersCount: Math.max(
+                  0,
+                  (p.authorFollowersCount ?? 0) + (nextFollowing ? 1 : -1)
+                ),
+              }
+            : p
+        ),
+      }));
+
+      try {
+        const res = nextFollowing
+          ? await followUser(targetUserId)
+          : await unfollowUser(targetUserId);
+        setState((prev) => ({
+          ...prev,
+          followingIds: applyFollowToggleToIds(prev.followingIds ?? [], targetUserId, res.following),
+          feedPosts: prev.feedPosts.map((p) =>
+            p.authorId === targetUserId
+              ? {
+                  ...p,
+                  authorIsFollowing: res.following,
+                  authorFollowersCount: res.followersCount,
+                }
+              : p
+          ),
+        }));
+        await refreshFollows();
+        pushToast(
+          res.following ? 'success' : 'info',
+          res.following
+            ? 'Ahora sigues a este creador de planificaciones.'
+            : 'Dejaste de seguir a este creador.'
+        );
+      } catch (err) {
+        await refreshFollows();
+        pushToast('error', err instanceof Error ? err.message : 'No se pudo actualizar el seguimiento.');
+      }
+    },
+    [authUser, pushToast, refreshFollows, state.followingIds]
+  );
 
   const handleCreateCollabRoom = (title: string, collaboratorIds: string[]) => {
     const blank = createBlankPlan(state.templates[0], state.courses[0], false);
@@ -1416,15 +1511,161 @@ export default function App() {
     }
   };
 
-  const handleSendCollabMessage = (roomId: string, text: string, sectionTag?: string) => {
+  const handleSendCollabMessage = (
+    roomId: string,
+    text: string,
+    sectionTag?: string,
+    replyTo?: { id: string; author: string; snippet: string } | null
+  ) => {
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setState((prev) => ({
       ...prev,
-      collabRooms: appendCollabMessage(prev.collabRooms, roomId, prev.profile, text, sectionTag),
+      collabRooms: appendCollabMessage(
+        prev.collabRooms,
+        roomId,
+        prev.profile,
+        text,
+        sectionTag,
+        'Ahora',
+        replyTo,
+        tempId
+      ),
     }));
-    if (authUser && isOnline) {
-      void sendCollabMessageToCloud(roomId, text, sectionTag).catch(() => {});
+    if (authUser && isOnline && !roomId.startsWith('room-')) {
+      void sendCollabMessageToCloud(roomId, text, sectionTag, replyTo?.id)
+        .then((savedMessage) => {
+          setState((prev) => ({
+            ...prev,
+            collabRooms: prev.collabRooms.map((room) =>
+              room.id === roomId
+                ? {
+                    ...room,
+                    messages: room.messages.map((m) => (m.id === tempId ? savedMessage : m)),
+                  }
+                : room
+            ),
+          }));
+        })
+        .catch(() => {
+          pushToast('warning', 'No pudimos sincronizar este mensaje con la nube.');
+        });
     }
   };
+
+  const handleTogglePinCollabMessage = (roomId: string, messageId: string) => {
+    setState((prev) => ({
+      ...prev,
+      collabRooms: prev.collabRooms.map((room) =>
+        room.id === roomId
+          ? {
+              ...room,
+              messages: room.messages.map((m) =>
+                m.id === messageId ? { ...m, isPinned: !m.isPinned } : m
+              ),
+            }
+          : room
+      ),
+    }));
+    if (authUser && isOnline && !roomId.startsWith('room-') && !messageId.startsWith('tmp-')) {
+      void togglePinCollabMessageInCloud(roomId, messageId)
+        .then(({ isPinned }) => {
+          setState((prev) => ({
+            ...prev,
+            collabRooms: prev.collabRooms.map((room) =>
+              room.id === roomId
+                ? {
+                    ...room,
+                    messages: room.messages.map((m) =>
+                      m.id === messageId ? { ...m, isPinned } : m
+                    ),
+                  }
+                : room
+            ),
+          }));
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleToggleReactCollabMessage = (
+    roomId: string,
+    messageId: string,
+    emoji: CollabReactionEmoji
+  ) => {
+    const myId = state.profile.id;
+    setState((prev) => ({
+      ...prev,
+      collabRooms: prev.collabRooms.map((room) =>
+        room.id === roomId
+          ? {
+              ...room,
+              messages: room.messages.map((m) =>
+                m.id === messageId
+                  ? { ...m, reactions: toggleMessageReaction(m.reactions, emoji, myId) }
+                  : m
+              ),
+            }
+          : room
+      ),
+    }));
+    if (authUser && isOnline && !roomId.startsWith('room-') && !messageId.startsWith('tmp-')) {
+      void toggleReactCollabMessageInCloud(roomId, messageId, emoji)
+        .then(({ reactions }) => {
+          setState((prev) => ({
+            ...prev,
+            collabRooms: prev.collabRooms.map((room) =>
+              room.id === roomId
+                ? {
+                    ...room,
+                    messages: room.messages.map((m) =>
+                      m.id === messageId ? { ...m, reactions } : m
+                    ),
+                  }
+                : room
+            ),
+          }));
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleDeleteCollabMessage = (roomId: string, messageId: string) => {
+    setState((prev) => ({
+      ...prev,
+      collabRooms: prev.collabRooms.map((room) =>
+        room.id === roomId
+          ? { ...room, messages: room.messages.filter((m) => m.id !== messageId) }
+          : room
+      ),
+    }));
+    if (authUser && isOnline && !roomId.startsWith('room-') && !messageId.startsWith('tmp-')) {
+      void deleteCollabMessageFromCloud(roomId, messageId).catch(() => {});
+    }
+  };
+
+  const handleSyncCollabRoom = useCallback(
+    async (roomId: string, options?: { skipPlanOverwrite?: boolean }) => {
+      if (!authUser || !isOnline || roomId.startsWith('room-')) return;
+      try {
+        const remoteRoom = await fetchCollabRoomByIdFromCloud(roomId);
+        setState((prev) => ({
+          ...prev,
+          collabRooms: prev.collabRooms.map((room) =>
+            room.id === roomId
+              ? {
+                  ...remoteRoom,
+                  plan: options?.skipPlanOverwrite ? room.plan : remoteRoom.plan,
+                  messages: mergeCollabMessagesIdempotent(room.messages, remoteRoom.messages),
+                }
+              : room
+          ),
+        }));
+      } catch {
+        // Silent background polling fallback
+      }
+    },
+    [authUser, isOnline]
+  );
 
   const handleSaveCollabCopy = (plan: LessonPlan) => {
     const copy = clonePlanFromFeed(plan, getTodayISO());
@@ -1930,6 +2171,8 @@ export default function App() {
                     profile={state.profile}
                     plans={state.plans}
                     friends={state.friends}
+                    followingIds={state.followingIds ?? []}
+                    followersCount={(state.followers ?? []).length}
                     posts={state.feedPosts}
                     canUseCollaborate={caps.canUseCollaborate}
                     onPublishPlan={(planId, commentary) => void handlePublishPlanToFeed(planId, commentary)}
@@ -1937,6 +2180,8 @@ export default function App() {
                     onAddComment={(postId, text) => void handleAddFeedComment(postId, text)}
                     onClonePlan={handleCloneFeedPlan}
                     onSendFriendRequest={handleSendFriendRequest}
+                    onRespondFriendRequest={handleRespondFriendRequest}
+                    onToggleFollow={handleToggleFollow}
                     onOpenProfile={() => navigateToTab('profile')}
                     onCreateFirstPlan={() => handleStartNewPlan()}
                     onStartCollabWithFriend={handleStartCollabWithFriend}
@@ -1992,6 +2237,10 @@ export default function App() {
                       onUpdateRoomPlan={handleUpdateCollabRoomPlan}
                       onToggleRoomMember={handleToggleCollabRoomMember}
                       onSendMessage={handleSendCollabMessage}
+                      onTogglePinMessage={handleTogglePinCollabMessage}
+                      onToggleReactMessage={handleToggleReactCollabMessage}
+                      onDeleteMessage={handleDeleteCollabMessage}
+                      onSyncRoom={handleSyncCollabRoom}
                       onSaveCopyToLibrary={handleSaveCollabCopy}
                     />
                   ) : (
@@ -2110,6 +2359,9 @@ export default function App() {
                     profile={state.profile}
                     plans={state.plans}
                     friends={state.friends}
+                    followingIds={state.followingIds ?? []}
+                    following={state.following ?? []}
+                    followers={state.followers ?? []}
                     feedPosts={state.feedPosts}
                     canUseCollaborate={caps.canUseCollaborate}
                     isAdmin={authUser?.systemRole === 'admin'}
@@ -2121,6 +2373,7 @@ export default function App() {
                     onSendFriendRequest={handleSendFriendRequest}
                     onRespondFriendRequest={handleRespondFriendRequest}
                     onRemoveFriend={handleRemoveFriend}
+                    onToggleFollow={handleToggleFollow}
                     onStartCollabWithFriend={handleStartCollabWithFriend}
                     onOpenFeed={() => navigateToTab('feed')}
                     onNotify={(kind, text) => pushToast(kind, text)}
@@ -2227,6 +2480,14 @@ export default function App() {
                 >
                   {item.mobileLabel}
                 </span>
+                {item.id === 'profile' && pendingIncomingFriendsCount > 0 && (
+                  <span
+                    data-testid="dock-friend-requests-badge"
+                    className="relative z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+                  >
+                    {pendingIncomingFriendsCount}
+                  </span>
+                )}
                 {locked && (
                   <Lock
                     className={`relative z-10 h-3 w-3 shrink-0 ${
@@ -2304,6 +2565,9 @@ export default function App() {
           element={
             <PublicCatalogPage
               isAuthenticated={Boolean(authUser)}
+              currentUserId={authUser?.id}
+              followingIds={state.followingIds ?? []}
+              onToggleFollow={authUser ? handleToggleFollow : undefined}
               onClonePlan={
                 authUser
                   ? (plan) => {
@@ -2321,6 +2585,9 @@ export default function App() {
           element={
             <PublicCatalogPage
               isAuthenticated={Boolean(authUser)}
+              currentUserId={authUser?.id}
+              followingIds={state.followingIds ?? []}
+              onToggleFollow={authUser ? handleToggleFollow : undefined}
               onClonePlan={
                 authUser
                   ? (plan) => {
@@ -2383,8 +2650,21 @@ export default function App() {
           element={
             <PublicProfilePage
               currentUser={authUser}
+              myFriends={state.friends}
+              myFollowingIds={state.followingIds ?? []}
               onFriendChanged={() => {
                 if (authUser) void refreshFriends();
+              }}
+              onFollowChanged={(targetUserId, nextFollowing) => {
+                setState((prev) => ({
+                  ...prev,
+                  followingIds: applyFollowToggleToIds(
+                    prev.followingIds ?? [],
+                    targetUserId,
+                    nextFollowing
+                  ),
+                }));
+                if (authUser) void refreshFollows();
               }}
               onClonePlan={
                 authUser
@@ -2403,8 +2683,21 @@ export default function App() {
           element={
             <PublicProfilePage
               currentUser={authUser}
+              myFriends={state.friends}
+              myFollowingIds={state.followingIds ?? []}
               onFriendChanged={() => {
                 if (authUser) void refreshFriends();
+              }}
+              onFollowChanged={(targetUserId, nextFollowing) => {
+                setState((prev) => ({
+                  ...prev,
+                  followingIds: applyFollowToggleToIds(
+                    prev.followingIds ?? [],
+                    targetUserId,
+                    nextFollowing
+                  ),
+                }));
+                if (authUser) void refreshFollows();
               }}
               onClonePlan={
                 authUser

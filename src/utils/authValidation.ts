@@ -135,7 +135,27 @@ const TEST_ACCOUNT_LOCAL_PATTERNS = [
   /^smoke(?:[._-].+|\d+)?$/,
   /^verify(?:[._-].+|\d+)?$/,
   /^fake(?:[._-].+|\d+)?$/,
-  /\+(?:test|qa|e2e|demo)$/,
+  /^seed(?:[._-].+|\d+)?$/,
+  /^sample(?:[._-].+|\d+)?$/,
+  /^dummy(?:[._-].+|\d+)?$/,
+  /^sandbox(?:[._-].+|\d+)?$/,
+  /^temp(?:[._-].+|\d+)?$/,
+  /^tmp(?:[._-].+|\d+)?$/,
+  /^(?:prof\.)?camila[._-]?paredes(?:\d+)?$/,
+  /^(?:prof\.)?diego[._-]?rojas(?:\d+)?$/,
+  /^(?:prof\.)?sofia[._-]?mendez(?:\d+)?$/,
+  /\+(?:test|qa|e2e|demo|prueba)$/,
+];
+
+const TEST_PROFILE_NAME_PATTERNS = [
+  /^qa(?:\s+|$)/i,
+  /^test(?:\s+|$)/i,
+  /^prueba(?:\s+|$)/i,
+  /^demo(?:\s+|$)/i,
+  /\b(?:cuenta|perfil|usuario|docente)\s+de\s+prueba\b/i,
+  /^(?:prof\.?\s+)?camila\s+paredes(?:\s+soto)?$/i,
+  /^(?:prof\.?\s+)?diego\s+rojas$/i,
+  /^(?:prof\.?\s+)?sof[ií]a\s+m[eé]ndez$/i,
 ];
 
 export function isTestAccountEmail(raw: string): boolean {
@@ -144,4 +164,26 @@ export function isTestAccountEmail(raw: string): boolean {
   const [local] = email.split('@');
   if (!local) return false;
   return TEST_ACCOUNT_LOCAL_PATTERNS.some((pattern) => pattern.test(local));
+}
+
+export function isTestAccountProfile(params: {
+  email: string;
+  name?: string | null;
+  handle?: string | null;
+}): boolean {
+  const email = normalizeEmail(params.email);
+  if (!email || email === ADMIN_EMAIL) return false;
+  if (isTestAccountEmail(email)) return true;
+
+  const cleanHandle = normalizePublicHandle(params.handle || '');
+  if (cleanHandle && TEST_ACCOUNT_LOCAL_PATTERNS.some((pattern) => pattern.test(cleanHandle))) {
+    return true;
+  }
+
+  const cleanName = (params.name || '').trim();
+  if (cleanName && TEST_PROFILE_NAME_PATTERNS.some((pattern) => pattern.test(cleanName))) {
+    return true;
+  }
+
+  return false;
 }

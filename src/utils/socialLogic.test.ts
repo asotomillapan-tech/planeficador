@@ -4,11 +4,17 @@ import type { CollabRoom, FeedPost, FriendConnection, LessonPlan, TeacherProfile
 import {
   addFeedPostComment,
   appendCollabMessage,
+  applyFollowToggleToIds,
   clonePlanFromFeed,
   createFeedPostFromPlan,
+  filterCollabMessages,
   filterFeedPosts,
+  filterPeopleList,
   getDisplayFirstName,
+  groupFriendsByStatus,
+  mergeCollabMessagesIdempotent,
   toggleFeedPostLike,
+  toggleMessageReaction,
   updateFriendStatus,
 } from './socialLogic.ts';
 
@@ -131,6 +137,20 @@ const FRIENDS: FriendConnection[] = [
     publicPlansCount: 0,
     mutualFriends: 0,
   },
+  {
+    id: 'u-4',
+    name: 'Sofía Castro',
+    handle: '@s.castro',
+    roleTitle: 'Docente EF',
+    institution: 'Liceo Sur',
+    city: 'Valdivia',
+    specialty: 'Gimnasia',
+    avatarInitials: 'SC',
+    avatarColor: '#85E8A8',
+    status: 'pending_outgoing',
+    publicPlansCount: 4,
+    mutualFriends: 0,
+  },
 ];
 
 const ROOMS: CollabRoom[] = [
@@ -145,11 +165,15 @@ const ROOMS: CollabRoom[] = [
   },
 ];
 
-test('filterFeedPosts filters by context, friends, and accent-insensitive keywords', () => {
+test('filterFeedPosts filters by context, friends, following, and accent-insensitive keywords', () => {
   const friendIds = FRIENDS.filter((f) => f.status === 'connected').map((f) => f.id);
 
-  const all = filterFeedPosts(POSTS, 'all', '', friendIds, PROFILE.id);
+  const all = filterFeedPosts(POSTS, 'all', '', friendIds, PROFILE.id, ['u-2']);
   assert.equal(all.length, 2);
+
+  const followingOnly = filterFeedPosts(POSTS, 'following', '', [], PROFILE.id, ['u-2']);
+  assert.equal(followingOnly.length, 1);
+  assert.equal(followingOnly[0].authorId, 'u-2');
 
   const academia = filterFeedPosts(POSTS, 'academia', '', friendIds, PROFILE.id);
   assert.equal(academia.length, 1);
@@ -157,6 +181,22 @@ test('filterFeedPosts filters by context, friends, and accent-insensitive keywor
 
   const searchHit = filterFeedPosts(POSTS, 'all', 'voleibol', friendIds, PROFILE.id);
   assert.equal(searchHit.length, 1);
+});
+
+test('groupFriendsByStatus, filterPeopleList, and applyFollowToggleToIds manage network lists cleanly', () => {
+  const grouped = groupFriendsByStatus(FRIENDS);
+  assert.equal(grouped.connected.length, 1);
+  assert.equal(grouped.incoming.length, 1);
+  assert.equal(grouped.outgoing.length, 1);
+
+  const filtered = filterPeopleList(FRIENDS, 'futbol');
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, 'u-3');
+
+  const followed = applyFollowToggleToIds(['u-2'], 'u-4', true);
+  assert.deepEqual(followed.sort(), ['u-2', 'u-4']);
+  const unfollowed = applyFollowToggleToIds(followed, 'u-2', false);
+  assert.deepEqual(unfollowed, ['u-4']);
 });
 
 test('toggleFeedPostLike and addFeedPostComment update feed posts immutably', () => {
@@ -186,7 +226,7 @@ test('clonePlanFromFeed and createFeedPostFromPlan preserve curriculum data clea
   assert.equal(published.commentary, 'Probada hoy en cancha');
 });
 
-test('updateFriendStatus and appendCollabMessage manage friends and collaborative chat', () => {
+test('collaborative chat helpers support replies, reactions, pinning filters, and idempotent merges', () => {
   const updatedFriends = updateFriendStatus(FRIENDS, 'u-3', 'connected');
   assert.equal(updatedFriends.find((f) => f.id === 'u-3')?.status, 'connected');
 
@@ -195,11 +235,46 @@ test('updateFriendStatus and appendCollabMessage manage friends and collaborativ
     'room-1',
     PROFILE,
     'Sumemos variante DUA en cierre',
-    'Cierre'
+    'Cierre',
+    'Ahora',
+    { id: 'cmsg-0', author: 'Carla Ruiz', snippet: 'Revisemos tiempos de vuelta a la calma' },
+    'cmsg-1'
   );
   assert.equal(updatedRooms[0].messages.length, 1);
   assert.equal(updatedRooms[0].messages[0].sectionTag, 'Cierre');
+  assert.equal(updatedRooms[0].messages[0].replyToId, 'cmsg-0');
   assert.equal(updatedRooms[0].lastActivity, 'Martín escribió en el chat');
   assert.equal(getDisplayFirstName('Prof. Martín Lagos'), 'Martín');
   assert.equal(getDisplayFirstName('Carla Ruiz'), 'Carla');
+
+  const r1 = toggleMessageReaction({}, '👍', 'u-1');
+  assert.deepEqual(r1['👍'], ['u-1']);
+  const r2 = toggleMessageReaction(r1, '👍', 'u-2');
+  assert.deepEqual(r2['👍'], ['u-1', 'u-2']);
+  const r3 = toggleMessageReaction(r2, '👍', 'u-1');
+  assert.deepEqual(r3['👍'], ['u-2']);
+
+  const msgs = [
+    { ...updatedRooms[0].messages[0], isPinned: true },
+    {
+      ...updatedRooms[0].messages[0],
+      id: 'cmsg-2',
+      text: 'Ajustemos calentamiento de 10 minutos',
+      sectionTag: 'Inicio',
+      isPinned: false,
+    },
+  ];
+  assert.equal(filterCollabMessages(msgs, 'pinned').length, 1);
+  assert.equal(filterCollabMessages(msgs, 'Inicio').length, 1);
+  assert.equal(filterCollabMessages(msgs, 'all', 'calentamiento').length, 1);
+
+  const merged = mergeCollabMessagesIdempotent(
+    [
+      { ...msgs[0], id: 'tmp-local-1' },
+      msgs[1],
+    ],
+    msgs
+  );
+  assert.equal(merged.length, 3);
+  assert.ok(merged.some((m) => m.id === 'tmp-local-1'));
 });

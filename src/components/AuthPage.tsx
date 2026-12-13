@@ -662,7 +662,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="reg-name"
                       type="text"
                       autoComplete="name"
-                      placeholder="Ej. Camila Paredes Soto"
+                      placeholder="Ej. Tu nombre y apellido"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       required

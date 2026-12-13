@@ -202,6 +202,9 @@ export interface PublicProfileData {
   profile: PublicProfileUser;
   publicPlans: LessonPlan[];
   friendsCount: number;
+  followersCount: number;
+  followingCount: number;
+  isFollowing?: boolean;
   friendsPreview: Array<{
     id: string;
     name: string;
@@ -211,6 +214,25 @@ export interface PublicProfileData {
     avatarColor: string;
     avatarUrl?: string | null;
   }>;
+}
+
+export interface FollowUserSummary {
+  id: string;
+  name: string;
+  handle: string;
+  roleTitle: string;
+  institution: string;
+  city: string;
+  specialty: string;
+  avatarInitials: string;
+  avatarColor: string;
+  avatarUrl?: string | null;
+  publicPlansCount: number;
+  followersCount: number;
+  isFollowing: boolean;
+  followsMe?: boolean;
+  friendStatus?: FriendStatus;
+  followedAt?: string;
 }
 
 export interface CatalogPlanItem {
@@ -569,6 +591,10 @@ export interface FriendConnection {
   status: FriendStatus;
   publicPlansCount: number;
   mutualFriends: number;
+  followersCount?: number;
+  isFollowing?: boolean;
+  followsMe?: boolean;
+  updatedAt?: string;
 }
 
 export interface FeedComment {
@@ -593,6 +619,8 @@ export interface FeedPost {
   authorInitials: string;
   authorColor: string;
   authorAvatarUrl?: string | null;
+  authorFollowersCount?: number;
+  authorIsFollowing?: boolean;
   createdAt: string;
   commentary: string;
   planSnapshot: LessonPlan;
@@ -601,6 +629,8 @@ export interface FeedPost {
   savedByMe: boolean;
   comments: FeedComment[];
 }
+
+export type CollabReactionEmoji = '👍' | '✅' | '💡' | '❤️';
 
 export interface CollabChatMessage {
   id: string;
@@ -611,7 +641,13 @@ export interface CollabChatMessage {
   senderAvatarUrl?: string | null;
   text: string;
   sectionTag?: string;
+  replyToId?: string | null;
+  replyToAuthor?: string | null;
+  replyToSnippet?: string | null;
+  isPinned?: boolean;
+  reactions?: Record<string, string[]>;
   createdAt: string;
+  createdAtIso?: string;
 }
 
 export interface CollabRoom {
@@ -644,6 +680,9 @@ export interface AppState {
   useCalendarDates: boolean;
   profile: TeacherProfile;
   friends: FriendConnection[];
+  followingIds: string[];
+  following: FollowUserSummary[];
+  followers: FollowUserSummary[];
   feedPosts: FeedPost[];
   collabRooms: CollabRoom[];
 }

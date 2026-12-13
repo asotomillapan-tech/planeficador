@@ -38,6 +38,9 @@ export function createInitialSeedState(): AppState {
       levelsTaught: [],
     },
     friends: [],
+    followingIds: [],
+    following: [],
+    followers: [],
     feedPosts: [],
     collabRooms: [],
   };

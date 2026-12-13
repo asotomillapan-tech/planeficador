@@ -41,8 +41,13 @@ export function loadAppState(): AppState {
         ? { ...clean.profile, ...parsed.profile }
         : clean.profile,
       friends: [],
+      followingIds: [],
+      following: [],
+      followers: [],
       feedPosts: [],
-      collabRooms: Array.isArray(parsed.collabRooms) ? parsed.collabRooms : [],
+      collabRooms: Array.isArray(parsed.collabRooms)
+        ? parsed.collabRooms.filter((r) => r && !String(r.id || '').includes('seed'))
+        : [],
     };
   } catch {
     return createInitialSeedState();

@@ -19,11 +19,17 @@ import { UserAvatar } from './UserAvatar';
 
 interface PublicCatalogPageProps {
   isAuthenticated: boolean;
+  currentUserId?: string;
+  followingIds?: string[];
+  onToggleFollow?: (targetUserId: string) => Promise<void> | void;
   onClonePlan?: (plan: LessonPlan) => void;
 }
 
 export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   isAuthenticated,
+  currentUserId,
+  followingIds = [],
+  onToggleFollow,
   onClonePlan,
 }) => {
   const { planId } = useParams<{ planId?: string }>();
@@ -186,23 +192,43 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                   <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#111214] tracking-tight">
                     {selectedItem.plan.title}
                   </h1>
-                  <div className="flex items-center gap-2.5 pt-1">
-                    <UserAvatar
-                      name={selectedItem.authorName}
-                      initials={selectedItem.authorInitials}
-                      color={selectedItem.authorColor}
-                      avatarUrl={selectedItem.authorAvatarUrl}
-                      size="sm"
-                    />
-                    <div className="text-xs">
-                      <Link
-                        to={`/u/${encodeURIComponent(selectedItem.authorHandle.replace(/^@/, ''))}`}
-                        className="font-bold text-[#111214] hover:underline"
-                      >
-                        {selectedItem.authorName}
-                      </Link>
-                      <div className="text-[#111214]/70">{selectedItem.authorInstitution}</div>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar
+                        name={selectedItem.authorName}
+                        initials={selectedItem.authorInitials}
+                        color={selectedItem.authorColor}
+                        avatarUrl={selectedItem.authorAvatarUrl}
+                        size="sm"
+                      />
+                      <div className="text-xs">
+                        <Link
+                          to={`/u/${encodeURIComponent(selectedItem.authorHandle.replace(/^@/, ''))}`}
+                          className="font-bold text-[#111214] hover:underline"
+                        >
+                          {selectedItem.authorName}
+                        </Link>
+                        <div className="text-[#111214]/70">{selectedItem.authorInstitution}</div>
+                      </div>
                     </div>
+                    {isAuthenticated &&
+                      onToggleFollow &&
+                      currentUserId &&
+                      selectedItem.authorId !== currentUserId && (
+                        <button
+                          type="button"
+                          onClick={() => void onToggleFollow(selectedItem.authorId)}
+                          className={`rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-colors ${
+                            followingIds.includes(selectedItem.authorId)
+                              ? 'bg-[#111214] text-[#E8EE63]'
+                              : 'bg-white/90 text-[#111214] hover:bg-white'
+                          }`}
+                        >
+                          {followingIds.includes(selectedItem.authorId)
+                            ? 'Siguiendo al autor'
+                            : '+ Seguir autor'}
+                        </button>
+                      )}
                   </div>
                 </div>
 

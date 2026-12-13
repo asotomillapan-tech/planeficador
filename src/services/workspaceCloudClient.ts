@@ -151,19 +151,77 @@ export async function updateCollabRoomInCloud(
   await parseJson(res);
 }
 
+export async function fetchCollabRoomByIdFromCloud(roomId: string): Promise<CollabRoom> {
+  const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  const data = await parseJson<{ room: CollabRoom }>(res);
+  return data.room;
+}
+
 export async function sendCollabMessageToCloud(
   roomId: string,
   text: string,
-  sectionTag?: string
+  sectionTag?: string,
+  replyToId?: string | null
 ): Promise<CollabChatMessage> {
   const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}/messages`, {
     method: 'POST',
     headers: getAuthHeaders(),
     credentials: 'include',
-    body: JSON.stringify({ text, sectionTag }),
+    body: JSON.stringify({ text, sectionTag, replyToId: replyToId || undefined }),
   });
   const data = await parseJson<{ message: CollabChatMessage }>(res);
   return data.message;
+}
+
+export async function togglePinCollabMessageInCloud(
+  roomId: string,
+  messageId: string
+): Promise<{ messageId: string; isPinned: boolean }> {
+  const res = await fetch(
+    `/api/collab/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/pin`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    }
+  );
+  return parseJson<{ messageId: string; isPinned: boolean }>(res);
+}
+
+export async function toggleReactCollabMessageInCloud(
+  roomId: string,
+  messageId: string,
+  emoji: string
+): Promise<{ messageId: string; reactions: Record<string, string[]> }> {
+  const res = await fetch(
+    `/api/collab/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/react`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ emoji }),
+    }
+  );
+  return parseJson<{ messageId: string; reactions: Record<string, string[]> }>(res);
+}
+
+export async function deleteCollabMessageFromCloud(
+  roomId: string,
+  messageId: string
+): Promise<void> {
+  const res = await fetch(
+    `/api/collab/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    }
+  );
+  await parseJson(res);
 }
 
 export async function deleteCollabRoomFromCloud(roomId: string): Promise<void> {

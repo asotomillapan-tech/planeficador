@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  BellPlus,
   Check,
   ChevronDown,
   ChevronUp,
@@ -13,13 +14,25 @@ import {
   Loader2,
   MapPin,
   UserCheck,
+  UserMinus,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
-import type { AuthUser, FriendStatus, LessonPlan, PublicProfileData } from '../types';
+import type {
+  AuthUser,
+  FriendConnection,
+  FriendStatus,
+  LessonPlan,
+  PublicProfileData,
+} from '../types';
 import {
   fetchPublicProfile,
+  followUser,
+  removeOrCancelFriend,
+  respondToFriendRequest,
   sendFriendRequest,
+  unfollowUser,
 } from '../services/socialClient';
 import { exportPlanToPDF } from '../utils/exporters';
 import {
@@ -34,14 +47,22 @@ import { UserAvatar } from './UserAvatar';
 interface PublicProfilePageProps {
   currentUser: AuthUser | null;
   currentFriendStatus?: FriendStatus;
+  myFriends?: FriendConnection[];
+  myFollowingIds?: string[];
+  initialIsFollowing?: boolean;
   onFriendChanged?: () => void;
+  onFollowChanged?: (targetUserId: string, isFollowing: boolean) => void;
   onClonePlan?: (plan: LessonPlan) => void;
 }
 
 export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
   currentUser,
   currentFriendStatus = 'none',
+  myFriends,
+  myFollowingIds,
+  initialIsFollowing,
   onFriendChanged,
+  onFollowChanged,
   onClonePlan,
 }) => {
   const { handle = '' } = useParams<{ handle: string }>();
@@ -52,11 +73,26 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [clonedPlanId, setClonedPlanId] = useState<string | null>(null);
   const [friendStatus, setFriendStatus] = useState<FriendStatus>(currentFriendStatus);
+  const [isFollowing, setIsFollowing] = useState<boolean>(Boolean(initialIsFollowing));
   const [connecting, setConnecting] = useState(false);
+  const [togglingFollow, setTogglingFollow] = useState(false);
 
   useEffect(() => {
-    setFriendStatus(currentFriendStatus);
-  }, [currentFriendStatus]);
+    if (data && myFriends) {
+      const match = myFriends.find((f) => f.id === data.profile.id);
+      setFriendStatus(match?.status ?? 'none');
+    } else {
+      setFriendStatus(currentFriendStatus);
+    }
+  }, [currentFriendStatus, data, myFriends]);
+
+  useEffect(() => {
+    if (data && myFollowingIds) {
+      setIsFollowing(myFollowingIds.includes(data.profile.id) || Boolean(data.isFollowing));
+    } else if (typeof initialIsFollowing === 'boolean') {
+      setIsFollowing(initialIsFollowing);
+    }
+  }, [initialIsFollowing, data, myFollowingIds]);
 
   useEffect(() => {
     let active = true;
@@ -66,6 +102,9 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
       .then((res) => {
         if (!active) return;
         setData(res);
+        if (typeof res.isFollowing === 'boolean') {
+          setIsFollowing(res.isFollowing);
+        }
         applyPageSeo({
           title: `${res.profile.name} (${res.profile.handle}) — PlanEFIcador`,
           description:
@@ -106,6 +145,56 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
       onFriendChanged?.();
     } finally {
       setConnecting(false);
+    }
+  };
+
+  const handleRespondFriend = async (action: 'accept' | 'decline') => {
+    if (!data || !currentUser || currentUser.id === data.profile.id) return;
+    setConnecting(true);
+    try {
+      const nextStatus = await respondToFriendRequest(data.profile.id, action);
+      setFriendStatus(nextStatus);
+      if (action === 'accept') {
+        setData((prev) => (prev ? { ...prev, friendsCount: prev.friendsCount + 1 } : prev));
+      }
+      onFriendChanged?.();
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleRemoveOrCancelFriend = async () => {
+    if (!data || !currentUser || currentUser.id === data.profile.id) return;
+    const wasConnected = friendStatus === 'connected';
+    setConnecting(true);
+    try {
+      await removeOrCancelFriend(data.profile.id);
+      setFriendStatus('none');
+      if (wasConnected) {
+        setData((prev) =>
+          prev ? { ...prev, friendsCount: Math.max(0, prev.friendsCount - 1) } : prev
+        );
+      }
+      onFriendChanged?.();
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleToggleFollow = async () => {
+    if (!data || !currentUser || currentUser.id === data.profile.id) return;
+    setTogglingFollow(true);
+    try {
+      const result = isFollowing
+        ? await unfollowUser(data.profile.id)
+        : await followUser(data.profile.id);
+      setIsFollowing(result.following);
+      setData((prev) =>
+        prev ? { ...prev, followersCount: result.followersCount, isFollowing: result.following } : prev
+      );
+      onFollowChanged?.(data.profile.id, result.following);
+    } finally {
+      setTogglingFollow(false);
     }
   };
 
@@ -251,37 +340,90 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                   </button>
 
                   {currentUser && !isOwner && (
-                    <button
-                      type="button"
-                      disabled={connecting || friendStatus === 'connected' || friendStatus === 'pending_outgoing'}
-                      onClick={() => void handleConnect()}
-                      className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-                        friendStatus === 'connected'
-                          ? 'bg-[#85E8A8] text-[#111214]'
-                          : friendStatus === 'pending_outgoing'
-                          ? 'bg-[#E5E7EB] text-[#525866]'
-                          : 'bg-[#111214] text-white hover:bg-[#26282E]'
-                      }`}
-                    >
+                    <>
+                      <button
+                        type="button"
+                        disabled={togglingFollow}
+                        onClick={() => void handleToggleFollow()}
+                        className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                          isFollowing
+                            ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dce252]'
+                            : 'bg-white text-[#111214] border border-[#111214] hover:bg-[#111214] hover:text-white'
+                        }`}
+                      >
+                        {isFollowing ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Siguiendo</span>
+                          </>
+                        ) : (
+                          <>
+                            <BellPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Seguir</span>
+                          </>
+                        )}
+                      </button>
+
                       {friendStatus === 'connected' ? (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Amigos</span>
-                        </>
+                        <div className="inline-flex items-center gap-1">
+                          <span className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#85E8A8] px-4 py-2 text-xs font-bold text-[#111214]">
+                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Amigos</span>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={connecting}
+                            aria-label="Quitar de mis amigos"
+                            title="Quitar de mis amigos"
+                            onClick={() => void handleRemoveOrCancelFriend()}
+                            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white text-[#6B7280] border border-[#E5E7EB] hover:bg-[#FCEEEC] hover:text-[#B84A47] hover:border-[#F5D0CE] transition-colors"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       ) : friendStatus === 'pending_outgoing' ? (
-                        <span>Solicitud enviada</span>
+                        <button
+                          type="button"
+                          disabled={connecting}
+                          onClick={() => void handleRemoveOrCancelFriend()}
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#525866] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Cancelar solicitud</span>
+                        </button>
                       ) : friendStatus === 'pending_incoming' ? (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Aceptar amistad</span>
-                        </>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={connecting}
+                            onClick={() => void handleRespondFriend('accept')}
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                          >
+                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Aceptar amistad</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={connecting}
+                            aria-label="Rechazar solicitud"
+                            onClick={() => void handleRespondFriend('decline')}
+                            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white text-[#6B7280] border border-[#E5E7EB] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       ) : (
-                        <>
+                        <button
+                          type="button"
+                          disabled={connecting}
+                          onClick={() => void handleConnect()}
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors"
+                        >
                           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Agregar amigo</span>
-                        </>
+                        </button>
                       )}
-                    </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -300,6 +442,18 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                     {data.friendsCount}
                   </strong>{' '}
                   amigos
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                    {data.followersCount ?? 0}
+                  </strong>{' '}
+                  seguidores
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                    {data.followingCount ?? 0}
+                  </strong>{' '}
+                  siguiendo
                 </span>
               </div>
             </section>

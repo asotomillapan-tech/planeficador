@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  BellPlus,
   Building2,
   Camera,
   Check,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import {
   FeedPost,
+  FollowUserSummary,
   FriendConnection,
   LessonPlan,
   ReferralSummary,
@@ -37,12 +39,16 @@ import { fetchMyReferrals } from '../services/workspaceCloudClient';
 import { exportPlanToPDF } from '../utils/exporters';
 import { processImageFileToDataUrl } from '../utils/imageUpload';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
+import { filterPeopleList, groupFriendsByStatus } from '../utils/socialLogic';
 import { UserAvatar } from './UserAvatar';
 
 interface ProfileViewProps {
   profile: TeacherProfile;
   plans: LessonPlan[];
   friends: FriendConnection[];
+  followingIds: string[];
+  following: FollowUserSummary[];
+  followers: FollowUserSummary[];
   feedPosts: FeedPost[];
   canUseCollaborate: boolean;
   isAdmin?: boolean;
@@ -54,6 +60,7 @@ interface ProfileViewProps {
   onSendFriendRequest: (targetUserId: string) => Promise<void>;
   onRespondFriendRequest: (targetUserId: string, action: 'accept' | 'decline') => Promise<void>;
   onRemoveFriend: (targetUserId: string) => Promise<void>;
+  onToggleFollow: (targetUserId: string) => Promise<void>;
   onStartCollabWithFriend: (friendId: string) => void;
   onOpenFeed: () => void;
   onNotify?: (kind: 'success' | 'info' | 'error', text: string) => void;
@@ -66,6 +73,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
   plans,
   friends,
+  followingIds,
+  following,
+  followers,
   feedPosts,
   canUseCollaborate,
   isAdmin = false,
@@ -77,11 +87,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onSendFriendRequest,
   onRespondFriendRequest,
   onRemoveFriend,
+  onToggleFollow,
   onStartCollabWithFriend,
   onOpenFeed,
   onNotify,
 }) => {
   const [section, setSection] = useState<'public_plans' | 'friends' | 'branding' | 'referrals'>('public_plans');
+  const [networkTab, setNetworkTab] = useState<
+    'friends' | 'incoming' | 'outgoing' | 'following' | 'followers' | 'discover'
+  >('friends');
+  const [networkFilterQuery, setNetworkFilterQuery] = useState('');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<TeacherProfile>(profile);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -138,17 +153,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const publicPlans = useMemo(() => plans.filter((p) => p.isPublic), [plans]);
   const privatePlans = useMemo(() => plans.filter((p) => !p.isPublic), [plans]);
 
-  const connectedFriends = useMemo(
-    () => friends.filter((f) => f.status === 'connected'),
-    [friends]
+  const {
+    connected: connectedFriends,
+    incoming: pendingIncoming,
+    outgoing: pendingOutgoing,
+  } = useMemo(() => groupFriendsByStatus(friends), [friends]);
+
+  const followingSet = useMemo(() => new Set(followingIds), [followingIds]);
+
+  const filteredFriends = useMemo(
+    () => filterPeopleList(connectedFriends, networkFilterQuery),
+    [connectedFriends, networkFilterQuery]
   );
-  const pendingIncoming = useMemo(
-    () => friends.filter((f) => f.status === 'pending_incoming'),
-    [friends]
+  const filteredFollowing = useMemo(
+    () => filterPeopleList(following, networkFilterQuery),
+    [following, networkFilterQuery]
   );
-  const pendingOutgoing = useMemo(
-    () => friends.filter((f) => f.status === 'pending_outgoing'),
-    [friends]
+  const filteredFollowers = useMemo(
+    () => filterPeopleList(followers, networkFilterQuery),
+    [followers, networkFilterQuery]
   );
 
   // Live debounced search against Turso users by name/handle/institution
@@ -176,7 +199,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [friendSearchQuery, section, friends]);
+  }, [friendSearchQuery, section, friends, followingIds]);
 
   const likesReceived = useMemo(
     () =>
@@ -484,24 +507,57 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Clean Unboxed Stats Bar */}
-        <div className="mt-6 flex flex-wrap items-center gap-6 border-t border-[#E6E8EE] pt-4 text-xs text-[#525866]">
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#E6E8EE] pt-4 text-xs text-[#525866]">
           <span>
             <strong className="font-display text-base text-[#111214] tabular-nums">
               {publicPlans.length}
             </strong>{' '}
             planificaciones públicas
           </span>
-          <span>
+          <button
+            type="button"
+            onClick={() => {
+              setSection('friends');
+              setNetworkTab('friends');
+            }}
+            className="hover:text-[#111214] transition-colors"
+          >
             <strong className="font-display text-base text-[#111214] tabular-nums">
               {connectedFriends.length}
             </strong>{' '}
-            amigos conectados
-          </span>
+            amigos
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSection('friends');
+              setNetworkTab('followers');
+            }}
+            className="hover:text-[#111214] transition-colors"
+          >
+            <strong className="font-display text-base text-[#111214] tabular-nums">
+              {followers.length}
+            </strong>{' '}
+            seguidores
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSection('friends');
+              setNetworkTab('following');
+            }}
+            className="hover:text-[#111214] transition-colors"
+          >
+            <strong className="font-display text-base text-[#111214] tabular-nums">
+              {following.length}
+            </strong>{' '}
+            siguiendo
+          </button>
           <span>
             <strong className="font-display text-base text-[#111214] tabular-nums">
               {likesReceived}
             </strong>{' '}
-            me gusta en comunidad
+            me gusta
           </span>
           <span className="font-mono text-[11px] text-[#6B7280]">
             Enlace público: {publicUrlPath}
@@ -684,7 +740,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setSection('friends')}
+          data-testid="profile-friends-tab"
+          onClick={() => {
+            setSection('friends');
+            if (pendingIncoming.length > 0) {
+              setNetworkTab('incoming');
+            }
+          }}
           className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             section === 'friends'
               ? 'bg-[#111214] text-white'
@@ -692,10 +754,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           }`}
         >
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
-            Amigos ({connectedFriends.length})
-            {pendingIncoming.length > 0 ? ` · ${pendingIncoming.length} nueva(s)` : ''}
-          </span>
+          <span>Red y amigos ({connectedFriends.length})</span>
+          {pendingIncoming.length > 0 && (
+            <span className="rounded-full bg-[#E8EE63] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111214] tabular-nums">
+              {pendingIncoming.length}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -845,128 +909,255 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: REAL FRIENDS & SEARCH BY NAME */}
+      {/* TAB 2: NETWORK — FRIENDS, REQUESTS, FOLLOWING, FOLLOWERS & DISCOVERY */}
       {section === 'friends' && (
-        <div className="space-y-6">
-          {/* Friend Search by Name Card */}
-          <section
-            aria-label="Buscador de amigos por nombre"
-            className="rounded-[28px] border border-[#ECEEF2] bg-white p-5 sm:p-6 space-y-4"
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="font-display text-base font-bold text-[#111214]">
-                  Buscar amigos por nombre
-                </h3>
-                <p className="text-xs text-[#6B7280]">
-                  Encuentra docentes y estudiantes reales en PlanEFIcador por nombre, usuario o institución.
-                </p>
-              </div>
-              <div className="relative w-full sm:w-80">
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E929B]"
-                  aria-hidden="true"
-                />
-                <label htmlFor="friend-name-search" className="sr-only">
-                  Buscar amigos por nombre
-                </label>
-                <input
-                  id="friend-name-search"
-                  data-testid="friend-search-input"
-                  type="search"
-                  value={friendSearchQuery}
-                  onChange={(e) => setFriendSearchQuery(e.target.value)}
-                  placeholder="Escribe un nombre o @usuario..."
-                  className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F9] pl-10 pr-4 py-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
-                />
-              </div>
+        <div className="space-y-5">
+          {/* Sub-tabs bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#F4F5F7] p-1">
+              {(
+                [
+                  { id: 'friends', label: 'Amigos', count: connectedFriends.length },
+                  { id: 'incoming', label: 'Recibidas', count: pendingIncoming.length, highlight: pendingIncoming.length > 0 },
+                  { id: 'outgoing', label: 'Enviadas', count: pendingOutgoing.length },
+                  { id: 'following', label: 'Siguiendo', count: following.length },
+                  { id: 'followers', label: 'Seguidores', count: followers.length },
+                  { id: 'discover', label: 'Buscar colegas', count: null },
+                ] as const
+              ).map((tab) => {
+                const active = networkTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    data-testid={`network-tab-${tab.id}`}
+                    onClick={() => {
+                      setNetworkTab(tab.id);
+                      setNetworkFilterQuery('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#111214] text-white'
+                        : 'text-[#525866] hover:text-[#111214]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== null && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                          'highlight' in tab && tab.highlight
+                            ? 'bg-[#E8EE63] text-[#111214]'
+                            : active
+                            ? 'bg-white/15 text-white'
+                            : 'bg-white text-[#525866]'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            {friendActionError && (
-              <p role="alert" className="rounded-2xl bg-[#FCEEEC] px-4 py-2.5 text-xs font-medium text-[#B84A47]">
-                {friendActionError}
-              </p>
-            )}
-
-            {searchingUsers ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#6B7280]">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                <span>Buscando usuarios...</span>
+            {(networkTab === 'friends' ||
+              networkTab === 'following' ||
+              networkTab === 'followers') && (
+              <div className="relative w-full sm:w-72">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8E929B]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  data-testid="network-local-search"
+                  value={networkFilterQuery}
+                  onChange={(e) => setNetworkFilterQuery(e.target.value)}
+                  placeholder="Filtrar en esta lista..."
+                  className="w-full rounded-full border border-[#E5E7EB] bg-white pl-9 pr-4 py-2 text-xs text-[#111214] focus:border-[#111214] focus:outline-none"
+                />
               </div>
-            ) : directoryResults.length === 0 ? (
-              <p className="rounded-2xl bg-[#F6F7F9] py-6 text-center text-xs text-[#6B7280]">
-                {friendSearchQuery.trim()
-                  ? `No encontramos personas con "${friendSearchQuery.trim()}".`
-                  : 'Aún no hay otras cuentas registradas para mostrar.'}
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {directoryResults.map((person) => (
-                  <div
-                    key={person.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F6F7F9] p-4"
-                  >
-                    <Link
-                      to={publicProfilePath(person.handle)}
-                      className="flex items-center gap-3 min-w-0 group"
-                    >
-                      <UserAvatar
-                        name={person.name}
-                        initials={person.avatarInitials}
-                        color={person.avatarColor}
-                        avatarUrl={person.avatarUrl}
-                        size="sm"
-                        className="rounded-xl"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
-                          {person.name}
-                        </p>
-                        <p className="font-mono text-[11px] text-[#6B7280] truncate">
-                          {person.handle}
-                          {person.institution && person.institution !== 'PlanEFIcador'
-                            ? ` · ${person.institution}`
-                            : ''}
-                        </p>
-                      </div>
-                    </Link>
+            )}
+          </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+          {friendActionError && (
+            <p role="alert" className="rounded-2xl bg-[#FCEEEC] px-4 py-2.5 text-xs font-medium text-[#B84A47]">
+              {friendActionError}
+            </p>
+          )}
+
+          {/* Quick Incoming Requests Alert Banner when viewing Friends tab */}
+          {networkTab === 'friends' && pendingIncoming.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F9FBD8] border border-[#E8EE63] px-4 py-3 text-xs">
+              <span className="font-semibold text-[#111214]">
+                Tienes {pendingIncoming.length}{' '}
+                {pendingIncoming.length === 1
+                  ? 'solicitud de amistad pendiente'
+                  : 'solicitudes de amistad pendientes'}
+                .
+              </span>
+              <button
+                type="button"
+                onClick={() => setNetworkTab('incoming')}
+                className="rounded-full bg-[#111214] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-black"
+              >
+                Revisar solicitudes
+              </button>
+            </div>
+          )}
+
+          {/* SUB-TAB: CONNECTED FRIENDS */}
+          {networkTab === 'friends' && (
+            <>
+              {connectedFriends.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center space-y-3">
+                  <p className="text-sm font-semibold text-[#111214]">
+                    Aún no tienes amigos conectados
+                  </p>
+                  <p className="text-xs text-[#6B7280] max-w-md mx-auto">
+                    Conecta con colegas de tu establecimiento o universidad para colaborar en planificaciones y ver sus clases en tu feed.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setNetworkTab('discover')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-black"
+                  >
+                    <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Buscar colegas</span>
+                  </button>
+                </div>
+              ) : filteredFriends.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center text-xs text-[#6B7280]">
+                  Ningún amigo coincide con &ldquo;{networkFilterQuery.trim()}&rdquo;.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredFriends.map((friend) => {
+                    const isFollowingFriend =
+                      followingSet.has(friend.id) || Boolean(friend.isFollowing);
+                    return (
+                      <article
+                        key={friend.id}
+                        className="flex flex-col justify-between rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-4"
+                      >
+                        <Link
+                          to={publicProfilePath(friend.handle)}
+                          className="flex items-start gap-3 group"
+                        >
+                          <UserAvatar
+                            name={friend.name}
+                            initials={friend.avatarInitials}
+                            color={friend.avatarColor}
+                            avatarUrl={friend.avatarUrl}
+                            size="md"
+                            className="rounded-2xl"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-display text-sm font-bold text-[#111214] truncate group-hover:underline">
+                              {friend.name}
+                            </p>
+                            <p className="font-mono text-[11px] text-[#6B7280] truncate">
+                              {friend.handle}
+                            </p>
+                            {friend.institution && (
+                              <p className="mt-0.5 text-xs text-[#525866] truncate">
+                                {friend.institution}
+                              </p>
+                            )}
+                          </div>
+                        </Link>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F2F5] pt-3 text-xs">
+                          <span className="text-[11px] text-[#6B7280] tabular-nums">
+                            {friend.publicPlansCount} planif. · {friend.followersCount ?? 0} seg.
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyUserId === friend.id}
+                              onClick={() =>
+                                void runFriendAction(friend.id, () => onToggleFollow(friend.id))
+                              }
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                                isFollowingFriend
+                                  ? 'bg-[#F4F5F7] text-[#111214] hover:bg-[#E8EAEE]'
+                                  : 'bg-white border border-[#E5E7EB] text-[#111214] hover:border-[#111214]'
+                              }`}
+                            >
+                              {isFollowingFriend ? 'Siguiendo' : 'Seguir'}
+                            </button>
+                            {canUseCollaborate && (
+                              <button
+                                type="button"
+                                onClick={() => onStartCollabWithFriend(friend.id)}
+                                className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1.5 text-[11px] font-bold text-[#111214] hover:bg-[#dce252]"
+                              >
+                                <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                                <span>Colaborar</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Quitar a ${friend.name}`}
+                              title="Quitar de mis amigos"
+                              disabled={busyUserId === friend.id}
+                              onClick={() =>
+                                void runFriendAction(friend.id, () => onRemoveFriend(friend.id))
+                              }
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                            >
+                              <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* SUB-TAB: INCOMING REQUESTS */}
+          {networkTab === 'incoming' && (
+            <div className="space-y-3">
+              {pendingIncoming.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center text-xs text-[#6B7280]">
+                  No tienes solicitudes de amistad recibidas por revisar.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {pendingIncoming.map((person) => (
+                    <div
+                      key={person.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[#F9FBD8] border border-[#E8EE63] p-4"
+                    >
                       <Link
                         to={publicProfilePath(person.handle)}
-                        className="rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#111214] border border-[#E5E7EB] hover:bg-[#111214] hover:text-white transition-colors"
+                        className="flex items-center gap-3 min-w-0 group"
                       >
-                        Ver perfil
+                        <UserAvatar
+                          name={person.name}
+                          initials={person.avatarInitials}
+                          color={person.avatarColor}
+                          avatarUrl={person.avatarUrl}
+                          size="md"
+                          className="rounded-xl"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
+                            {person.name}
+                          </p>
+                          <p className="text-[11px] text-[#525866] truncate">
+                            {person.handle}
+                            {person.institution ? ` · ${person.institution}` : ''}
+                          </p>
+                          <p className="text-[10px] text-[#6B7280] tabular-nums">
+                            {person.publicPlansCount} planif. públicas
+                          </p>
+                        </div>
                       </Link>
-
-                      {person.status === 'none' && (
-                        <button
-                          type="button"
-                          disabled={busyUserId === person.id}
-                          onClick={() =>
-                            void runFriendAction(person.id, () => onSendFriendRequest(person.id))
-                          }
-                          className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26282E] disabled:opacity-50"
-                        >
-                          <UserPlus className="h-3 w-3" aria-hidden="true" />
-                          <span>Agregar</span>
-                        </button>
-                      )}
-
-                      {person.status === 'pending_outgoing' && (
-                        <button
-                          type="button"
-                          disabled={busyUserId === person.id}
-                          onClick={() =>
-                            void runFriendAction(person.id, () => onRemoveFriend(person.id))
-                          }
-                          className="inline-flex items-center gap-1 rounded-full bg-[#E5E7EB] px-3 py-1.5 text-[11px] font-semibold text-[#525866] hover:bg-[#D1D5DB]"
-                        >
-                          <span>Solicitado</span>
-                        </button>
-                      )}
-
-                      {person.status === 'pending_incoming' && (
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           disabled={busyUserId === person.id}
@@ -975,186 +1166,434 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               onRespondFriendRequest(person.id, 'accept')
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3.5 py-1.5 text-[11px] font-bold text-[#111214]"
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-white hover:bg-black"
                         >
-                          <UserCheck className="h-3 w-3" aria-hidden="true" />
+                          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Aceptar</span>
                         </button>
-                      )}
-
-                      {person.status === 'connected' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#85E8A8] px-3 py-1.5 text-[11px] font-bold text-[#111214]">
-                          <UserCheck className="h-3 w-3" aria-hidden="true" />
-                          <span>Amigos</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Pending Incoming Requests */}
-          {pendingIncoming.length > 0 && (
-            <div className="rounded-[26px] bg-[#F9FBD8] p-5 space-y-3">
-              <h3 className="font-display text-sm font-bold text-[#111214]">
-                Solicitudes recibidas ({pendingIncoming.length})
-              </h3>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {pendingIncoming.map((person) => (
-                  <div
-                    key={person.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4"
-                  >
-                    <Link
-                      to={publicProfilePath(person.handle)}
-                      className="flex items-center gap-3 min-w-0 group"
-                    >
-                      <UserAvatar
-                        name={person.name}
-                        initials={person.avatarInitials}
-                        color={person.avatarColor}
-                        avatarUrl={person.avatarUrl}
-                        size="sm"
-                        className="rounded-xl"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
-                          {person.name}
-                        </p>
-                        <p className="text-[11px] text-[#6B7280] truncate">{person.handle}</p>
-                      </div>
-                    </Link>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={busyUserId === person.id}
-                        onClick={() =>
-                          void runFriendAction(person.id, () =>
-                            onRespondFriendRequest(person.id, 'accept')
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white"
-                      >
-                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Aceptar</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Rechazar solicitud de ${person.name}`}
-                        disabled={busyUserId === person.id}
-                        onClick={() =>
-                          void runFriendAction(person.id, () =>
-                            onRespondFriendRequest(person.id, 'decline')
-                          )
-                        }
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Connected Friends */}
-          {connectedFriends.length === 0 ? (
-            <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center text-sm text-[#6B7280]">
-              Aún no tienes amigos conectados. Usa el buscador arriba para encontrar colegas por su nombre.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {connectedFriends.map((friend) => (
-                <article
-                  key={friend.id}
-                  className="flex flex-col justify-between rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-4"
-                >
-                  <Link
-                    to={publicProfilePath(friend.handle)}
-                    className="flex items-start gap-3 group"
-                  >
-                    <UserAvatar
-                      name={friend.name}
-                      initials={friend.avatarInitials}
-                      color={friend.avatarColor}
-                      avatarUrl={friend.avatarUrl}
-                      size="md"
-                      className="rounded-2xl"
-                    />
-                    <div className="min-w-0">
-                      <p className="font-display text-sm font-bold text-[#111214] truncate group-hover:underline">
-                        {friend.name}
-                      </p>
-                      <p className="font-mono text-[11px] text-[#6B7280] truncate">{friend.handle}</p>
-                      {friend.institution && (
-                        <p className="mt-0.5 text-xs text-[#525866] truncate">{friend.institution}</p>
-                      )}
-                    </div>
-                  </Link>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-[#F1F2F5] pt-3 text-xs">
-                    <span className="text-[#6B7280] tabular-nums">
-                      {friend.publicPlansCount} planif. públicas
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {canUseCollaborate && (
                         <button
                           type="button"
-                          onClick={() => onStartCollabWithFriend(friend.id)}
-                          className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1.5 text-xs font-bold text-[#111214] hover:bg-[#dce252]"
+                          aria-label={`Rechazar solicitud de ${person.name}`}
+                          disabled={busyUserId === person.id}
+                          onClick={() =>
+                            void runFriendAction(person.id, () =>
+                              onRespondFriendRequest(person.id, 'decline')
+                            )
+                          }
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#6B7280] border border-[#E5E7EB] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
                         >
-                          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Colaborar</span>
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Rechazar</span>
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Quitar a ${friend.name}`}
-                        disabled={busyUserId === friend.id}
-                        onClick={() =>
-                          void runFriendAction(friend.id, () => onRemoveFriend(friend.id))
-                        }
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
-                      >
-                        <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              ))}
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Outgoing pending requests */}
-          {pendingOutgoing.length > 0 && (
-            <div className="rounded-[24px] bg-[#F6F7F9] p-4 space-y-2">
-              <p className="text-xs font-semibold text-[#525866]">
-                Solicitudes enviadas pendientes ({pendingOutgoing.length})
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {pendingOutgoing.map((p) => (
-                  <span
-                    key={p.id}
-                    className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-[#111214] border border-[#E5E7EB]"
-                  >
-                    <Link to={publicProfilePath(p.handle)} className="hover:underline">
-                      {p.name}
-                    </Link>
-                    <button
-                      type="button"
-                      aria-label={`Cancelar solicitud a ${p.name}`}
-                      onClick={() => void runFriendAction(p.id, () => onRemoveFriend(p.id))}
-                      className="text-[#8E929B] hover:text-[#B84A47]"
+          {/* SUB-TAB: OUTGOING REQUESTS */}
+          {networkTab === 'outgoing' && (
+            <div className="space-y-3">
+              {pendingOutgoing.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center text-xs text-[#6B7280]">
+                  No tienes solicitudes enviadas pendientes de respuesta.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {pendingOutgoing.map((person) => (
+                    <div
+                      key={person.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[#ECEEF2] bg-white p-4"
                     >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </span>
-                ))}
-              </div>
+                      <Link
+                        to={publicProfilePath(person.handle)}
+                        className="flex items-center gap-3 min-w-0 group"
+                      >
+                        <UserAvatar
+                          name={person.name}
+                          initials={person.avatarInitials}
+                          color={person.avatarColor}
+                          avatarUrl={person.avatarUrl}
+                          size="sm"
+                          className="rounded-xl"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
+                            {person.name}
+                          </p>
+                          <p className="text-[11px] text-[#6B7280] truncate">{person.handle}</p>
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={busyUserId === person.id}
+                        aria-label={`Cancelar solicitud a ${person.name}`}
+                        onClick={() =>
+                          void runFriendAction(person.id, () => onRemoveFriend(person.id))
+                        }
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#F4F5F7] px-3.5 py-1.5 text-xs font-semibold text-[#525866] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cancelar solicitud</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+          )}
+
+          {/* SUB-TAB: FOLLOWING CREATORS */}
+          {networkTab === 'following' && (
+            <div className="space-y-3">
+              {following.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center space-y-3">
+                  <p className="text-sm font-semibold text-[#111214]">
+                    Aún no sigues a ningún creador de planificaciones
+                  </p>
+                  <p className="text-xs text-[#6B7280] max-w-md mx-auto">
+                    Sigue a docentes o entrenadores que compartan buenas clases para ver todas sus publicaciones en el filtro &ldquo;Siguiendo&rdquo; del Feed sin necesidad de enviar solicitud de amistad.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setNetworkTab('discover')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-black"
+                  >
+                    <BellPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Descubrir creadores</span>
+                  </button>
+                </div>
+              ) : filteredFollowing.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center text-xs text-[#6B7280]">
+                  Sin coincidencias en las personas que sigues.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredFollowing.map((creator) => (
+                    <article
+                      key={creator.id}
+                      className="flex flex-col justify-between rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-4"
+                    >
+                      <Link
+                        to={publicProfilePath(creator.handle)}
+                        className="flex items-start gap-3 group"
+                      >
+                        <UserAvatar
+                          name={creator.name}
+                          initials={creator.avatarInitials}
+                          color={creator.avatarColor}
+                          avatarUrl={creator.avatarUrl}
+                          size="md"
+                          className="rounded-2xl"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-display text-sm font-bold text-[#111214] truncate group-hover:underline">
+                            {creator.name}
+                          </p>
+                          <p className="font-mono text-[11px] text-[#6B7280] truncate">
+                            {creator.handle}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#525866] truncate">
+                            {creator.publicPlansCount} planif. públicas · {creator.followersCount} seguidores
+                          </p>
+                        </div>
+                      </Link>
+                      <div className="flex items-center justify-between gap-2 border-t border-[#F1F2F5] pt-3">
+                        <Link
+                          to={publicProfilePath(creator.handle)}
+                          className="rounded-full bg-[#F4F5F7] px-3 py-1.5 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                        >
+                          Ver clases
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={busyUserId === creator.id}
+                          onClick={() =>
+                            void runFriendAction(creator.id, () => onToggleFollow(creator.id))
+                          }
+                          className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3.5 py-1.5 text-[11px] font-bold text-[#111214] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                        >
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          <span>Siguiendo</span>
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-TAB: FOLLOWERS */}
+          {networkTab === 'followers' && (
+            <div className="space-y-3">
+              {followers.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center text-xs text-[#6B7280]">
+                  Aún nadie sigue tu perfil público. Comparte tus mejores planificaciones en el Feed o el Catálogo para ganar seguidores.
+                </div>
+              ) : filteredFollowers.length === 0 ? (
+                <div className="rounded-[26px] bg-[#F6F7F9] p-8 text-center text-xs text-[#6B7280]">
+                  Sin coincidencias en tus seguidores.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredFollowers.map((person) => {
+                    const iFollowBack = followingSet.has(person.id) || person.isFollowing;
+                    return (
+                      <article
+                        key={person.id}
+                        className="flex flex-col justify-between rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-4"
+                      >
+                        <Link
+                          to={publicProfilePath(person.handle)}
+                          className="flex items-start gap-3 group"
+                        >
+                          <UserAvatar
+                            name={person.name}
+                            initials={person.avatarInitials}
+                            color={person.avatarColor}
+                            avatarUrl={person.avatarUrl}
+                            size="md"
+                            className="rounded-2xl"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-display text-sm font-bold text-[#111214] truncate group-hover:underline">
+                              {person.name}
+                            </p>
+                            <p className="font-mono text-[11px] text-[#6B7280] truncate">
+                              {person.handle}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#525866] truncate">
+                              {person.publicPlansCount} planif. públicas
+                            </p>
+                          </div>
+                        </Link>
+                        <div className="flex items-center justify-between gap-2 border-t border-[#F1F2F5] pt-3">
+                          <Link
+                            to={publicProfilePath(person.handle)}
+                            className="rounded-full bg-[#F4F5F7] px-3 py-1.5 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                          >
+                            Ver perfil
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={busyUserId === person.id}
+                            onClick={() =>
+                              void runFriendAction(person.id, () => onToggleFollow(person.id))
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                              iFollowBack
+                                ? 'bg-[#E8EE63] text-[#111214]'
+                                : 'bg-[#111214] text-white hover:bg-black'
+                            }`}
+                          >
+                            {iFollowBack ? (
+                              <>
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                                <span>Siguiendo</span>
+                              </>
+                            ) : (
+                              <>
+                                <BellPlus className="h-3 w-3" aria-hidden="true" />
+                                <span>Seguir también</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-TAB: DISCOVER & SEARCH COLLEAGUES */}
+          {networkTab === 'discover' && (
+            <section
+              aria-label="Buscador de colegas por nombre"
+              className="rounded-[28px] border border-[#ECEEF2] bg-white p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="font-display text-base font-bold text-[#111214]">
+                    Buscar colegas y creadores
+                  </h3>
+                  <p className="text-xs text-[#6B7280]">
+                    Sigue a creadores para ver sus planificaciones o envía solicitud de amistad para colaborar juntos.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-80">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E929B]"
+                    aria-hidden="true"
+                  />
+                  <label htmlFor="friend-name-search" className="sr-only">
+                    Buscar colegas por nombre
+                  </label>
+                  <input
+                    id="friend-name-search"
+                    data-testid="friend-search-input"
+                    type="search"
+                    value={friendSearchQuery}
+                    onChange={(e) => setFriendSearchQuery(e.target.value)}
+                    placeholder="Escribe un nombre, @usuario o colegio..."
+                    className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F9] pl-10 pr-4 py-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {searchingUsers ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#6B7280]">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Buscando usuarios...</span>
+                </div>
+              ) : directoryResults.length === 0 ? (
+                <p className="rounded-2xl bg-[#F6F7F9] py-6 text-center text-xs text-[#6B7280]">
+                  {friendSearchQuery.trim()
+                    ? `No encontramos personas con "${friendSearchQuery.trim()}".`
+                    : 'Aún no hay otras cuentas registradas para mostrar.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {directoryResults.map((person) => {
+                    const isFollowingPerson =
+                      followingSet.has(person.id) || Boolean(person.isFollowing);
+                    return (
+                      <div
+                        key={person.id}
+                        className="flex flex-col justify-between gap-3 rounded-2xl bg-[#F6F7F9] p-4"
+                      >
+                        <Link
+                          to={publicProfilePath(person.handle)}
+                          className="flex items-center gap-3 min-w-0 group"
+                        >
+                          <UserAvatar
+                            name={person.name}
+                            initials={person.avatarInitials}
+                            color={person.avatarColor}
+                            avatarUrl={person.avatarUrl}
+                            size="sm"
+                            className="rounded-xl"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
+                              {person.name}
+                            </p>
+                            <p className="font-mono text-[11px] text-[#6B7280] truncate">
+                              {person.handle}
+                              {person.institution && person.institution !== 'PlanEFIcador'
+                                ? ` · ${person.institution}`
+                                : ''}
+                            </p>
+                            <p className="text-[10px] text-[#6B7280] tabular-nums">
+                              {person.publicPlansCount} planif. públicas · {person.followersCount ?? 0} seguidores
+                            </p>
+                          </div>
+                        </Link>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyUserId === person.id}
+                            onClick={() =>
+                              void runFriendAction(person.id, () => onToggleFollow(person.id))
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                              isFollowingPerson
+                                ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dce252]'
+                                : 'bg-white text-[#111214] border border-[#E5E7EB] hover:border-[#111214]'
+                            }`}
+                          >
+                            {isFollowingPerson ? (
+                              <>
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                                <span>Siguiendo</span>
+                              </>
+                            ) : (
+                              <>
+                                <BellPlus className="h-3 w-3" aria-hidden="true" />
+                                <span>Seguir</span>
+                              </>
+                            )}
+                          </button>
+
+                          {person.status === 'none' && (
+                            <button
+                              type="button"
+                              disabled={busyUserId === person.id}
+                              onClick={() =>
+                                void runFriendAction(person.id, () =>
+                                  onSendFriendRequest(person.id)
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26282E] disabled:opacity-50"
+                            >
+                              <UserPlus className="h-3 w-3" aria-hidden="true" />
+                              <span>Agregar amigo</span>
+                            </button>
+                          )}
+
+                          {person.status === 'pending_outgoing' && (
+                            <button
+                              type="button"
+                              disabled={busyUserId === person.id}
+                              onClick={() =>
+                                void runFriendAction(person.id, () => onRemoveFriend(person.id))
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-[#E5E7EB] px-3 py-1.5 text-[11px] font-semibold text-[#525866] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                            >
+                              <X className="h-3 w-3" aria-hidden="true" />
+                              <span>Cancelar solicitud</span>
+                            </button>
+                          )}
+
+                          {person.status === 'pending_incoming' && (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busyUserId === person.id}
+                                onClick={() =>
+                                  void runFriendAction(person.id, () =>
+                                    onRespondFriendRequest(person.id, 'accept')
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1.5 text-[11px] font-bold text-[#E8EE63]"
+                              >
+                                <UserCheck className="h-3 w-3" aria-hidden="true" />
+                                <span>Aceptar</span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Rechazar a ${person.name}`}
+                                disabled={busyUserId === person.id}
+                                onClick={() =>
+                                  void runFriendAction(person.id, () =>
+                                    onRespondFriendRequest(person.id, 'decline')
+                                  )
+                                }
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                              >
+                                <X className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
+
+                          {person.status === 'connected' && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#85E8A8] px-3 py-1.5 text-[11px] font-bold text-[#111214]">
+                              <UserCheck className="h-3 w-3" aria-hidden="true" />
+                              <span>Amigos</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           )}
         </div>
       )}

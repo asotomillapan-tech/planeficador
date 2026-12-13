@@ -1,6 +1,7 @@
 import type {
   FeedComment,
   FeedPost,
+  FollowUserSummary,
   FriendConnection,
   FriendStatus,
   LessonPlan,
@@ -20,6 +21,7 @@ export async function fetchPublicProfile(handle: string): Promise<PublicProfileD
   const slug = handle.trim().replace(/^@+/, '');
   const res = await fetch(`/api/public/profiles/${encodeURIComponent(slug)}`, {
     method: 'GET',
+    headers: getAuthHeaders(),
     credentials: 'include',
   });
   return parseJson<PublicProfileData>(res);
@@ -46,6 +48,47 @@ export async function fetchMyFriends(): Promise<FriendConnection[]> {
   });
   const data = await parseJson<{ friends: FriendConnection[] }>(res);
   return data.friends ?? [];
+}
+
+export interface MyFollowsResponse {
+  followingIds: string[];
+  following: FollowUserSummary[];
+  followers: FollowUserSummary[];
+  counts: {
+    following: number;
+    followers: number;
+  };
+}
+
+export async function fetchMyFollows(): Promise<MyFollowsResponse> {
+  const res = await fetch('/api/social/follows', {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  return parseJson<MyFollowsResponse>(res);
+}
+
+export async function followUser(
+  targetUserId: string
+): Promise<{ following: boolean; followersCount: number }> {
+  const res = await fetch(`/api/social/follows/${encodeURIComponent(targetUserId)}`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  return parseJson<{ following: boolean; followersCount: number }>(res);
+}
+
+export async function unfollowUser(
+  targetUserId: string
+): Promise<{ following: boolean; followersCount: number }> {
+  const res = await fetch(`/api/social/follows/${encodeURIComponent(targetUserId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  return parseJson<{ following: boolean; followersCount: number }>(res);
 }
 
 export async function sendFriendRequest(targetUserId: string): Promise<FriendStatus> {
