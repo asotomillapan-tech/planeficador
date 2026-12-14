@@ -27,7 +27,10 @@ export async function fetchPublicProfile(handle: string): Promise<PublicProfileD
   return parseJson<PublicProfileData>(res);
 }
 
-export async function searchUsersByName(query: string): Promise<FriendConnection[]> {
+export async function searchUsersByName(
+  query: string,
+  signal?: AbortSignal
+): Promise<FriendConnection[]> {
   const params = new URLSearchParams();
   if (query.trim()) params.set('q', query.trim());
   const qs = params.toString();
@@ -35,6 +38,7 @@ export async function searchUsersByName(query: string): Promise<FriendConnection
     method: 'GET',
     headers: getAuthHeaders(),
     credentials: 'include',
+    signal,
   });
   const data = await parseJson<{ users: FriendConnection[] }>(res);
   return data.users ?? [];

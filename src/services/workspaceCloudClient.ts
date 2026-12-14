@@ -127,20 +127,25 @@ export async function createCollabRoomInCloud(params: {
   title: string;
   plan: LessonPlan;
   collaboratorIds: string[];
-}): Promise<CollabRoom> {
+}): Promise<{ room: CollabRoom; pendingInvites?: import('../types').CollabInvitation[] }> {
   const res = await fetch('/api/collab/rooms', {
     method: 'POST',
     headers: getAuthHeaders(),
     credentials: 'include',
     body: JSON.stringify(params),
   });
-  const data = await parseJson<{ room: CollabRoom }>(res);
-  return data.room;
+  return parseJson<{ room: CollabRoom; pendingInvites?: import('../types').CollabInvitation[] }>(res);
 }
 
 export async function updateCollabRoomInCloud(
   roomId: string,
-  payload: { title?: string; plan?: LessonPlan; collaboratorIds?: string[] }
+  payload: {
+    title?: string;
+    plan?: LessonPlan;
+    changedFields?: Partial<LessonPlan>;
+    sectionChanged?: string;
+    collaboratorIds?: string[];
+  }
 ): Promise<void> {
   const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}`, {
     method: 'PUT',

@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Bell,
   BookOpen,
   Calendar as CalendarIcon,
   CalendarRange,
@@ -34,13 +33,18 @@ import {
   AppTab,
   AuthUser,
   CalendarEvent,
+  CollabPresenceMember,
   CollabReactionEmoji,
   CollabRoom,
   Course,
   CurriculumOA,
+  FeedComment,
   InstitutionalBranding,
   LessonPlan,
+  NotificationsSnapshot,
   PlanTemplate,
+  RealtimeConnectionState,
+  RealtimePushEvent,
   TeacherProfile,
   ToastItem,
   UserRoleMode,
@@ -85,12 +89,35 @@ import {
   toggleMessageReaction,
 } from './utils/socialLogic';
 import {
+  applyRemoteCollabPlanPatch,
+  mergeRealtimeCollabMessage,
+  mergeRealtimeFeedComment,
+  mergeRealtimeFeedPost,
+} from './utils/realtimeCollabLogic';
+import {
   OfflineMutation,
   dequeueOfflineMutation,
   enqueueOfflineMutation,
   loadOfflineQueue,
   saveOfflineQueue,
 } from './utils/offlineSyncQueue';
+import {
+  EMPTY_NOTIFICATIONS_SNAPSHOT,
+  markAllRecentRead,
+  mergeCollabInvitation,
+  mergeIncomingFriendRequest,
+  mergeRecentNotification,
+  removeCollabInvitation,
+  removePendingFriendRequest,
+} from './utils/notificationLogic';
+import {
+  RealtimeConnectionHandle,
+  connectRealtimeNotifications,
+  fetchNotificationsSnapshot,
+  markNotificationsAsRead,
+  respondToCollabInvitation,
+  sendCollabInvitation,
+} from './services/notificationsClient';
 import {
   deleteMyAccount,
   fetchCurrentSession,
@@ -137,29 +164,10 @@ import {
   trackProductEvent,
   updateCollabRoomInCloud,
 } from './services/workspaceCloudClient';
-import { HomeView } from './components/HomeView';
-import { PlannerView } from './components/PlannerView';
-import { PlansLibraryView } from './components/PlansLibraryView';
-import { AnnualPlanView } from './components/AnnualPlanView';
-import { CurriculumSearchView } from './components/CurriculumSearchView';
-import { CoursesView } from './components/CoursesView';
-import { CalendarView } from './components/CalendarView';
-import { FeedView } from './components/FeedView';
-import { ProfileView } from './components/ProfileView';
-import { PublicProfilePage } from './components/PublicProfilePage';
-import { PublicCatalogPage } from './components/PublicCatalogPage';
-import { CollaborativeView } from './components/CollaborativeView';
-import { PlansView } from './components/PlansView';
-import { AdminUsersView } from './components/AdminUsersView';
-import { AuthPage } from './components/AuthPage';
+import type { EnterAppOptions } from './components/LandingPage';
 import { UpgradeGate } from './components/UpgradeGate';
-import { EnterAppOptions, LandingPage } from './components/LandingPage';
-import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
-import { TermsOfServicePage } from './components/TermsOfServicePage';
-import { OnboardingModal } from './components/OnboardingModal';
-import { FeatureGuideModal } from './components/FeatureGuideModal';
-import { TutorialsHubModal } from './components/TutorialsHubModal';
 import { ToastContainer } from './components/ToastContainer';
+import { NotificationsBell } from './components/NotificationsBell';
 import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
@@ -168,6 +176,79 @@ import {
   resetAllFeatureGuides,
   shouldAutoOpenFeatureGuide,
 } from './utils/featureGuides';
+
+const HomeView = lazy(() =>
+  import('./components/HomeView').then((m) => ({ default: m.HomeView }))
+);
+const PlannerView = lazy(() =>
+  import('./components/PlannerView').then((m) => ({ default: m.PlannerView }))
+);
+const PlansLibraryView = lazy(() =>
+  import('./components/PlansLibraryView').then((m) => ({ default: m.PlansLibraryView }))
+);
+const AnnualPlanView = lazy(() =>
+  import('./components/AnnualPlanView').then((m) => ({ default: m.AnnualPlanView }))
+);
+const CurriculumSearchView = lazy(() =>
+  import('./components/CurriculumSearchView').then((m) => ({ default: m.CurriculumSearchView }))
+);
+const CoursesView = lazy(() =>
+  import('./components/CoursesView').then((m) => ({ default: m.CoursesView }))
+);
+const CalendarView = lazy(() =>
+  import('./components/CalendarView').then((m) => ({ default: m.CalendarView }))
+);
+const FeedView = lazy(() =>
+  import('./components/FeedView').then((m) => ({ default: m.FeedView }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const PublicProfilePage = lazy(() =>
+  import('./components/PublicProfilePage').then((m) => ({ default: m.PublicProfilePage }))
+);
+const PublicCatalogPage = lazy(() =>
+  import('./components/PublicCatalogPage').then((m) => ({ default: m.PublicCatalogPage }))
+);
+const CollaborativeView = lazy(() =>
+  import('./components/CollaborativeView').then((m) => ({ default: m.CollaborativeView }))
+);
+const PlansView = lazy(() =>
+  import('./components/PlansView').then((m) => ({ default: m.PlansView }))
+);
+const AdminUsersView = lazy(() =>
+  import('./components/AdminUsersView').then((m) => ({ default: m.AdminUsersView }))
+);
+const AuthPage = lazy(() =>
+  import('./components/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const LandingPage = lazy(() =>
+  import('./components/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./components/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
+);
+const TermsOfServicePage = lazy(() =>
+  import('./components/TermsOfServicePage').then((m) => ({ default: m.TermsOfServicePage }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const FeatureGuideModal = lazy(() =>
+  import('./components/FeatureGuideModal').then((m) => ({ default: m.FeatureGuideModal }))
+);
+const TutorialsHubModal = lazy(() =>
+  import('./components/TutorialsHubModal').then((m) => ({ default: m.TutorialsHubModal }))
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="min-h-[260px] flex items-center justify-center py-12">
+    <div className="inline-flex items-center gap-2.5 rounded-full border border-[#ECEEF2] bg-white px-4 py-2 text-xs font-medium text-[#525866] shadow-xs">
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#111214]" aria-hidden="true" />
+      <span>Cargando vista...</span>
+    </div>
+  </div>
+);
 
 const TAB_TITLES: Record<AppTab, string> = {
   home: 'Resumen',
@@ -267,6 +348,13 @@ export default function App() {
   const [syncingQueue, setSyncingQueue] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAlertsMenu, setShowAlertsMenu] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationsSnapshot>(
+    EMPTY_NOTIFICATIONS_SNAPSHOT
+  );
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeConnectionState>('connecting');
+  const [roomPresenceByRoom, setRoomPresenceByRoom] = useState<
+    Record<string, CollabPresenceMember[]>
+  >({});
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingDismissedThisSession, setOnboardingDismissedThisSession] = useState(false);
   const [showTutorialsHub, setShowTutorialsHub] = useState(false);
@@ -277,7 +365,17 @@ export default function App() {
   } | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const alertsMenuRef = useRef<HTMLDivElement | null>(null);
+  const realtimeConnRef = useRef<RealtimeConnectionHandle | null>(null);
   const collabDebounceRef = useRef<Record<string, number>>({});
+  const pendingCollabPatchRef = useRef<
+    Record<string, { fields: Partial<LessonPlan>; sectionChanged: string }>
+  >({});
+  const locallyFocusedFieldRef = useRef<{ roomId: string; field: string | null }>({
+    roomId: '',
+    field: null,
+  });
+  const latestStateRef = useRef<AppState>(state);
+  latestStateRef.current = state;
   const offlineQueueRef = useRef<OfflineMutation[]>(offlineQueue);
   offlineQueueRef.current = offlineQueue;
 
@@ -358,9 +456,38 @@ export default function App() {
     }
   }, [pushToast]);
 
+  // Debounced & idle-scheduled localStorage persistence to prevent main-thread typing stutter
   useEffect(() => {
-    saveAppState(state);
+    let idleId: number | null = null;
+    const timer = window.setTimeout(() => {
+      const win = window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        idleId = win.requestIdleCallback(() => saveAppState(latestStateRef.current), {
+          timeout: 1200,
+        });
+      } else {
+        saveAppState(latestStateRef.current);
+      }
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+      const win = window as unknown as { cancelIdleCallback?: (id: number) => void };
+      if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+    };
   }, [state]);
+
+  // Flush state cleanly before page unload / backgrounding
+  useEffect(() => {
+    const flushState = () => saveAppState(latestStateRef.current);
+    window.addEventListener('pagehide', flushState);
+    return () => window.removeEventListener('pagehide', flushState);
+  }, []);
 
   useEffect(() => {
     if (!authUser && inAppShell) {
@@ -639,6 +766,374 @@ export default function App() {
     }
   }, []);
 
+  const refreshNotifications = useCallback(async () => {
+    try {
+      const snapshot = await fetchNotificationsSnapshot();
+      setNotifications(snapshot);
+    } catch (err) {
+      console.error('Notifications refresh warning:', err);
+    }
+  }, []);
+
+  const refreshCollabRooms = useCallback(async () => {
+    try {
+      const remoteRooms = await fetchCollabRoomsFromCloud();
+      setState((prev) => ({ ...prev, collabRooms: remoteRooms }));
+      setActiveCollabRoomId((curr) =>
+        curr && remoteRooms.some((r) => r.id === curr) ? curr : remoteRooms[0]?.id ?? ''
+      );
+    } catch (err) {
+      console.error('Collab rooms refresh warning:', err);
+    }
+  }, []);
+
+  const handleJoinPresenceRoom = useCallback((roomId: string | null) => {
+    if (roomId) {
+      realtimeConnRef.current?.joinRoom(roomId);
+    } else {
+      locallyFocusedFieldRef.current = { roomId: '', field: null };
+      realtimeConnRef.current?.leaveRoom();
+    }
+  }, []);
+
+  const handleCollabFocusField = useCallback((roomId: string, field: string | null) => {
+    locallyFocusedFieldRef.current = { roomId, field };
+    realtimeConnRef.current?.sendFocusField(roomId, field);
+  }, []);
+
+  const handleCollabTypingChange = useCallback((roomId: string, isTyping: boolean) => {
+    realtimeConnRef.current?.sendTyping(roomId, isTyping);
+  }, []);
+
+  // Real-time bidirectional WebSocket subscription for notifications, collaborative editing, presence & live feed
+  useEffect(() => {
+    if (!authUser?.id) {
+      setNotifications(EMPTY_NOTIFICATIONS_SNAPSHOT);
+      setRoomPresenceByRoom({});
+      realtimeConnRef.current = null;
+      return;
+    }
+
+    void refreshNotifications();
+
+    const conn = connectRealtimeNotifications({
+      onStatusChange: (status) => {
+        setRealtimeStatus(status);
+      },
+      onConnected: () => {
+        // Authoritative resync on initial connect & every reconnect
+        void refreshNotifications();
+        void refreshCollabRooms();
+      },
+      onEvent: (event: RealtimePushEvent) => {
+        switch (event.type) {
+          case 'friend:request_received':
+            setNotifications((prev) => ({
+              ...prev,
+              pendingFriendRequests: mergeIncomingFriendRequest(
+                prev.pendingFriendRequests,
+                event.request
+              ),
+            }));
+            void refreshFriends();
+            pushToast('info', `${event.request.name} te envió una solicitud de amistad.`);
+            break;
+
+          case 'friend:request_accepted':
+            setNotifications((prev) => ({
+              ...prev,
+              pendingFriendRequests: removePendingFriendRequest(
+                removePendingFriendRequest(prev.pendingFriendRequests, event.byUserId),
+                event.targetUserId
+              ),
+              recentActivity:
+                event.notification && event.byUserId !== authUser.id
+                  ? mergeRecentNotification(prev.recentActivity, event.notification)
+                  : prev.recentActivity,
+            }));
+            void refreshFriends();
+            if (event.byUserId !== authUser.id) {
+              pushToast('success', `${event.byUserName} aceptó tu solicitud de amistad.`);
+            }
+            break;
+
+          case 'friend:request_declined':
+            setNotifications((prev) => ({
+              ...prev,
+              pendingFriendRequests: removePendingFriendRequest(
+                removePendingFriendRequest(prev.pendingFriendRequests, event.byUserId),
+                event.targetUserId
+              ),
+            }));
+            void refreshFriends();
+            break;
+
+          case 'collab:invite_received':
+            setNotifications((prev) => ({
+              ...prev,
+              pendingCollabInvites: mergeCollabInvitation(
+                prev.pendingCollabInvites,
+                event.invitation
+              ),
+            }));
+            pushToast(
+              'info',
+              `${event.invitation.inviterName} te invitó a colaborar en "${event.invitation.roomTitle}".`
+            );
+            break;
+
+          case 'collab:invite_sent':
+            setNotifications((prev) => ({
+              ...prev,
+              outgoingCollabInvites: mergeCollabInvitation(
+                prev.outgoingCollabInvites,
+                event.invitation
+              ),
+            }));
+            break;
+
+          case 'collab:invite_accepted':
+            setNotifications((prev) => ({
+              ...prev,
+              pendingCollabInvites: removeCollabInvitation(
+                prev.pendingCollabInvites,
+                event.invitationId
+              ),
+              outgoingCollabInvites: removeCollabInvitation(
+                prev.outgoingCollabInvites,
+                event.invitationId
+              ),
+              recentActivity:
+                event.notification && event.acceptedByUserId !== authUser.id
+                  ? mergeRecentNotification(prev.recentActivity, event.notification)
+                  : prev.recentActivity,
+            }));
+            void refreshCollabRooms();
+            if (event.acceptedByUserId !== authUser.id) {
+              pushToast(
+                'success',
+                `${event.acceptedByName} aceptó colaborar en "${event.roomTitle}".`
+              );
+            }
+            break;
+
+          case 'collab:invite_declined':
+            setNotifications((prev) => ({
+              ...prev,
+              pendingCollabInvites: removeCollabInvitation(
+                prev.pendingCollabInvites,
+                event.invitationId
+              ),
+              outgoingCollabInvites: removeCollabInvitation(
+                prev.outgoingCollabInvites,
+                event.invitationId
+              ),
+              recentActivity:
+                event.notification && event.declinedByUserId !== authUser.id
+                  ? mergeRecentNotification(prev.recentActivity, event.notification)
+                  : prev.recentActivity,
+            }));
+            if (event.declinedByUserId !== authUser.id) {
+              pushToast(
+                'info',
+                `${event.declinedByName} rechazó la invitación a "${event.roomTitle}".`
+              );
+            }
+            break;
+
+          case 'collab:room_updated':
+            void refreshCollabRooms();
+            break;
+
+          case 'collab:plan_patched':
+            if (event.actorId === authUser.id) break;
+            setState((prev) => {
+              const focused =
+                locallyFocusedFieldRef.current.roomId === event.roomId
+                  ? locallyFocusedFieldRef.current.field
+                  : null;
+              const pendingKeys = new Set(
+                Object.keys(pendingCollabPatchRef.current[event.roomId]?.fields ?? {})
+              );
+              return {
+                ...prev,
+                collabRooms: prev.collabRooms.map((room) =>
+                  room.id === event.roomId
+                    ? applyRemoteCollabPlanPatch({
+                        room,
+                        patch: event.patch,
+                        title: event.title,
+                        sectionChanged: event.sectionChanged,
+                        actorName: event.actorName,
+                        updatedAt: 'Ahora',
+                        locallyFocusedField: focused,
+                        pendingLocalFields: pendingKeys,
+                      })
+                    : room
+                ),
+              };
+            });
+            break;
+
+          case 'collab:room_members_updated':
+            setState((prev) => ({
+              ...prev,
+              collabRooms: prev.collabRooms.map((room) =>
+                room.id === event.roomId
+                  ? { ...room, collaboratorIds: event.collaboratorIds, updatedAt: 'Ahora' }
+                  : room
+              ),
+            }));
+            break;
+
+          case 'collab:room_deleted':
+            setState((prev) => ({
+              ...prev,
+              collabRooms: prev.collabRooms.filter((room) => room.id !== event.roomId),
+            }));
+            setRoomPresenceByRoom((prev) => {
+              if (!prev[event.roomId]) return prev;
+              const next = { ...prev };
+              delete next[event.roomId];
+              return next;
+            });
+            break;
+
+          case 'collab:message_created':
+            setState((prev) => ({
+              ...prev,
+              collabRooms: prev.collabRooms.map((room) =>
+                room.id === event.roomId
+                  ? {
+                      ...room,
+                      updatedAt: 'Ahora',
+                      lastActivity: `${getDisplayFirstName(event.message.senderName)} escribió en el chat`,
+                      messages: mergeRealtimeCollabMessage(room.messages, event.message),
+                    }
+                  : room
+              ),
+            }));
+            break;
+
+          case 'collab:message_pinned':
+            setState((prev) => ({
+              ...prev,
+              collabRooms: prev.collabRooms.map((room) =>
+                room.id === event.roomId
+                  ? {
+                      ...room,
+                      messages: room.messages.map((m) =>
+                        m.id === event.messageId ? { ...m, isPinned: event.isPinned } : m
+                      ),
+                    }
+                  : room
+              ),
+            }));
+            break;
+
+          case 'collab:message_reacted':
+            setState((prev) => ({
+              ...prev,
+              collabRooms: prev.collabRooms.map((room) =>
+                room.id === event.roomId
+                  ? {
+                      ...room,
+                      messages: room.messages.map((m) =>
+                        m.id === event.messageId ? { ...m, reactions: event.reactions } : m
+                      ),
+                    }
+                  : room
+              ),
+            }));
+            break;
+
+          case 'collab:message_deleted':
+            setState((prev) => ({
+              ...prev,
+              collabRooms: prev.collabRooms.map((room) =>
+                room.id === event.roomId
+                  ? {
+                      ...room,
+                      messages: room.messages.filter((m) => m.id !== event.messageId),
+                    }
+                  : room
+              ),
+            }));
+            break;
+
+          case 'collab:presence_updated':
+            setRoomPresenceByRoom((prev) => ({
+              ...prev,
+              [event.roomId]: event.members,
+            }));
+            break;
+
+          case 'feed:post_created':
+            setState((prev) => ({
+              ...prev,
+              feedPosts: mergeRealtimeFeedPost(prev.feedPosts, event.post),
+            }));
+            break;
+
+          case 'feed:post_liked':
+            setState((prev) => ({
+              ...prev,
+              feedPosts: prev.feedPosts.map((p) =>
+                p.id === event.postId ? { ...p, likes: event.likes } : p
+              ),
+            }));
+            break;
+
+          case 'feed:comment_added':
+            setState((prev) => ({
+              ...prev,
+              feedPosts: mergeRealtimeFeedComment(prev.feedPosts, event.postId, event.comment),
+            }));
+            if (event.notification && event.comment.authorId !== authUser.id) {
+              setNotifications((prev) => ({
+                ...prev,
+                recentActivity: mergeRecentNotification(prev.recentActivity, event.notification!),
+              }));
+              pushToast('info', `${event.comment.authorName} comentó tu planificación.`);
+            }
+            break;
+
+          case 'social:followed':
+            if (event.targetUserId === authUser.id) {
+              void refreshFollows();
+              if (event.following && event.notification) {
+                setNotifications((prev) => ({
+                  ...prev,
+                  recentActivity: mergeRecentNotification(prev.recentActivity, event.notification!),
+                }));
+                pushToast('info', `${event.followerName} comenzó a seguir tus planificaciones.`);
+              }
+            }
+            break;
+
+          default:
+            break;
+        }
+      },
+    });
+
+    realtimeConnRef.current = conn;
+
+    return () => {
+      conn.disconnect();
+      if (realtimeConnRef.current === conn) {
+        realtimeConnRef.current = null;
+      }
+    };
+  }, [
+    authUser?.id,
+    pushToast,
+    refreshCollabRooms,
+    refreshFollows,
+    refreshFriends,
+    refreshNotifications,
+  ]);
+
   const handleAuthSuccess = useCallback(
     (user: AuthUser) => {
       applyAuthUserToState(user);
@@ -656,6 +1151,8 @@ export default function App() {
 
   const handleLogout = useCallback(async () => {
     setShowProfileMenu(false);
+    setShowAlertsMenu(false);
+    setNotifications(EMPTY_NOTIFICATIONS_SNAPSHOT);
     await logoutSession();
     clearLocalWorkspaceState();
     saveOfflineQueue([]);
@@ -673,6 +1170,7 @@ export default function App() {
   const handleDeleteMyAccount = useCallback(
     async (password: string) => {
       await deleteMyAccount(password);
+      setNotifications(EMPTY_NOTIFICATIONS_SNAPSHOT);
       clearLocalWorkspaceState();
       saveOfflineQueue([]);
       setOfflineQueue([]);
@@ -1230,6 +1728,21 @@ export default function App() {
 
   const handleToggleFeedLike = async (postId: string) => {
     if (!authUser) return;
+    const prevPost = state.feedPosts.find((p) => p.id === postId);
+    if (!prevPost) return;
+    const optimisticLiked = !prevPost.likedByMe;
+    const optimisticLikes = Math.max(0, prevPost.likes + (optimisticLiked ? 1 : -1));
+
+    // Optimistic update (<16ms visual response)
+    setState((prev) => ({
+      ...prev,
+      feedPosts: prev.feedPosts.map((p) =>
+        p.id === postId
+          ? { ...p, likedByMe: optimisticLiked, likes: optimisticLikes }
+          : p
+      ),
+    }));
+
     try {
       const result = await toggleTursoFeedLike(postId);
       setState((prev) => ({
@@ -1241,21 +1754,61 @@ export default function App() {
         ),
       }));
     } catch (err) {
+      // Rollback on failure
+      setState((prev) => ({
+        ...prev,
+        feedPosts: prev.feedPosts.map((p) =>
+          p.id === postId
+            ? { ...p, likedByMe: prevPost.likedByMe, likes: prevPost.likes }
+            : p
+        ),
+      }));
       console.error('Error toggling like:', err);
     }
   };
 
   const handleAddFeedComment = async (postId: string, text: string) => {
-    if (!authUser || !text.trim()) return;
+    const cleanText = text.trim();
+    if (!authUser || !cleanText) return;
+
+    const tempId = `tmp-cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticComment: FeedComment = {
+      id: tempId,
+      authorId: state.profile.id,
+      authorName: state.profile.name,
+      authorHandle: state.profile.handle,
+      authorInitials: state.profile.avatarInitials,
+      authorColor: state.profile.avatarColor,
+      authorAvatarUrl: state.profile.avatarUrl ?? null,
+      text: cleanText,
+      createdAt: 'Ahora',
+    };
+
+    // Optimistic append
+    setState((prev) => ({
+      ...prev,
+      feedPosts: prev.feedPosts.map((p) =>
+        p.id === postId ? { ...p, comments: [...p.comments, optimisticComment] } : p
+      ),
+    }));
+
     try {
-      const newComment = await addTursoFeedComment(postId, text.trim());
+      const newComment = await addTursoFeedComment(postId, cleanText);
+      setState((prev) => ({
+        ...prev,
+        feedPosts: mergeRealtimeFeedComment(prev.feedPosts, postId, newComment),
+      }));
+    } catch (err) {
+      // Rollback optimistic comment
       setState((prev) => ({
         ...prev,
         feedPosts: prev.feedPosts.map((p) =>
-          p.id === postId ? { ...p, comments: [...p.comments, newComment] } : p
+          p.id === postId
+            ? { ...p, comments: p.comments.filter((c) => c.id !== tempId) }
+            : p
         ),
       }));
-    } catch (err) {
+      pushToast('error', 'No se pudo publicar tu comentario.');
       console.error('Error adding feed comment:', err);
     }
   };
@@ -1342,12 +1895,24 @@ export default function App() {
     action: 'accept' | 'decline'
   ) => {
     if (!authUser) return;
-    await respondToFriendRequest(targetUserId, action);
-    await refreshFriends();
-    pushToast(
-      action === 'accept' ? 'success' : 'info',
-      action === 'accept' ? 'Solicitud aceptada. ¡Ahora son amigos!' : 'Solicitud rechazada.'
-    );
+    setNotifications((prev) => ({
+      ...prev,
+      pendingFriendRequests: removePendingFriendRequest(prev.pendingFriendRequests, targetUserId),
+    }));
+    try {
+      await respondToFriendRequest(targetUserId, action);
+      await Promise.all([refreshFriends(), refreshNotifications()]);
+      pushToast(
+        action === 'accept' ? 'success' : 'info',
+        action === 'accept' ? 'Solicitud aceptada. ¡Ahora son amigos!' : 'Solicitud rechazada.'
+      );
+    } catch (err) {
+      await refreshNotifications();
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'No se pudo procesar la solicitud.'
+      );
+    }
   };
 
   const handleRemoveFriend = async (targetUserId: string) => {
@@ -1419,7 +1984,7 @@ export default function App() {
       title,
       updatedAt: 'Ahora',
       lastActivity: `${getDisplayFirstName(state.profile.name)} creó la sala`,
-      collaboratorIds,
+      collaboratorIds: [],
       plan: { ...blank, title },
       messages: [],
     };
@@ -1432,17 +1997,100 @@ export default function App() {
         plan: localRoom.plan,
         collaboratorIds,
       })
-        .then((remoteRoom) => {
+        .then(({ room: remoteRoom, pendingInvites }) => {
           setState((prev) => ({
             ...prev,
             collabRooms: prev.collabRooms.map((r) => (r.id === localRoom.id ? remoteRoom : r)),
           }));
           setActiveCollabRoomId((curr) => (curr === localRoom.id ? remoteRoom.id : curr));
-          pushToast('success', 'Sala colaborativa creada y sincronizada.');
+          if (pendingInvites && pendingInvites.length > 0) {
+            setNotifications((prev) => ({
+              ...prev,
+              outgoingCollabInvites: pendingInvites.reduce(
+                (acc, inv) => mergeCollabInvitation(acc, inv),
+                prev.outgoingCollabInvites
+              ),
+            }));
+            pushToast(
+              'success',
+              `Sala creada. Se ${
+                pendingInvites.length === 1
+                  ? 'envió 1 invitación'
+                  : `enviaron ${pendingInvites.length} invitaciones`
+              } para colaborar en tiempo real.`
+            );
+          } else {
+            pushToast('success', 'Sala colaborativa creada y sincronizada.');
+          }
         })
         .catch(() => {
           pushToast('warning', 'Sala creada localmente. Se sincronizará cuando haya conexión.');
         });
+    }
+  };
+
+  const handleInviteToCollabRoom = async (roomId: string, friendId: string) => {
+    if (!authUser || !isOnline || roomId.startsWith('room-')) {
+      pushToast('warning', 'Espera a que la sala sincronice con la nube para invitar colegas.');
+      return;
+    }
+    try {
+      const res = await sendCollabInvitation(roomId, friendId);
+      if (res.alreadyPending) {
+        pushToast('info', 'Ya existe una invitación pendiente para esta persona en esta sala.');
+        return;
+      }
+      if (res.invitation) {
+        setNotifications((prev) => ({
+          ...prev,
+          outgoingCollabInvites: mergeCollabInvitation(prev.outgoingCollabInvites, res.invitation!),
+        }));
+      }
+      pushToast('success', 'Invitación a colaborar enviada en tiempo real.');
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'No se pudo enviar la invitación.');
+    }
+  };
+
+  const handleRespondCollabInvite = async (
+    invitationId: string,
+    action: 'accept' | 'decline',
+    options?: { openRoom?: boolean }
+  ) => {
+    if (!authUser) return;
+    try {
+      const res = await respondToCollabInvitation(invitationId, action);
+      setNotifications((prev) => ({
+        ...prev,
+        pendingCollabInvites: removeCollabInvitation(prev.pendingCollabInvites, invitationId),
+      }));
+      if (action === 'accept') {
+        await Promise.all([refreshCollabRooms(), refreshNotifications()]);
+        pushToast('success', `Te uniste a la sala "${res.roomTitle || 'colaborativa'}".`);
+        if (options?.openRoom && canAccessTab(state.subscriptionTier, 'collaborate')) {
+          setActiveCollabRoomId(res.roomId);
+          setShowAlertsMenu(false);
+          navigateToTab('collaborate');
+        }
+      } else {
+        await refreshNotifications();
+        pushToast('info', 'Invitación rechazada.');
+      }
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'No se pudo procesar la invitación.');
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (!authUser) return;
+    setNotifications((prev) => ({
+      ...prev,
+      recentActivity: markAllRecentRead(prev.recentActivity),
+    }));
+    try {
+      await markNotificationsAsRead();
+    } catch {
+      // ignore transient error
     }
   };
 
@@ -1464,29 +2112,56 @@ export default function App() {
   const handleUpdateCollabRoomPlan = (
     roomId: string,
     updatedPlan: LessonPlan,
-    sectionChanged: string
+    sectionChanged: string,
+    changedFields?: Partial<LessonPlan>
   ) => {
+    let computedDelta: Partial<LessonPlan> = changedFields ?? {};
     setState((prev) => ({
       ...prev,
-      collabRooms: prev.collabRooms.map((r) =>
-        r.id === roomId
-          ? {
-              ...r,
-              plan: updatedPlan,
-              updatedAt: 'Ahora',
-              lastActivity: `${getDisplayFirstName(prev.profile.name)} editó ${sectionChanged}`,
+      collabRooms: prev.collabRooms.map((r) => {
+        if (r.id !== roomId) return r;
+        if (!changedFields) {
+          const diff: Record<string, unknown> = {};
+          for (const key of Object.keys(updatedPlan) as Array<keyof LessonPlan>) {
+            if (JSON.stringify(r.plan[key]) !== JSON.stringify(updatedPlan[key])) {
+              diff[key] = updatedPlan[key];
             }
-          : r
-      ),
+          }
+          computedDelta = diff as Partial<LessonPlan>;
+        }
+        return {
+          ...r,
+          plan: updatedPlan,
+          updatedAt: 'Ahora',
+          lastActivity: `${getDisplayFirstName(prev.profile.name)} editó ${sectionChanged}`,
+        };
+      }),
     }));
 
-    if (authUser && isOnline) {
+    if (authUser && isOnline && !roomId.startsWith('room-')) {
+      const existingPending = pendingCollabPatchRef.current[roomId];
+      pendingCollabPatchRef.current[roomId] = {
+        fields: {
+          ...(existingPending?.fields ?? {}),
+          ...computedDelta,
+        },
+        sectionChanged,
+      };
+
       if (collabDebounceRef.current[roomId]) {
         window.clearTimeout(collabDebounceRef.current[roomId]);
       }
       collabDebounceRef.current[roomId] = window.setTimeout(() => {
-        void updateCollabRoomInCloud(roomId, { plan: updatedPlan }).catch(() => {});
-      }, 450);
+        const queued = pendingCollabPatchRef.current[roomId];
+        delete pendingCollabPatchRef.current[roomId];
+        const hasDelta = queued && Object.keys(queued.fields).length > 0;
+        void updateCollabRoomInCloud(
+          roomId,
+          hasDelta
+            ? { changedFields: queued.fields, sectionChanged: queued.sectionChanged }
+            : { plan: updatedPlan, sectionChanged }
+        ).catch(() => {});
+      }, 280);
     }
   };
 
@@ -1781,85 +2456,31 @@ export default function App() {
               </button>
             )}
 
-            {/* Notification Bell Popover (Plus/Pro Calendar) */}
-            {caps.canUseCalendar && (
-              <div className="relative" ref={alertsMenuRef}>
-                <button
-                  type="button"
-                  aria-label="Recordatorios y notificaciones"
-                  aria-expanded={showAlertsMenu}
-                  onClick={() => {
-                    setShowAlertsMenu((prev) => !prev);
-                    setShowProfileMenu(false);
-                  }}
-                  className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#111214] hover:bg-[#F4F5F7] transition-colors"
-                >
-                  <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
-                  {upcomingReminders.length > 0 && (
-                    <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[10px] font-bold text-[#111214] tabular-nums">
-                      {upcomingReminders.length}
-                    </span>
-                  )}
-                </button>
-
-                <AnimatePresence>
-                  {showAlertsMenu && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                      transition={{ duration: 0.16, ease: ROUTE_EASE }}
-                      className="absolute right-0 mt-2 w-80 rounded-3xl border border-[#ECEEF2] bg-white p-4 shadow-[0_16px_44px_rgba(17,18,20,0.12)] z-50"
-                    >
-                      <div className="flex items-center justify-between pb-2.5 border-b border-[#F1F2F5]">
-                        <p className="text-sm font-semibold text-[#111214]">Próximos eventos</p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowAlertsMenu(false);
-                            navigateToTab('calendar');
-                          }}
-                          className="text-xs font-medium text-[#6B7280] hover:text-[#111214]"
-                        >
-                          Ver agenda
-                        </button>
-                      </div>
-                      {upcomingReminders.length === 0 ? (
-                        <p className="py-5 text-center text-xs text-[#6B7280]">
-                          Sin recordatorios próximos.
-                        </p>
-                      ) : (
-                        <div className="mt-2 space-y-1.5">
-                          {upcomingReminders.slice(0, 5).map(({ event, daysUntil }) => (
-                            <button
-                              key={event.id}
-                              type="button"
-                              onClick={() => {
-                                setShowAlertsMenu(false);
-                                navigateToTab('calendar');
-                              }}
-                              className="flex w-full items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] px-3 py-2.5 text-left hover:bg-[#ECEEF2] transition-colors"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-xs font-semibold text-[#111214] truncate">
-                                  {event.title}
-                                </p>
-                                <p className="text-[11px] text-[#6B7280] capitalize">
-                                  {event.type} · {event.startTime}
-                                </p>
-                              </div>
-                              <span className="rounded-lg bg-[#FCEEEC] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#B84A47] shrink-0 tabular-nums">
-                                {daysUntil === 0 ? 'Hoy' : `${daysUntil}d`}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            )}
+            {/* Real-Time Notifications Bell (Friend Requests, Collab Invites & Reminders) */}
+            <NotificationsBell
+              open={showAlertsMenu}
+              onToggle={() => {
+                setShowAlertsMenu((prev) => !prev);
+                setShowProfileMenu(false);
+              }}
+              onClose={() => setShowAlertsMenu(false)}
+              containerRef={alertsMenuRef}
+              pendingFriendRequests={notifications.pendingFriendRequests}
+              pendingCollabInvites={notifications.pendingCollabInvites}
+              recentActivity={notifications.recentActivity}
+              canUseCalendar={caps.canUseCalendar}
+              canUseCollaborate={canAccessTab(state.subscriptionTier, 'collaborate')}
+              upcomingReminders={upcomingReminders}
+              onRespondFriendRequest={handleRespondFriendRequest}
+              onRespondCollabInvite={handleRespondCollabInvite}
+              onMarkAllRead={handleMarkAllNotificationsRead}
+              onOpenCalendar={() => navigateToTab('calendar')}
+              onOpenCollaborateRoom={(roomId) => {
+                setActiveCollabRoomId(roomId);
+                navigateToTab('collaborate');
+              }}
+              onOpenFeed={() => navigateToTab('feed')}
+            />
 
             {/* Profile Dropdown */}
             <div className="relative" ref={profileMenuRef}>
@@ -2000,7 +2621,7 @@ export default function App() {
                         className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
                       >
                         <FolderOpen className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-                        Biblioteca ({state.plans.length})
+                        Biblioteca ({state.plans.length + state.collabRooms.length})
                       </button>
                       <button
                         type="button"
@@ -2108,7 +2729,7 @@ export default function App() {
             {(
               [
                 { id: 'planner', label: 'Editor' },
-                { id: 'plans', label: `Biblioteca (${state.plans.length})` },
+                { id: 'plans', label: `Biblioteca (${state.plans.length + state.collabRooms.length})` },
                 { id: 'annual', label: `Plan Anual (${state.annualUnits.length})` },
                 { id: 'curriculum', label: 'Buscador OA' },
               ] as const
@@ -2140,7 +2761,8 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14, ease: ROUTE_EASE }}
           >
-            <Routes location={location}>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <Routes location={location}>
               <Route
                 index
                 element={
@@ -2232,17 +2854,29 @@ export default function App() {
                       friends={state.friends}
                       rooms={state.collabRooms}
                       activeRoomId={activeCollabRoomId}
+                      roleMode={state.roleMode}
+                      subscriptionTier={state.subscriptionTier}
                       institutionalBranding={institutionalBranding}
+                      pendingCollabInvites={notifications.pendingCollabInvites}
+                      outgoingCollabInvites={notifications.outgoingCollabInvites}
+                      roomPresence={roomPresenceByRoom[activeCollabRoomId] ?? []}
+                      realtimeStatus={realtimeStatus}
                       onSelectRoom={setActiveCollabRoomId}
                       onCreateRoom={handleCreateCollabRoom}
                       onUpdateRoomPlan={handleUpdateCollabRoomPlan}
                       onToggleRoomMember={handleToggleCollabRoomMember}
+                      onInviteToRoom={handleInviteToCollabRoom}
+                      onRespondCollabInvite={handleRespondCollabInvite}
                       onSendMessage={handleSendCollabMessage}
                       onTogglePinMessage={handleTogglePinCollabMessage}
                       onToggleReactMessage={handleToggleReactCollabMessage}
                       onDeleteMessage={handleDeleteCollabMessage}
                       onSyncRoom={handleSyncCollabRoom}
+                      onJoinPresenceRoom={handleJoinPresenceRoom}
+                      onFocusField={handleCollabFocusField}
+                      onTypingChange={handleCollabTypingChange}
                       onSaveCopyToLibrary={handleSaveCollabCopy}
+                      onOpenPricing={() => navigateToTab('pricing')}
                     />
                   ) : (
                     <UpgradeGate
@@ -2266,9 +2900,16 @@ export default function App() {
                 element={
                   <PlansLibraryView
                     plans={state.plans}
+                    collabRooms={state.collabRooms}
+                    currentUserId={authUser?.id}
                     courses={state.courses}
                     institutionalBranding={institutionalBranding}
                     onOpenPlan={handleOpenPlan}
+                    onOpenCollabRoom={(roomId) => {
+                      setActiveCollabRoomId(roomId);
+                      navigateToTab('collaborate');
+                    }}
+                    onCopyCollabToPersonal={handleSaveCollabCopy}
                     onStartNewPlan={() => handleStartNewPlan()}
                     onDuplicatePlan={handleDuplicatePlan}
                     onDeletePlan={handleDeletePlan}
@@ -2429,7 +3070,8 @@ export default function App() {
                 }
               />
               <Route path="*" element={<Navigate to={APP_ROUTES.home} replace />} />
-            </Routes>
+              </Routes>
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </main>
@@ -2489,14 +3131,6 @@ export default function App() {
                     {pendingIncomingFriendsCount}
                   </span>
                 )}
-                {item.id === 'profile' && pendingIncomingFriendsCount > 0 && (
-                  <span
-                    data-testid="dock-friend-requests-badge"
-                    className="relative z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[10px] font-bold text-[#111214] tabular-nums"
-                  >
-                    {pendingIncomingFriendsCount}
-                  </span>
-                )}
                 {locked && (
                   <Lock
                     className={`relative z-10 h-3 w-3 shrink-0 ${
@@ -2511,50 +3145,56 @@ export default function App() {
         </div>
       </nav>
 
-      {/* First-Time Guided Walkthrough Modal */}
-      <OnboardingModal
-        isOpen={showOnboarding}
-        roleMode={state.roleMode}
-        onSetRoleMode={handleSetRoleMode}
-        onComplete={handleCompleteOnboarding}
-        onSkip={handleSkipOnboarding}
-      />
+      {/* Lazy Modals: mounted only when open to avoid loading modal chunks upfront */}
+      <Suspense fallback={null}>
+        {showOnboarding && (
+          <OnboardingModal
+            isOpen={showOnboarding}
+            roleMode={state.roleMode}
+            onSetRoleMode={handleSetRoleMode}
+            onComplete={handleCompleteOnboarding}
+            onSkip={handleSkipOnboarding}
+          />
+        )}
 
-      {/* Per-Feature First-Visit & On-Demand Explanation Modal */}
-      <FeatureGuideModal
-        isOpen={activeFeatureGuide !== null}
-        tab={activeFeatureGuide?.tab ?? activeTab}
-        roleMode={state.roleMode}
-        isFirstVisit={activeFeatureGuide?.isFirstVisit ?? true}
-        onBackToHub={
-          activeFeatureGuide?.fromHub
-            ? () => {
-                setActiveFeatureGuide(null);
-                setShowTutorialsHub(true);
-              }
-            : undefined
-        }
-        onClose={handleCloseFeatureGuide}
-      />
+        {activeFeatureGuide !== null && (
+          <FeatureGuideModal
+            isOpen={true}
+            tab={activeFeatureGuide.tab}
+            roleMode={state.roleMode}
+            isFirstVisit={activeFeatureGuide.isFirstVisit}
+            onBackToHub={
+              activeFeatureGuide.fromHub
+                ? () => {
+                    setActiveFeatureGuide(null);
+                    setShowTutorialsHub(true);
+                  }
+                : undefined
+            }
+            onClose={handleCloseFeatureGuide}
+          />
+        )}
 
-      {/* Tutorials Hub Modal ("Tutoriales de uso") */}
-      <TutorialsHubModal
-        isOpen={showTutorialsHub}
-        roleMode={state.roleMode}
-        isAdmin={authUser?.systemRole === 'admin'}
-        onSelectFeatureTutorial={(tab) => {
-          setShowTutorialsHub(false);
-          setActiveFeatureGuide({ tab, isFirstVisit: false, fromHub: true });
-        }}
-        onOpenGeneralWalkthrough={() => {
-          setShowTutorialsHub(false);
-          setShowOnboarding(true);
-        }}
-        onResetFirstVisitGuides={() => {
-          resetAllFeatureGuides(authUser?.id);
-        }}
-        onClose={() => setShowTutorialsHub(false)}
-      />
+        {showTutorialsHub && (
+          <TutorialsHubModal
+            isOpen={showTutorialsHub}
+            roleMode={state.roleMode}
+            isAdmin={authUser?.systemRole === 'admin'}
+            onSelectFeatureTutorial={(tab) => {
+              setShowTutorialsHub(false);
+              setActiveFeatureGuide({ tab, isFirstVisit: false, fromHub: true });
+            }}
+            onOpenGeneralWalkthrough={() => {
+              setShowTutorialsHub(false);
+              setShowOnboarding(true);
+            }}
+            onResetFirstVisitGuides={() => {
+              resetAllFeatureGuides(authUser?.id);
+            }}
+            onClose={() => setShowTutorialsHub(false)}
+          />
+        )}
+      </Suspense>
 
       <OfflineIndicator />
     </div>
@@ -2562,6 +3202,13 @@ export default function App() {
 
   return (
     <>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-white flex items-center justify-center">
+            <RouteLoadingFallback />
+          </div>
+        }
+      >
       <Routes>
         <Route path="/" element={<LandingPage onEnterApp={handleEnterApp} />} />
         <Route
@@ -2739,6 +3386,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </>
   );

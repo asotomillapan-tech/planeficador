@@ -4,20 +4,37 @@ import {
   Download,
   FilePlus2,
   FileSpreadsheet,
+  FolderPlus,
   Search,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { CURRICULUM_OAS, EDUCATION_LEVELS } from '../data/curriculum';
-import { Course, EducationLevel, InstitutionalBranding, LessonPlan } from '../types';
-import { filterLessonPlans, getUnitsForLevel } from '../utils/curriculumLogic';
+import {
+  CollabRoom,
+  Course,
+  EducationLevel,
+  InstitutionalBranding,
+  LessonPlan,
+} from '../types';
+import { getUnitsForLevel } from '../utils/curriculumLogic';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
+import {
+  LibraryPlanEntry,
+  LibrarySourceFilter,
+  buildUnifiedLibraryEntries,
+} from '../utils/libraryLogic';
 import { getCourseTheme } from '../utils/themeTokens';
 
 interface PlansLibraryViewProps {
   plans: LessonPlan[];
+  collabRooms?: CollabRoom[];
+  currentUserId?: string;
   courses: Course[];
   institutionalBranding?: InstitutionalBranding;
   onOpenPlan: (planId: string) => void;
+  onOpenCollabRoom?: (roomId: string) => void;
+  onCopyCollabToPersonal?: (plan: LessonPlan) => void;
   onStartNewPlan: () => void;
   onDuplicatePlan: (planId: string) => void;
   onDeletePlan: (planId: string) => void;
@@ -25,13 +42,18 @@ interface PlansLibraryViewProps {
 
 export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
   plans,
+  collabRooms = [],
+  currentUserId,
   courses,
   institutionalBranding,
   onOpenPlan,
+  onOpenCollabRoom,
+  onCopyCollabToPersonal,
   onStartNewPlan,
   onDuplicatePlan,
   onDeletePlan,
 }) => {
+  const [sourceFilter, setSourceFilter] = useState<LibrarySourceFilter>('todas');
   const [query, setQuery] = useState('');
   const [courseId, setCourseId] = useState('todos');
   const [level, setLevel] = useState<EducationLevel | 'todos'>('todos');
@@ -50,8 +72,10 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
     if (level !== 'todos') {
       return getUnitsForLevel(level, CURRICULUM_OAS, []);
     }
-    return Array.from(new Set(plans.map((p) => p.unidad.trim()).filter(Boolean)));
-  }, [level, plans]);
+    const personalUnits = plans.map((p) => p.unidad.trim()).filter(Boolean);
+    const collabUnits = collabRooms.map((r) => (r.plan?.unidad || '').trim()).filter(Boolean);
+    return Array.from(new Set([...personalUnits, ...collabUnits]));
+  }, [level, plans, collabRooms]);
 
   const handleLevelFilterChange = (nextLevel: EducationLevel | 'todos') => {
     setLevel(nextLevel);
@@ -73,72 +97,118 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
     [courses]
   );
 
-  const filteredPlans = useMemo(
+  const filteredEntries = useMemo(
     () =>
-      filterLessonPlans(plans, {
-        query,
-        courseId,
-        level,
-        unidad: unidadFilter,
-        oaCode,
-        dateFilter,
-      }).sort((a, b) => (b.date || '0000').localeCompare(a.date || '0000') || b.updatedAt.localeCompare(a.updatedAt)),
-    [plans, query, courseId, level, unidadFilter, oaCode, dateFilter]
+      buildUnifiedLibraryEntries({
+        plans,
+        collabRooms,
+        currentUserId,
+        filters: {
+          source: sourceFilter,
+          query,
+          courseId,
+          level,
+          unidad: unidadFilter,
+          oaCode,
+          dateFilter,
+        },
+      }),
+    [plans, collabRooms, currentUserId, sourceFilter, query, courseId, level, unidadFilter, oaCode, dateFilter]
   );
+
+  const filteredPlansForExport = useMemo(
+    () => filteredEntries.map((entry) => entry.plan),
+    [filteredEntries]
+  );
+
+  const totalLibraryCount = plans.length + collabRooms.length;
 
   const grouped = useMemo(() => {
     if (groupBy === 'none') {
-      return [{ label: 'Todas las planificaciones', items: filteredPlans }];
+      return [{ label: 'Todas las planificaciones', items: filteredEntries }];
     }
-    const map = new Map<string, LessonPlan[]>();
-    for (const plan of filteredPlans) {
+    const map = new Map<string, LibraryPlanEntry[]>();
+    for (const entry of filteredEntries) {
+      const plan = entry.plan;
       const key =
         groupBy === 'course'
-          ? courseNameMap.get(plan.courseId) || `${plan.level} (Sin curso)`
+          ? entry.kind === 'collaborative'
+            ? `Salas colaborativas · ${plan.level || 'Equipo'}`
+            : courseNameMap.get(plan.courseId) || `${plan.level} (Sin curso)`
           : plan.unidad || 'Sin unidad asignada';
       const arr = map.get(key) ?? [];
-      arr.push(plan);
+      arr.push(entry);
       map.set(key, arr);
     }
     return Array.from(map.entries()).map(([label, items]) => ({ label, items }));
-  }, [filteredPlans, groupBy, courseNameMap]);
+  }, [filteredEntries, groupBy, courseNameMap]);
 
   return (
     <div className="space-y-6">
       {/* Top Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
-          {(
-            [
-              ['none', 'Todas'],
-              ['course', 'Por Curso'],
-              ['unit', 'Por Unidad'],
-            ] as const
-          ).map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setGroupBy(mode)}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
-                groupBy === mode
-                  ? 'bg-[#111214] text-white shadow-xs'
-                  : 'text-[#6B7280] hover:text-[#111214]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
+            {(
+              [
+                ['todas', `Todas (${totalLibraryCount})`],
+                ['personales', `Personales (${plans.length})`],
+                ['colaborativas', `Colaborativas (${collabRooms.length})`],
+              ] as const
+            ).map(([src, label]) => (
+              <button
+                key={src}
+                type="button"
+                data-testid={`lib-source-${src}`}
+                onClick={() => setSourceFilter(src)}
+                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                  sourceFilter === src
+                    ? src === 'colaborativas'
+                      ? 'bg-[#9884F4] text-white shadow-xs'
+                      : 'bg-[#111214] text-white shadow-xs'
+                    : 'text-[#6B7280] hover:text-[#111214]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
+            {(
+              [
+                ['none', 'Lista'],
+                ['course', 'Por Curso'],
+                ['unit', 'Por Unidad'],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setGroupBy(mode)}
+                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                  groupBy === mode
+                    ? 'bg-[#111214] text-white shadow-xs'
+                    : 'text-[#6B7280] hover:text-[#111214]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={filteredPlans.length === 0}
-            onClick={() => void exportPlansToExcel(filteredPlans, courses, 'biblioteca-planificaciones')}
+            disabled={filteredPlansForExport.length === 0}
+            onClick={() =>
+              void exportPlansToExcel(filteredPlansForExport, courses, 'biblioteca-planificaciones')
+            }
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50 whitespace-nowrap"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
-            Exportar Excel ({filteredPlans.length})
+            Exportar Excel ({filteredPlansForExport.length})
           </button>
           <button
             type="button"
@@ -260,12 +330,12 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
         </div>
 
         <p className="mt-3 text-xs text-[#6B7280] tabular-nums">
-          Mostrando <strong className="text-[#111214]">{filteredPlans.length}</strong> de {plans.length} planificaciones guardadas y sincronizadas
+          Mostrando <strong className="text-[#111214]">{filteredEntries.length}</strong> de {totalLibraryCount} planificaciones ({plans.length} personales · {collabRooms.length} colaborativas)
         </p>
       </section>
 
       {/* Plans List */}
-      {filteredPlans.length === 0 ? (
+      {filteredEntries.length === 0 ? (
         <div className="rounded-[28px] border border-dashed border-[#E5E7EB] bg-[#F6F7F9] p-10 text-center">
           <p className="text-sm font-semibold text-[#111214]">
             No hay planificaciones que coincidan con estos filtros.
@@ -292,103 +362,179 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
               )}
 
               <div className="space-y-2.5">
-                {group.items.map((plan) => {
+                {group.items.map((entry) => {
+                  const plan = entry.plan;
+                  const isCollab = entry.kind === 'collaborative';
                   const cIdx = plan.courseId ? courseIdxMap.get(plan.courseId) ?? 0 : 2;
                   const theme = getCourseTheme(cIdx);
                   return (
                     <div
-                      key={plan.id}
-                      className="flex flex-col gap-3 rounded-[22px] border border-[#ECEEF2] bg-white p-4 sm:flex-row sm:items-center sm:justify-between hover:border-[#111214]/25 transition-colors"
+                      key={entry.entryKey}
+                      data-testid={isCollab ? `library-collab-card-${entry.roomId}` : `library-plan-card-${plan.id}`}
+                      className={`flex flex-col gap-3 rounded-[22px] border bg-white p-4 sm:flex-row sm:items-center sm:justify-between transition-colors ${
+                        isCollab
+                          ? 'border-[#DDD5FE] hover:border-[#9884F4]'
+                          : 'border-[#ECEEF2] hover:border-[#111214]/25'
+                      }`}
                     >
                       <div className="flex items-stretch gap-3.5 min-w-0 flex-1">
                         <span
-                          className={`w-1 shrink-0 rounded-full ${theme.accentBar}`}
+                          className={`w-1 shrink-0 rounded-full ${
+                            isCollab ? 'bg-[#9884F4]' : theme.accentBar
+                          }`}
                           aria-hidden="true"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${theme.softBg} ${theme.softText}`}>
+                            {isCollab && (
+                              <span
+                                data-testid="library-collab-badge"
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#F3F0FF] px-2 py-0.5 text-[10px] font-bold text-[#503BB0]"
+                              >
+                                <Users className="h-3 w-3" aria-hidden="true" />
+                                Colaborativa · {entry.collaboratorsCount ?? 1}{' '}
+                                {(entry.collaboratorsCount ?? 1) === 1 ? 'integrante' : 'integrantes'}
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${theme.softBg} ${theme.softText}`}
+                            >
                               {courseNameMap.get(plan.courseId) || plan.level}
                             </span>
                             <span className="rounded-lg bg-[#F4F5F7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111214]">
                               {plan.oaCodes.join(', ') || 'Sin OA'}
                             </span>
                             <span className="font-mono text-[11px] text-[#8E929B] tabular-nums">
-                              {plan.date || 'Sin fecha'}
+                              {plan.date || (isCollab ? entry.lastActivity || 'Activa' : 'Sin fecha')}
                             </span>
-                            <span className="rounded-lg bg-[#EEF0F3] px-2 py-0.5 text-[10px] font-medium capitalize text-[#4B5563]">
-                              {plan.status}
-                            </span>
+                            {!isCollab && (
+                              <span className="rounded-lg bg-[#EEF0F3] px-2 py-0.5 text-[10px] font-medium capitalize text-[#4B5563]">
+                                {plan.status}
+                              </span>
+                            )}
                           </div>
                           <button
                             type="button"
-                            onClick={() => onOpenPlan(plan.id)}
+                            onClick={() => {
+                              if (isCollab && entry.roomId && onOpenCollabRoom) {
+                                onOpenCollabRoom(entry.roomId);
+                              } else {
+                                onOpenPlan(plan.id);
+                              }
+                            }}
                             className="mt-1.5 text-left font-display text-[15px] font-semibold text-[#111214] hover:underline"
                           >
-                            {plan.title || 'Planificación sin título'}
+                            {plan.title || entry.roomTitle || 'Planificación sin título'}
                           </button>
-                          {plan.unidad && (
-                            <p className="mt-0.5 text-xs text-[#6B7280] truncate">{plan.unidad}</p>
+                          {(plan.unidad || (isCollab && entry.roomTitle && entry.roomTitle !== plan.title)) && (
+                            <p className="mt-0.5 text-xs text-[#6B7280] truncate">
+                              {isCollab && entry.roomTitle && entry.roomTitle !== plan.title
+                                ? `Sala: ${entry.roomTitle}${plan.unidad ? ` · ${plan.unidad}` : ''}`
+                                : plan.unidad}
+                            </p>
                           )}
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onOpenPlan(plan.id)}
-                          className="rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Exportar ${plan.title} a PDF`}
-                          onClick={() => exportPlanToPDF(plan, courseNameMap.get(plan.courseId), institutionalBranding)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
-                          title="Exportar PDF"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Duplicar ${plan.title}`}
-                          onClick={() => onDuplicatePlan(plan.id)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
-                          title="Duplicar"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                        {confirmDeleteId === plan.id ? (
-                          <div className="flex items-center gap-1">
+                        {isCollab ? (
+                          <>
+                            {entry.roomId && onOpenCollabRoom && (
+                              <button
+                                type="button"
+                                data-testid={`library-open-collab-${entry.roomId}`}
+                                onClick={() => onOpenCollabRoom(entry.roomId!)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#9884F4] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#826CEB] whitespace-nowrap"
+                              >
+                                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                                Abrir sala
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => {
-                                onDeletePlan(plan.id);
-                                setConfirmDeleteId(null);
-                              }}
-                              className="rounded-full bg-[#F26666] px-3 py-1.5 text-xs font-semibold text-white"
+                              aria-label={`Exportar ${plan.title} a PDF`}
+                              onClick={() =>
+                                exportPlanToPDF(plan, courseNameMap.get(plan.courseId), institutionalBranding)
+                              }
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                              title="Exportar PDF"
                             >
-                              Confirmar
+                              <Download className="h-3.5 w-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="rounded-full px-2.5 py-1.5 text-xs text-[#6B7280]"
-                            >
-                              No
-                            </button>
-                          </div>
+                            {onCopyCollabToPersonal && (
+                              <button
+                                type="button"
+                                aria-label={`Guardar copia personal de ${plan.title}`}
+                                onClick={() => onCopyCollabToPersonal(plan)}
+                                className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#F4F5F7] px-2.5 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                                title="Guardar copia personal editable"
+                              >
+                                <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span className="hidden sm:inline">Copiar</span>
+                              </button>
+                            )}
+                          </>
                         ) : (
-                          <button
-                            type="button"
-                            aria-label={`Eliminar ${plan.title}`}
-                            onClick={() => setConfirmDeleteId(plan.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
-                            title="Eliminar"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onOpenPlan(plan.id)}
+                              className="rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Exportar ${plan.title} a PDF`}
+                              onClick={() =>
+                                exportPlanToPDF(plan, courseNameMap.get(plan.courseId), institutionalBranding)
+                              }
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                              title="Exportar PDF"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Duplicar ${plan.title}`}
+                              onClick={() => onDuplicatePlan(plan.id)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                              title="Duplicar"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                            {confirmDeleteId === plan.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeletePlan(plan.id);
+                                    setConfirmDeleteId(null);
+                                  }}
+                                  className="rounded-full bg-[#F26666] px-3 py-1.5 text-xs font-semibold text-white"
+                                >
+                                  Confirmar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="rounded-full px-2.5 py-1.5 text-xs text-[#6B7280]"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                aria-label={`Eliminar ${plan.title}`}
+                                onClick={() => setConfirmDeleteId(plan.id)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                                title="Eliminar"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

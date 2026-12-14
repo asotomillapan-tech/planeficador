@@ -3,8 +3,10 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { ensureDatabaseReady, handleApiRequest, handleSitemapRequest } from './server/coreApi.ts';
 import { getDbClient, getStorageEngine } from './server/db.ts';
+import { attachRealtimeWebSocketServer } from './server/realtimeHub.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -91,8 +93,23 @@ async function createServer() {
         const singleCookie = webResponse.headers.get('set-cookie');
         if (singleCookie) res.setHeader('Set-Cookie', singleCookie);
       }
+
       const text = await webResponse.text();
-      res.send(text);
+      const acceptEncoding = String(req.headers['accept-encoding'] || '');
+      const shouldGzip =
+        method !== 'HEAD' &&
+        text.length >= 1024 &&
+        /\bgzip\b/i.test(acceptEncoding) &&
+        !res.getHeader('Content-Encoding');
+
+      if (shouldGzip) {
+        const compressed = zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 6 });
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.send(compressed);
+      } else {
+        res.send(text);
+      }
     } catch (err) {
       console.error('Express API bridge error:', err);
       res.status(500).json({ error: 'Error interno en el servidor.' });
@@ -100,6 +117,7 @@ async function createServer() {
   });
 
   const httpServer = http.createServer(app);
+  attachRealtimeWebSocketServer(httpServer, getDbClient);
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -113,8 +131,25 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distPath, {
+        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

@@ -7,6 +7,7 @@ import {
 import { computeNextMonthlyRenewalISO, isSubscriptionExpired } from '../src/utils/paymentLogic.ts';
 import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
 import { computeAiTokenSummary, getCurrentMonthKey } from '../src/utils/aiTokenBudget.ts';
+import { emitRealtimeEvent } from './realtimeBus.ts';
 import type {
   AdminMetricsResponse,
   AiTokenUsageSummary,
@@ -16,12 +17,17 @@ import type {
   CalendarEvent,
   CatalogPlanItem,
   CollabChatMessage,
+  CollabInvitation,
   CollabRoom,
   Course,
   LessonPlan,
+  NotificationsSnapshot,
+  PendingFriendRequestNotification,
   ReferralEntry,
   ReferralSummary,
   SubscriptionTier,
+  UserNotificationItem,
+  UserNotificationKind,
   UserRoleMode,
 } from '../src/types.ts';
 
@@ -283,6 +289,33 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
         response_json TEXT NOT NULL,
         created_at TEXT NOT NULL
       )`,
+      `CREATE TABLE IF NOT EXISTS collab_invitations (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        inviter_id TEXT NOT NULL,
+        invitee_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (room_id) REFERENCES collab_rooms(id) ON DELETE CASCADE,
+        FOREIGN KEY (inviter_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (invitee_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_collab_invitations_invitee ON collab_invitations(invitee_id, status, created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_collab_invitations_room ON collab_invitations(room_id, status)`,
+      `CREATE TABLE IF NOT EXISTS user_notifications (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        actor_id TEXT,
+        kind TEXT NOT NULL,
+        reference_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_user_notifications_user ON user_notifications(user_id, is_read, created_at DESC)`,
     ],
     'write'
   );
@@ -1214,6 +1247,57 @@ export async function handleWorkspaceCloudRequest(params: {
     return msgRes.rows.map((row) => mapCollabMsgRow(row as unknown as Record<string, unknown>));
   };
 
+  const fetchMessagesForRooms = async (
+    roomIds: string[]
+  ): Promise<Map<string, CollabChatMessage[]>> => {
+    const grouped = new Map<string, CollabChatMessage[]>();
+    if (roomIds.length === 0) return grouped;
+    const placeholders = roomIds.map(() => '?').join(', ');
+    const msgRes = await client.execute({
+      sql: `SELECT m.id, m.room_id, m.sender_id, m.text, m.section_tag, m.reply_to_id,
+                   m.reply_to_author, m.reply_to_snippet, m.is_pinned, m.reactions_json,
+                   m.created_at,
+                   u.name AS sender_name, u.avatar_initials AS sender_initials,
+                   u.avatar_color AS sender_color, u.avatar_url AS sender_avatar_url
+            FROM collab_messages m
+            INNER JOIN users u ON u.id = m.sender_id
+            WHERE m.room_id IN (${placeholders})
+            ORDER BY m.created_at ASC`,
+      args: roomIds,
+    });
+    for (const row of msgRes.rows) {
+      const rec = row as unknown as Record<string, unknown>;
+      const rId = String(rec.room_id || '');
+      if (!rId) continue;
+      const list = grouped.get(rId) ?? [];
+      if (list.length < 150) {
+        list.push(mapCollabMsgRow(rec));
+        grouped.set(rId, list);
+      }
+    }
+    return grouped;
+  };
+
+  const ALLOWED_PLAN_PATCH_KEYS = new Set<string>([
+    'title',
+    'unidad',
+    'level',
+    'subject',
+    'oaCodes',
+    'oaText',
+    'durationMinutes',
+    'objetivoClase',
+    'aptitudesHabilidades',
+    'actitudes',
+    'inicio',
+    'desarrollo',
+    'cierre',
+    'evaluacion',
+    'instrumentoEvaluacion',
+    'recursos',
+    'adaptacionesDUA',
+  ]);
+
   if (pathname === '/api/collab/rooms' && method === 'GET') {
     const roomsRes = await client.execute({
       sql: `SELECT id, owner_id, title, collaborator_ids_json, plan_json, last_activity, updated_at
@@ -1224,31 +1308,48 @@ export async function handleWorkspaceCloudRequest(params: {
       args: [user.id, `%"${user.id}"%`],
     });
 
-    const rooms: CollabRoom[] = [];
+    const eligibleRows: Array<{
+      roomId: string;
+      ownerId: string;
+      title: string;
+      collaboratorIds: string[];
+      plan: LessonPlan;
+      updatedAtIso: string;
+    }> = [];
+
     for (const row of roomsRes.rows) {
       try {
         const roomId = String(row.id);
+        const ownerId = String(row.owner_id);
         const collaboratorIds = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
-        if (String(row.owner_id) !== user.id && !collaboratorIds.includes(user.id)) continue;
+        if (ownerId !== user.id && !collaboratorIds.includes(user.id)) continue;
 
         const plan = JSON.parse(String(row.plan_json || '{}')) as LessonPlan;
-        const messages = await fetchRoomMessages(roomId);
-
         const updatedAtIso = String(row.updated_at || row.last_activity || new Date().toISOString());
-        rooms.push({
-          id: roomId,
-          ownerId: String(row.owner_id),
+        eligibleRows.push({
+          roomId,
+          ownerId,
           title: String(row.title),
           collaboratorIds,
           plan,
-          messages,
-          updatedAt: updatedAtIso,
-          lastActivity: formatRelativeTimeEs(updatedAtIso),
+          updatedAtIso,
         });
       } catch {
-        // skip
+        // skip malformed room
       }
     }
+
+    const messagesByRoom = await fetchMessagesForRooms(eligibleRows.map((r) => r.roomId));
+    const rooms: CollabRoom[] = eligibleRows.map((entry) => ({
+      id: entry.roomId,
+      ownerId: entry.ownerId,
+      title: entry.title,
+      collaboratorIds: entry.collaboratorIds,
+      plan: entry.plan,
+      messages: messagesByRoom.get(entry.roomId) ?? [],
+      updatedAt: entry.updatedAtIso,
+      lastActivity: formatRelativeTimeEs(entry.updatedAtIso),
+    }));
 
     return jsonResp({ rooms });
   }
@@ -1257,8 +1358,14 @@ export async function handleWorkspaceCloudRequest(params: {
     const body = await readJsonBody(request);
     const title = String(body.title || '').trim().slice(0, 140);
     const rawPlan = body.plan as LessonPlan | undefined;
-    const collaboratorIds = Array.isArray(body.collaboratorIds)
-      ? body.collaboratorIds.map((c) => String(c).slice(0, 120)).slice(0, 20)
+    const requestedInviteIds = Array.isArray(body.collaboratorIds)
+      ? Array.from(
+          new Set(
+            body.collaboratorIds
+              .map((c) => String(c).trim().slice(0, 120))
+              .filter((id) => id && id !== user.id)
+          )
+        ).slice(0, 20)
       : [];
 
     if (!title || !rawPlan) {
@@ -1267,10 +1374,11 @@ export async function handleWorkspaceCloudRequest(params: {
 
     const roomId = `room_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
+    // Collaborators join after accepting their real-time collaboration invitation
     await client.execute({
       sql: `INSERT INTO collab_rooms (id, owner_id, title, collaborator_ids_json, plan_json, last_activity, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [roomId, user.id, title, JSON.stringify(collaboratorIds), JSON.stringify(rawPlan), now, now, now],
+            VALUES (?, ?, ?, '[]', ?, ?, ?, ?)`,
+      args: [roomId, user.id, title, JSON.stringify(rawPlan), now, now, now],
     });
 
     const introMsgId = `cmsg_${crypto.randomUUID()}`;
@@ -1280,11 +1388,66 @@ export async function handleWorkspaceCloudRequest(params: {
       args: [introMsgId, roomId, user.id, `Sala creada para planificar "${title}" en conjunto.`, now],
     });
 
+    const pendingInvites: CollabInvitation[] = [];
+    for (const targetUserId of requestedInviteIds) {
+      const targetRes = await client.execute({
+        sql: `SELECT id, name, handle FROM users WHERE id = ? LIMIT 1`,
+        args: [targetUserId],
+      });
+      if (targetRes.rows.length === 0) continue;
+      const targetRow = targetRes.rows[0];
+      const invId = `cinv_${crypto.randomUUID()}`;
+      await client.execute({
+        sql: `INSERT INTO collab_invitations (id, room_id, inviter_id, invitee_id, status, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
+        args: [invId, roomId, user.id, targetUserId, now, now],
+      });
+
+      const invitation: CollabInvitation = {
+        id: invId,
+        roomId,
+        roomTitle: title,
+        inviterId: user.id,
+        inviterName: user.name,
+        inviterHandle: user.handle,
+        inviterInitials: user.avatarInitials,
+        inviterColor: user.avatarColor,
+        inviterAvatarUrl: user.avatarUrl || null,
+        inviteeId: targetUserId,
+        inviteeName: String(targetRow.name || 'Colega'),
+        inviteeHandle: String(targetRow.handle || ''),
+        status: 'pending',
+        createdAt: 'Ahora',
+        createdAtIso: now,
+      };
+      pendingInvites.push(invitation);
+
+      const notif = await createUserNotification(client, {
+        userId: targetUserId,
+        actor: user,
+        kind: 'collab_invite',
+        referenceId: invId,
+        title: `${user.name} te invitó a colaborar`,
+        body: `Sala "${title}"`,
+        createdAtIso: now,
+      });
+
+      emitRealtimeEvent([targetUserId], {
+        type: 'collab:invite_received',
+        invitation,
+        notification: notif,
+      });
+      emitRealtimeEvent([user.id], {
+        type: 'collab:invite_sent',
+        invitation,
+      });
+    }
+
     const room: CollabRoom = {
       id: roomId,
       ownerId: user.id,
       title,
-      collaboratorIds,
+      collaboratorIds: [],
       plan: rawPlan,
       messages: [
         {
@@ -1308,7 +1471,7 @@ export async function handleWorkspaceCloudRequest(params: {
       updatedAt: now,
       lastActivity: 'Ahora',
     };
-    return jsonResp({ room }, 201);
+    return jsonResp({ room, pendingInvites }, 201);
   }
 
   const collabRoomMatch = pathname.match(/^\/api\/collab\/rooms\/([^/]+)$/);
@@ -1353,22 +1516,59 @@ export async function handleWorkspaceCloudRequest(params: {
       return jsonResp({ error: 'Sala colaborativa no encontrada.' }, 404);
     }
     const row = existing.rows[0];
+    const ownerId = String(row.owner_id);
     const currentCollabs = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
-    const isOwner = String(row.owner_id) === user.id;
+    const isOwner = ownerId === user.id;
     const isMember = isOwner || currentCollabs.includes(user.id);
     if (!isMember) {
       return jsonResp({ error: 'No eres participante de esta sala colaborativa.' }, 403);
     }
 
     const body = await readJsonBody(request);
-    const nextTitle = typeof body.title === 'string' && body.title.trim()
-      ? body.title.trim().slice(0, 140)
-      : String(row.title);
-    const nextPlan = body.plan && typeof body.plan === 'object' ? body.plan : JSON.parse(String(row.plan_json));
+    const nextTitle =
+      typeof body.title === 'string' && body.title.trim()
+        ? body.title.trim().slice(0, 140)
+        : String(row.title);
+
+    const existingPlan = JSON.parse(String(row.plan_json || '{}')) as LessonPlan;
+    const rawChangedFields =
+      body.changedFields && typeof body.changedFields === 'object'
+        ? (body.changedFields as Record<string, unknown>)
+        : null;
+
+    let nextPlan: LessonPlan = existingPlan;
+    const sanitizedPatch: Partial<LessonPlan> = {};
+
+    if (rawChangedFields && Object.keys(rawChangedFields).length > 0) {
+      // Field-level delta merge prevents concurrent users editing different sections from overwriting each other
+      const merged: Record<string, unknown> = { ...(existingPlan as unknown as Record<string, unknown>) };
+      for (const [key, val] of Object.entries(rawChangedFields)) {
+        if (!ALLOWED_PLAN_PATCH_KEYS.has(key) || val === undefined) continue;
+        merged[key] = val;
+        (sanitizedPatch as unknown as Record<string, unknown>)[key] = val;
+      }
+      nextPlan = merged as unknown as LessonPlan;
+    } else if (body.plan && typeof body.plan === 'object') {
+      nextPlan = body.plan as LessonPlan;
+      for (const key of ALLOWED_PLAN_PATCH_KEYS) {
+        const prevVal = (existingPlan as unknown as Record<string, unknown>)[key];
+        const nextVal = (nextPlan as unknown as Record<string, unknown>)[key];
+        if (JSON.stringify(prevVal) !== JSON.stringify(nextVal) && nextVal !== undefined) {
+          (sanitizedPatch as unknown as Record<string, unknown>)[key] = nextVal;
+        }
+      }
+    }
+
     const nextCollabs =
       isOwner && Array.isArray(body.collaboratorIds)
         ? body.collaboratorIds.map((c) => String(c).slice(0, 120)).slice(0, 20)
         : currentCollabs;
+    const membersChanged =
+      isOwner &&
+      Array.isArray(body.collaboratorIds) &&
+      JSON.stringify(nextCollabs) !== JSON.stringify(currentCollabs);
+    const sectionChanged =
+      typeof body.sectionChanged === 'string' ? body.sectionChanged.trim().slice(0, 80) : undefined;
     const now = new Date().toISOString();
 
     await client.execute({
@@ -1377,15 +1577,49 @@ export async function handleWorkspaceCloudRequest(params: {
             WHERE id = ?`,
       args: [nextTitle, JSON.stringify(nextCollabs), JSON.stringify(nextPlan), now, now, roomId],
     });
+
+    const participantIds = Array.from(new Set([ownerId, ...currentCollabs, ...nextCollabs]));
+    if (Object.keys(sanitizedPatch).length > 0 || nextTitle !== String(row.title)) {
+      emitRealtimeEvent(participantIds, {
+        type: 'collab:plan_patched',
+        roomId,
+        patch: sanitizedPatch,
+        title: nextTitle !== String(row.title) ? nextTitle : undefined,
+        sectionChanged,
+        actorId: user.id,
+        actorName: user.name,
+        updatedAt: now,
+      });
+    }
+    if (membersChanged) {
+      emitRealtimeEvent(participantIds, {
+        type: 'collab:room_members_updated',
+        roomId,
+        collaboratorIds: nextCollabs,
+        updatedAt: now,
+      });
+    }
+
     return jsonResp({ ok: true, id: roomId, updatedAt: now });
   }
 
   if (collabRoomMatch && method === 'DELETE') {
     const roomId = decodeURIComponent(collabRoomMatch[1]).trim();
-    await client.execute({
-      sql: `DELETE FROM collab_rooms WHERE id = ? AND owner_id = ?`,
-      args: [roomId, user.id],
+    const existing = await client.execute({
+      sql: `SELECT owner_id, collaborator_ids_json FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
     });
+    if (existing.rows.length > 0 && String(existing.rows[0].owner_id) === user.id) {
+      const collabs = JSON.parse(String(existing.rows[0].collaborator_ids_json || '[]')) as string[];
+      await client.execute({
+        sql: `DELETE FROM collab_rooms WHERE id = ? AND owner_id = ?`,
+        args: [roomId, user.id],
+      });
+      emitRealtimeEvent([user.id, ...collabs], {
+        type: 'collab:room_deleted',
+        roomId,
+      });
+    }
     return jsonResp({ ok: true, id: roomId });
   }
 
@@ -1479,6 +1713,15 @@ export async function handleWorkspaceCloudRequest(params: {
       createdAt: 'Ahora',
       createdAtIso: now,
     };
+
+    const participantIds = Array.from(new Set([String(row.owner_id), ...collabs]));
+    emitRealtimeEvent(participantIds, {
+      type: 'collab:message_created',
+      roomId,
+      message,
+      updatedAt: now,
+    });
+
     return jsonResp({ message }, 201);
   }
 
@@ -1493,8 +1736,9 @@ export async function handleWorkspaceCloudRequest(params: {
     if (roomRes.rows.length === 0) {
       return jsonResp({ error: 'Sala no encontrada.' }, 404);
     }
+    const ownerId = String(roomRes.rows[0].owner_id);
     const collabs = JSON.parse(String(roomRes.rows[0].collaborator_ids_json || '[]')) as string[];
-    if (String(roomRes.rows[0].owner_id) !== user.id && !collabs.includes(user.id)) {
+    if (ownerId !== user.id && !collabs.includes(user.id)) {
       return jsonResp({ error: 'No tienes acceso a esta sala.' }, 403);
     }
     const msgRes = await client.execute({
@@ -1509,6 +1753,14 @@ export async function handleWorkspaceCloudRequest(params: {
       sql: `UPDATE collab_messages SET is_pinned = ? WHERE id = ? AND room_id = ?`,
       args: [nextPinned, msgId, roomId],
     });
+
+    emitRealtimeEvent([ownerId, ...collabs], {
+      type: 'collab:message_pinned',
+      roomId,
+      messageId: msgId,
+      isPinned: nextPinned === 1,
+    });
+
     return jsonResp({ messageId: msgId, isPinned: nextPinned === 1 });
   }
 
@@ -1528,8 +1780,9 @@ export async function handleWorkspaceCloudRequest(params: {
     if (roomRes.rows.length === 0) {
       return jsonResp({ error: 'Sala no encontrada.' }, 404);
     }
+    const ownerId = String(roomRes.rows[0].owner_id);
     const collabs = JSON.parse(String(roomRes.rows[0].collaborator_ids_json || '[]')) as string[];
-    if (String(roomRes.rows[0].owner_id) !== user.id && !collabs.includes(user.id)) {
+    if (ownerId !== user.id && !collabs.includes(user.id)) {
       return jsonResp({ error: 'No tienes acceso a esta sala.' }, 403);
     }
     const msgRes = await client.execute({
@@ -1558,6 +1811,14 @@ export async function handleWorkspaceCloudRequest(params: {
       sql: `UPDATE collab_messages SET reactions_json = ? WHERE id = ? AND room_id = ?`,
       args: [JSON.stringify(reactions), msgId, roomId],
     });
+
+    emitRealtimeEvent([ownerId, ...collabs], {
+      type: 'collab:message_reacted',
+      roomId,
+      messageId: msgId,
+      reactions,
+    });
+
     return jsonResp({ messageId: msgId, reactions });
   }
 
@@ -1566,13 +1827,15 @@ export async function handleWorkspaceCloudRequest(params: {
     const roomId = decodeURIComponent(collabDeleteMsgMatch[1]).trim();
     const msgId = decodeURIComponent(collabDeleteMsgMatch[2]).trim();
     const roomRes = await client.execute({
-      sql: `SELECT owner_id FROM collab_rooms WHERE id = ? LIMIT 1`,
+      sql: `SELECT owner_id, collaborator_ids_json FROM collab_rooms WHERE id = ? LIMIT 1`,
       args: [roomId],
     });
     if (roomRes.rows.length === 0) {
       return jsonResp({ error: 'Sala no encontrada.' }, 404);
     }
-    const isRoomOwner = String(roomRes.rows[0].owner_id) === user.id;
+    const ownerId = String(roomRes.rows[0].owner_id);
+    const collabs = JSON.parse(String(roomRes.rows[0].collaborator_ids_json || '[]')) as string[];
+    const isRoomOwner = ownerId === user.id;
     const msgRes = await client.execute({
       sql: `SELECT sender_id FROM collab_messages WHERE id = ? AND room_id = ? LIMIT 1`,
       args: [msgId, roomId],
@@ -1587,6 +1850,13 @@ export async function handleWorkspaceCloudRequest(params: {
       sql: `DELETE FROM collab_messages WHERE id = ? AND room_id = ?`,
       args: [msgId, roomId],
     });
+
+    emitRealtimeEvent([ownerId, ...collabs], {
+      type: 'collab:message_deleted',
+      roomId,
+      messageId: msgId,
+    });
+
     return jsonResp({ ok: true, messageId: msgId });
   }
 
@@ -1730,7 +2000,425 @@ export async function handleWorkspaceCloudRequest(params: {
     return jsonResp(payload);
   }
 
+  // -------------------------------------------------------------------------
+  // REAL-TIME NOTIFICATIONS & COLLABORATION INVITATIONS
+  // -------------------------------------------------------------------------
+  if (pathname === '/api/notifications' && method === 'GET') {
+    const [friendReqRes, incomingCollabRes, outgoingCollabRes, recentRes] = await Promise.all([
+      client.execute({
+        sql: `SELECT f.id, f.requester_id, f.created_at,
+                     u.name, u.handle, u.institution, u.role_title,
+                     u.avatar_initials, u.avatar_color, u.avatar_url
+              FROM friendships f
+              INNER JOIN users u ON u.id = f.requester_id
+              WHERE f.addressee_id = ? AND f.status = 'pending'
+              ORDER BY f.created_at DESC
+              LIMIT 30`,
+        args: [user.id],
+      }),
+      client.execute({
+        sql: `SELECT ci.id, ci.room_id, ci.inviter_id, ci.invitee_id, ci.status, ci.created_at,
+                     r.title AS room_title,
+                     u.name AS inviter_name, u.handle AS inviter_handle,
+                     u.avatar_initials AS inviter_initials, u.avatar_color AS inviter_color,
+                     u.avatar_url AS inviter_avatar_url
+              FROM collab_invitations ci
+              INNER JOIN collab_rooms r ON r.id = ci.room_id
+              INNER JOIN users u ON u.id = ci.inviter_id
+              WHERE ci.invitee_id = ? AND ci.status = 'pending'
+              ORDER BY ci.created_at DESC
+              LIMIT 30`,
+        args: [user.id],
+      }),
+      client.execute({
+        sql: `SELECT ci.id, ci.room_id, ci.inviter_id, ci.invitee_id, ci.status, ci.created_at,
+                     r.title AS room_title,
+                     u.name AS invitee_name, u.handle AS invitee_handle
+              FROM collab_invitations ci
+              INNER JOIN collab_rooms r ON r.id = ci.room_id
+              INNER JOIN users u ON u.id = ci.invitee_id
+              WHERE ci.inviter_id = ? AND ci.status = 'pending'
+              ORDER BY ci.created_at DESC
+              LIMIT 40`,
+        args: [user.id],
+      }),
+      client.execute({
+        sql: `SELECT n.id, n.kind, n.reference_id, n.actor_id, n.title, n.body, n.is_read, n.created_at,
+                     u.name AS actor_name, u.handle AS actor_handle,
+                     u.avatar_initials AS actor_initials, u.avatar_color AS actor_color,
+                     u.avatar_url AS actor_avatar_url
+              FROM user_notifications n
+              LEFT JOIN users u ON u.id = n.actor_id
+              WHERE n.user_id = ?
+                AND n.kind NOT IN ('friend_request', 'collab_invite')
+              ORDER BY n.created_at DESC
+              LIMIT 25`,
+        args: [user.id],
+      }),
+    ]);
+
+    const pendingFriendRequests: PendingFriendRequestNotification[] = friendReqRes.rows.map((r) => {
+      const iso = String(r.created_at || new Date().toISOString());
+      return {
+        id: String(r.id),
+        userId: String(r.requester_id),
+        name: String(r.name || 'Docente'),
+        handle: String(r.handle || ''),
+        institution: String(r.institution || ''),
+        roleTitle: String(r.role_title || 'Profesor de Educación Física'),
+        avatarInitials: String(r.avatar_initials || 'PE'),
+        avatarColor: String(r.avatar_color || '#111214'),
+        avatarUrl: r.avatar_avatar_url ? String(r.avatar_avatar_url) : r.avatar_url ? String(r.avatar_url) : null,
+        createdAt: formatRelativeTimeEs(iso),
+        createdAtIso: iso,
+      };
+    });
+
+    const pendingCollabInvites: CollabInvitation[] = incomingCollabRes.rows.map((r) => {
+      const iso = String(r.created_at || new Date().toISOString());
+      return {
+        id: String(r.id),
+        roomId: String(r.room_id),
+        roomTitle: String(r.room_title || 'Sala colaborativa'),
+        inviterId: String(r.inviter_id),
+        inviterName: String(r.inviter_name || 'Docente'),
+        inviterHandle: String(r.inviter_handle || ''),
+        inviterInitials: String(r.inviter_initials || 'PE'),
+        inviterColor: String(r.inviter_color || '#111214'),
+        inviterAvatarUrl: r.inviter_avatar_url ? String(r.inviter_avatar_url) : null,
+        inviteeId: String(r.invitee_id),
+        status: 'pending',
+        createdAt: formatRelativeTimeEs(iso),
+        createdAtIso: iso,
+      };
+    });
+
+    const outgoingCollabInvites: CollabInvitation[] = outgoingCollabRes.rows.map((r) => {
+      const iso = String(r.created_at || new Date().toISOString());
+      return {
+        id: String(r.id),
+        roomId: String(r.room_id),
+        roomTitle: String(r.room_title || 'Sala colaborativa'),
+        inviterId: user.id,
+        inviterName: user.name,
+        inviterHandle: user.handle,
+        inviterInitials: user.avatarInitials,
+        inviterColor: user.avatarColor,
+        inviterAvatarUrl: user.avatarUrl || null,
+        inviteeId: String(r.invitee_id),
+        inviteeName: String(r.invitee_name || 'Colega'),
+        inviteeHandle: String(r.invitee_handle || ''),
+        status: 'pending',
+        createdAt: formatRelativeTimeEs(iso),
+        createdAtIso: iso,
+      };
+    });
+
+    const recentActivity: UserNotificationItem[] = recentRes.rows.map((r) => {
+      const iso = String(r.created_at || new Date().toISOString());
+      return {
+        id: String(r.id),
+        kind: String(r.kind) as UserNotificationKind,
+        referenceId: String(r.reference_id || ''),
+        actorId: r.actor_id ? String(r.actor_id) : null,
+        actorName: r.actor_name ? String(r.actor_name) : null,
+        actorHandle: r.actor_handle ? String(r.actor_handle) : null,
+        actorInitials: r.actor_initials ? String(r.actor_initials) : null,
+        actorColor: r.actor_color ? String(r.actor_color) : null,
+        actorAvatarUrl: r.actor_avatar_url ? String(r.actor_avatar_url) : null,
+        title: String(r.title || ''),
+        body: String(r.body || ''),
+        isRead: Number(r.is_read || 0) === 1,
+        createdAt: formatRelativeTimeEs(iso),
+        createdAtIso: iso,
+      };
+    });
+
+    const unreadRecent = recentActivity.filter((n) => !n.isRead).length;
+    const snapshot: NotificationsSnapshot = {
+      pendingFriendRequests,
+      pendingCollabInvites,
+      outgoingCollabInvites,
+      recentActivity,
+      unreadCount: pendingFriendRequests.length + pendingCollabInvites.length + unreadRecent,
+    };
+
+    return jsonResp(snapshot);
+  }
+
+  if (pathname === '/api/notifications/read' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const notificationId = typeof body.notificationId === 'string' ? body.notificationId.trim() : '';
+    if (notificationId) {
+      await client.execute({
+        sql: `UPDATE user_notifications SET is_read = 1 WHERE id = ? AND user_id = ?`,
+        args: [notificationId, user.id],
+      });
+    } else {
+      await client.execute({
+        sql: `UPDATE user_notifications SET is_read = 1 WHERE user_id = ?`,
+        args: [user.id],
+      });
+    }
+    return jsonResp({ ok: true });
+  }
+
+  if (pathname === '/api/collab/invitations' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const roomId = String(body.roomId || '').trim();
+    const targetUserId = String(body.targetUserId || '').trim();
+    if (!roomId || !targetUserId || targetUserId === user.id) {
+      return jsonResp({ error: 'Sala o usuario destino inválido.' }, 400);
+    }
+
+    const roomRes = await client.execute({
+      sql: `SELECT id, owner_id, title, collaborator_ids_json FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    if (roomRes.rows.length === 0) {
+      return jsonResp({ error: 'Sala colaborativa no encontrada.' }, 404);
+    }
+    const roomRow = roomRes.rows[0];
+    const currentCollabs = JSON.parse(String(roomRow.collaborator_ids_json || '[]')) as string[];
+    const isOwnerOrMember =
+      String(roomRow.owner_id) === user.id || currentCollabs.includes(user.id);
+    if (!isOwnerOrMember) {
+      return jsonResp({ error: 'No tienes permiso para invitar a esta sala.' }, 403);
+    }
+    if (String(roomRow.owner_id) === targetUserId || currentCollabs.includes(targetUserId)) {
+      return jsonResp({ error: 'Esta persona ya forma parte de la sala.' }, 409);
+    }
+
+    const targetRes = await client.execute({
+      sql: `SELECT id, name, handle FROM users WHERE id = ? LIMIT 1`,
+      args: [targetUserId],
+    });
+    if (targetRes.rows.length === 0) {
+      return jsonResp({ error: 'Usuario destino no encontrado.' }, 404);
+    }
+
+    const existingInvite = await client.execute({
+      sql: `SELECT id FROM collab_invitations WHERE room_id = ? AND invitee_id = ? AND status = 'pending' LIMIT 1`,
+      args: [roomId, targetUserId],
+    });
+    if (existingInvite.rows.length > 0) {
+      return jsonResp({ ok: true, alreadyPending: true, invitationId: String(existingInvite.rows[0].id) });
+    }
+
+    const invId = `cinv_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    const roomTitle = String(roomRow.title || 'Sala colaborativa');
+    await client.execute({
+      sql: `INSERT INTO collab_invitations (id, room_id, inviter_id, invitee_id, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
+      args: [invId, roomId, user.id, targetUserId, now, now],
+    });
+
+    const invitation: CollabInvitation = {
+      id: invId,
+      roomId,
+      roomTitle,
+      inviterId: user.id,
+      inviterName: user.name,
+      inviterHandle: user.handle,
+      inviterInitials: user.avatarInitials,
+      inviterColor: user.avatarColor,
+      inviterAvatarUrl: user.avatarUrl || null,
+      inviteeId: targetUserId,
+      inviteeName: String(targetRes.rows[0].name || 'Colega'),
+      inviteeHandle: String(targetRes.rows[0].handle || ''),
+      status: 'pending',
+      createdAt: 'Ahora',
+      createdAtIso: now,
+    };
+
+    const notif = await createUserNotification(client, {
+      userId: targetUserId,
+      actor: user,
+      kind: 'collab_invite',
+      referenceId: invId,
+      title: `${user.name} te invitó a colaborar`,
+      body: `Sala "${roomTitle}"`,
+      createdAtIso: now,
+    });
+
+    emitRealtimeEvent([targetUserId], {
+      type: 'collab:invite_received',
+      invitation,
+      notification: notif,
+    });
+    emitRealtimeEvent([user.id], {
+      type: 'collab:invite_sent',
+      invitation,
+    });
+
+    return jsonResp({ ok: true, invitation }, 201);
+  }
+
+  const respondCollabInviteMatch = pathname.match(/^\/api\/collab\/invitations\/([^/]+)\/respond$/);
+  if (respondCollabInviteMatch && method === 'POST') {
+    const invitationId = decodeURIComponent(respondCollabInviteMatch[1]).trim();
+    const body = await readJsonBody(request);
+    const action = String(body.action || '');
+    if (action !== 'accept' && action !== 'decline') {
+      return jsonResp({ error: 'Acción inválida.' }, 400);
+    }
+
+    const invRes = await client.execute({
+      sql: `SELECT ci.id, ci.room_id, ci.inviter_id, ci.invitee_id, ci.status,
+                   r.title AS room_title, r.owner_id, r.collaborator_ids_json
+            FROM collab_invitations ci
+            INNER JOIN collab_rooms r ON r.id = ci.room_id
+            WHERE ci.id = ? AND ci.invitee_id = ? AND ci.status = 'pending'
+            LIMIT 1`,
+      args: [invitationId, user.id],
+    });
+    if (invRes.rows.length === 0) {
+      return jsonResp({ error: 'No encontramos esta invitación pendiente.' }, 404);
+    }
+
+    const row = invRes.rows[0];
+    const roomId = String(row.room_id);
+    const roomTitle = String(row.room_title || 'Sala colaborativa');
+    const inviterId = String(row.inviter_id);
+    const ownerId = String(row.owner_id);
+    const currentCollabs = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
+    const now = new Date().toISOString();
+
+    if (action === 'accept') {
+      const nextCollabs = Array.from(new Set([...currentCollabs, user.id]));
+      const joinMsgId = `cmsg_${crypto.randomUUID()}`;
+      await client.batch(
+        [
+          {
+            sql: `UPDATE collab_invitations SET status = 'accepted', updated_at = ? WHERE id = ?`,
+            args: [now, invitationId],
+          },
+          {
+            sql: `UPDATE collab_rooms SET collaborator_ids_json = ?, last_activity = ?, updated_at = ? WHERE id = ?`,
+            args: [JSON.stringify(nextCollabs), now, now, roomId],
+          },
+          {
+            sql: `INSERT INTO collab_messages (id, room_id, sender_id, text, section_tag, is_pinned, reactions_json, created_at)
+                  VALUES (?, ?, ?, ?, 'Colaboración', 0, '{}', ?)`,
+            args: [joinMsgId, roomId, user.id, `${user.name} aceptó la invitación y se unió a la sala.`, now],
+          },
+          {
+            sql: `UPDATE user_notifications SET is_read = 1 WHERE user_id = ? AND kind = 'collab_invite' AND reference_id = ?`,
+            args: [user.id, invitationId],
+          },
+        ],
+        'write'
+      );
+
+      const notif = await createUserNotification(client, {
+        userId: inviterId,
+        actor: user,
+        kind: 'collab_accepted',
+        referenceId: roomId,
+        title: `${user.name} aceptó colaborar`,
+        body: `Ya participa en la sala "${roomTitle}".`,
+        createdAtIso: now,
+      });
+
+      const targetUsers = Array.from(new Set([inviterId, ownerId, user.id, ...nextCollabs]));
+      emitRealtimeEvent(targetUsers, {
+        type: 'collab:invite_accepted',
+        invitationId,
+        roomId,
+        roomTitle,
+        acceptedByUserId: user.id,
+        acceptedByName: user.name,
+        notification: notif,
+      });
+
+      return jsonResp({ ok: true, status: 'accepted', roomId, roomTitle });
+    }
+
+    await client.batch(
+      [
+        {
+          sql: `UPDATE collab_invitations SET status = 'declined', updated_at = ? WHERE id = ?`,
+          args: [now, invitationId],
+        },
+        {
+          sql: `UPDATE user_notifications SET is_read = 1 WHERE user_id = ? AND kind = 'collab_invite' AND reference_id = ?`,
+          args: [user.id, invitationId],
+        },
+      ],
+      'write'
+    );
+
+    const declineNotif = await createUserNotification(client, {
+      userId: inviterId,
+      actor: user,
+      kind: 'collab_declined',
+      referenceId: roomId,
+      title: `${user.name} rechazó la invitación`,
+      body: `Sala "${roomTitle}"`,
+      createdAtIso: now,
+    });
+
+    emitRealtimeEvent([inviterId, user.id], {
+      type: 'collab:invite_declined',
+      invitationId,
+      roomId,
+      roomTitle,
+      declinedByUserId: user.id,
+      declinedByName: user.name,
+      notification: declineNotif,
+    });
+
+    return jsonResp({ ok: true, status: 'declined', roomId });
+  }
+
   return null;
+}
+
+export async function createUserNotification(
+  client: Client,
+  params: {
+    userId: string;
+    actor?: AuthUser | null;
+    kind: UserNotificationKind;
+    referenceId: string;
+    title: string;
+    body: string;
+    createdAtIso?: string;
+  }
+): Promise<UserNotificationItem> {
+  const id = `ntf_${crypto.randomUUID()}`;
+  const now = params.createdAtIso || new Date().toISOString();
+  await client.execute({
+    sql: `INSERT INTO user_notifications (id, user_id, actor_id, kind, reference_id, title, body, is_read, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+    args: [
+      id,
+      params.userId,
+      params.actor?.id || null,
+      params.kind,
+      params.referenceId,
+      params.title.slice(0, 140),
+      params.body.slice(0, 260),
+      now,
+    ],
+  });
+  return {
+    id,
+    kind: params.kind,
+    referenceId: params.referenceId,
+    actorId: params.actor?.id || null,
+    actorName: params.actor?.name || null,
+    actorHandle: params.actor?.handle || null,
+    actorInitials: params.actor?.avatarInitials || null,
+    actorColor: params.actor?.avatarColor || null,
+    actorAvatarUrl: params.actor?.avatarUrl || null,
+    title: params.title,
+    body: params.body,
+    isRead: false,
+    createdAt: 'Ahora',
+    createdAtIso: now,
+  };
 }
 
 export async function getUserAiTokenSummary(

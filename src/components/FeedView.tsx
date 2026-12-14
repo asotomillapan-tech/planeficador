@@ -96,7 +96,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
   // Sidebar live user search by name
   const [peopleQuery, setPeopleQuery] = useState('');
-  const [peopleResults, setPeopleResults] = useState<FriendConnection[]>([]);
+  const [rawPeopleResults, setRawPeopleResults] = useState<FriendConnection[]>([]);
   const [loadingPeople, setLoadingPeople] = useState(false);
 
   useEffect(() => {
@@ -107,22 +107,26 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoadingPeople(true);
       try {
-        const res = await searchUsersByName(peopleQuery);
-        if (active) setPeopleResults(res.slice(0, 6));
-      } catch {
-        if (active) setPeopleResults([]);
+        const res = await searchUsersByName(peopleQuery, controller.signal);
+        if (active) setRawPeopleResults(res.slice(0, 6));
+      } catch (err) {
+        if (active && !(err instanceof DOMException && err.name === 'AbortError')) {
+          setRawPeopleResults([]);
+        }
       } finally {
         if (active) setLoadingPeople(false);
       }
     }, 240);
     return () => {
       active = false;
+      controller.abort();
       window.clearTimeout(timer);
     };
-  }, [peopleQuery, friends, followingIds]);
+  }, [peopleQuery]);
 
   const { connected: connectedFriends, incoming: pendingIncoming } = useMemo(
     () => groupFriendsByStatus(friends),
@@ -130,6 +134,22 @@ export const FeedView: React.FC<FeedViewProps> = ({
   );
 
   const followingSet = useMemo(() => new Set(followingIds), [followingIds]);
+
+  const friendStatusById = useMemo(() => {
+    const map = new Map<string, FriendConnection['status']>();
+    for (const f of friends) map.set(f.id, f.status);
+    return map;
+  }, [friends]);
+
+  const peopleResults = useMemo(
+    () =>
+      rawPeopleResults.map((person) => ({
+        ...person,
+        status: friendStatusById.get(person.id) ?? person.status,
+        isFollowing: followingSet.has(person.id),
+      })),
+    [rawPeopleResults, friendStatusById, followingSet]
+  );
 
   const filteredPosts = useMemo(
     () =>

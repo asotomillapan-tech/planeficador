@@ -687,6 +687,214 @@ export interface CollabRoom {
   messages: CollabChatMessage[];
 }
 
+export interface PendingFriendRequestNotification {
+  id: string;
+  userId: string;
+  name: string;
+  handle: string;
+  institution: string;
+  roleTitle: string;
+  avatarInitials: string;
+  avatarColor: string;
+  avatarUrl?: string | null;
+  createdAt: string;
+  createdAtIso: string;
+}
+
+export interface CollabInvitation {
+  id: string;
+  roomId: string;
+  roomTitle: string;
+  inviterId: string;
+  inviterName: string;
+  inviterHandle: string;
+  inviterInitials: string;
+  inviterColor: string;
+  inviterAvatarUrl?: string | null;
+  inviteeId: string;
+  inviteeName?: string;
+  inviteeHandle?: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: string;
+  createdAtIso: string;
+}
+
+export type UserNotificationKind =
+  | 'friend_request'
+  | 'friend_accepted'
+  | 'collab_invite'
+  | 'collab_accepted'
+  | 'collab_declined'
+  | 'new_follower'
+  | 'feed_comment';
+
+export interface UserNotificationItem {
+  id: string;
+  kind: UserNotificationKind;
+  referenceId: string;
+  actorId?: string | null;
+  actorName?: string | null;
+  actorHandle?: string | null;
+  actorInitials?: string | null;
+  actorColor?: string | null;
+  actorAvatarUrl?: string | null;
+  title: string;
+  body: string;
+  isRead: boolean;
+  createdAt: string;
+  createdAtIso: string;
+}
+
+export interface NotificationsSnapshot {
+  pendingFriendRequests: PendingFriendRequestNotification[];
+  pendingCollabInvites: CollabInvitation[];
+  outgoingCollabInvites: CollabInvitation[];
+  recentActivity: UserNotificationItem[];
+  unreadCount: number;
+}
+
+export interface CollabPresenceMember {
+  userId: string;
+  name: string;
+  initials: string;
+  color: string;
+  avatarUrl?: string | null;
+  activeField: string | null;
+  isTyping: boolean;
+  lastSeenAt: string;
+}
+
+export type RealtimeConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline';
+
+export type RealtimePushEvent =
+  | {
+      type: 'connected';
+      userId: string;
+      timestamp: string;
+    }
+  | {
+      type: 'friend:request_received';
+      request: PendingFriendRequestNotification;
+      notification?: UserNotificationItem;
+    }
+  | {
+      type: 'friend:request_accepted';
+      byUserId: string;
+      byUserName: string;
+      targetUserId: string;
+      notification?: UserNotificationItem;
+    }
+  | {
+      type: 'friend:request_declined';
+      byUserId: string;
+      targetUserId: string;
+    }
+  | {
+      type: 'collab:invite_received';
+      invitation: CollabInvitation;
+      notification?: UserNotificationItem;
+    }
+  | {
+      type: 'collab:invite_sent';
+      invitation: CollabInvitation;
+    }
+  | {
+      type: 'collab:invite_accepted';
+      invitationId: string;
+      roomId: string;
+      roomTitle: string;
+      acceptedByUserId: string;
+      acceptedByName: string;
+      notification?: UserNotificationItem;
+    }
+  | {
+      type: 'collab:invite_declined';
+      invitationId: string;
+      roomId: string;
+      roomTitle: string;
+      declinedByUserId: string;
+      declinedByName: string;
+      notification?: UserNotificationItem;
+    }
+  | {
+      type: 'collab:room_updated';
+      roomId: string;
+    }
+  | {
+      type: 'collab:plan_patched';
+      roomId: string;
+      patch: Partial<LessonPlan>;
+      title?: string;
+      sectionChanged?: string;
+      actorId: string;
+      actorName: string;
+      updatedAt: string;
+    }
+  | {
+      type: 'collab:room_members_updated';
+      roomId: string;
+      collaboratorIds: string[];
+      updatedAt: string;
+    }
+  | {
+      type: 'collab:room_deleted';
+      roomId: string;
+    }
+  | {
+      type: 'collab:message_created';
+      roomId: string;
+      message: CollabChatMessage;
+      updatedAt: string;
+    }
+  | {
+      type: 'collab:message_pinned';
+      roomId: string;
+      messageId: string;
+      isPinned: boolean;
+    }
+  | {
+      type: 'collab:message_reacted';
+      roomId: string;
+      messageId: string;
+      reactions: Record<string, string[]>;
+    }
+  | {
+      type: 'collab:message_deleted';
+      roomId: string;
+      messageId: string;
+    }
+  | {
+      type: 'collab:presence_updated';
+      roomId: string;
+      members: CollabPresenceMember[];
+    }
+  | {
+      type: 'feed:post_created';
+      post: FeedPost;
+    }
+  | {
+      type: 'feed:post_liked';
+      postId: string;
+      likes: number;
+      actorId: string;
+      liked: boolean;
+    }
+  | {
+      type: 'feed:comment_added';
+      postId: string;
+      comment: FeedComment;
+      notification?: UserNotificationItem;
+    }
+  | {
+      type: 'social:followed';
+      followerId: string;
+      followerName: string;
+      targetUserId: string;
+      following: boolean;
+      followersCount: number;
+      notification?: UserNotificationItem;
+    };
+
 export interface ToastItem {
   id: string;
   message: string;

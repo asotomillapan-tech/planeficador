@@ -58,6 +58,7 @@ import { buildAiCacheFingerprint } from '../src/utils/aiTokenBudget.ts';
 import {
   buildClearSessionCookie,
   buildSessionCookie,
+  createUserNotification,
   ensurePlatformExtensionsSchema,
   extractSessionTokenFromRequest,
   generateReferralCode,
@@ -73,6 +74,7 @@ import {
   recordClientError,
   saveCachedAiResponse,
 } from './platformExtensions.ts';
+import { broadcastRealtimeEvent, emitRealtimeEvent } from './realtimeBus.ts';
 import type {
   AdminPromoCode,
   AuthUser,
@@ -589,6 +591,14 @@ async function deleteUserAndRelatedData(client: Client, userId: string): Promise
       { sql: 'DELETE FROM calendar_events WHERE user_id = ?', args: [userId] },
       { sql: 'DELETE FROM annual_units WHERE user_id = ?', args: [userId] },
       { sql: 'DELETE FROM collab_messages WHERE sender_id = ?', args: [userId] },
+      {
+        sql: 'DELETE FROM collab_invitations WHERE inviter_id = ? OR invitee_id = ?',
+        args: [userId, userId],
+      },
+      {
+        sql: 'DELETE FROM user_notifications WHERE user_id = ? OR actor_id = ?',
+        args: [userId, userId],
+      },
       { sql: 'DELETE FROM collab_rooms WHERE owner_id = ?', args: [userId] },
       { sql: 'DELETE FROM ai_token_usage WHERE user_id = ?', args: [userId] },
       {
@@ -3561,21 +3571,46 @@ export async function handleApiRequest(
       if (targetExists.rows.length === 0) {
         return jsonResponse({ error: 'No encontramos esa cuenta.' }, 404);
       }
-      await client.execute({
+      const nowIso = new Date().toISOString();
+      const insertRes = await client.execute({
         sql: `INSERT OR IGNORE INTO user_follows (follower_id, following_id, created_at)
               VALUES (?, ?, ?)`,
-        args: [user.id, targetUserId, new Date().toISOString()],
+        args: [user.id, targetUserId, nowIso],
       });
       const countRes = await client.execute({
         sql: `SELECT COUNT(*) AS cnt FROM user_follows WHERE following_id = ?`,
         args: [targetUserId],
       });
+      const followersCount = Number(countRes.rows[0]?.cnt || 0);
+      const isNewFollow = Number(insertRes.rowsAffected || 0) > 0;
+      const notif = isNewFollow
+        ? await createUserNotification(client, {
+            userId: targetUserId,
+            actor: user,
+            kind: 'new_follower',
+            referenceId: user.id,
+            title: `${user.name} comenzó a seguir tus planificaciones`,
+            body: user.institution || user.roleTitle || 'Comunidad PlanEFIcador',
+            createdAtIso: nowIso,
+          })
+        : undefined;
+
+      emitRealtimeEvent([targetUserId], {
+        type: 'social:followed',
+        followerId: user.id,
+        followerName: user.name,
+        targetUserId,
+        following: true,
+        followersCount,
+        notification: notif,
+      });
+
       return jsonResponse(
         {
           ok: true,
           following: true,
           targetUserId,
-          followersCount: Number(countRes.rows[0]?.cnt || 0),
+          followersCount,
         },
         201
       );
@@ -3591,11 +3626,22 @@ export async function handleApiRequest(
         sql: `SELECT COUNT(*) AS cnt FROM user_follows WHERE following_id = ?`,
         args: [targetUserId],
       });
+      const followersCount = Number(countRes.rows[0]?.cnt || 0);
+
+      emitRealtimeEvent([targetUserId], {
+        type: 'social:followed',
+        followerId: user.id,
+        followerName: user.name,
+        targetUserId,
+        following: false,
+        followersCount,
+      });
+
       return jsonResponse({
         ok: true,
         following: false,
         targetUserId,
-        followersCount: Number(countRes.rows[0]?.cnt || 0),
+        followersCount,
       });
     }
 
@@ -3636,15 +3682,64 @@ export async function handleApiRequest(
             sql: `UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?`,
             args: [now, String(row.id)],
           });
+          await client.execute({
+            sql: `UPDATE user_notifications SET is_read = 1 WHERE user_id = ? AND kind = 'friend_request' AND reference_id = ?`,
+            args: [user.id, targetUserId],
+          });
+          const notif = await createUserNotification(client, {
+            userId: targetUserId,
+            actor: user,
+            kind: 'friend_accepted',
+            referenceId: user.id,
+            title: `${user.name} aceptó tu solicitud de amistad`,
+            body: 'Ahora pueden compartir planificaciones y colaborar en salas.',
+            createdAtIso: now,
+          });
+          emitRealtimeEvent([targetUserId, user.id], {
+            type: 'friend:request_accepted',
+            byUserId: user.id,
+            byUserName: user.name,
+            targetUserId,
+            notification: notif,
+          });
           return jsonResponse({ ok: true, status: 'connected' });
         }
         return jsonResponse({ ok: true, status: 'pending_outgoing' });
       }
 
+      const friendshipId = `fr_${crypto.randomUUID()}`;
       await client.execute({
         sql: `INSERT INTO friendships (id, requester_id, addressee_id, status, created_at, updated_at)
               VALUES (?, ?, ?, 'pending', ?, ?)`,
-        args: [`fr_${crypto.randomUUID()}`, user.id, targetUserId, now, now],
+        args: [friendshipId, user.id, targetUserId, now, now],
+      });
+
+      const notif = await createUserNotification(client, {
+        userId: targetUserId,
+        actor: user,
+        kind: 'friend_request',
+        referenceId: user.id,
+        title: `${user.name} te envió una solicitud de amistad`,
+        body: user.institution || user.roleTitle || 'Colega en PlanEFIcador',
+        createdAtIso: now,
+      });
+
+      emitRealtimeEvent([targetUserId], {
+        type: 'friend:request_received',
+        request: {
+          id: friendshipId,
+          userId: user.id,
+          name: user.name,
+          handle: user.handle,
+          institution: user.institution || '',
+          roleTitle: user.roleTitle || 'Profesor de Educación Física',
+          avatarInitials: user.avatarInitials,
+          avatarColor: user.avatarColor,
+          avatarUrl: user.avatarUrl || null,
+          createdAt: 'Ahora',
+          createdAtIso: now,
+        },
+        notification: notif,
       });
 
       return jsonResponse({ ok: true, status: 'pending_outgoing' }, 201);
@@ -3671,18 +3766,69 @@ export async function handleApiRequest(
       }
 
       const rowId = String(existing.rows[0].id);
+      const now = new Date().toISOString();
       if (action === 'accept') {
-        await client.execute({
-          sql: `UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?`,
-          args: [new Date().toISOString(), rowId],
+        await client.batch(
+          [
+            {
+              sql: `UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?`,
+              args: [now, rowId],
+            },
+            {
+              sql: `UPDATE user_notifications SET is_read = 1 WHERE user_id = ? AND kind = 'friend_request' AND reference_id = ?`,
+              args: [user.id, targetUserId],
+            },
+          ],
+          'write'
+        );
+
+        const notif = await createUserNotification(client, {
+          userId: targetUserId,
+          actor: user,
+          kind: 'friend_accepted',
+          referenceId: user.id,
+          title: `${user.name} aceptó tu solicitud de amistad`,
+          body: 'Ahora pueden compartir planificaciones y colaborar en salas.',
+          createdAtIso: now,
         });
+
+        emitRealtimeEvent([targetUserId], {
+          type: 'friend:request_accepted',
+          byUserId: user.id,
+          byUserName: user.name,
+          targetUserId,
+          notification: notif,
+        });
+        emitRealtimeEvent([user.id], {
+          type: 'friend:request_accepted',
+          byUserId: user.id,
+          byUserName: user.name,
+          targetUserId,
+        });
+
         return jsonResponse({ ok: true, status: 'connected' });
       }
 
-      await client.execute({
-        sql: 'DELETE FROM friendships WHERE id = ?',
-        args: [rowId],
+      await client.batch(
+        [
+          {
+            sql: 'DELETE FROM friendships WHERE id = ?',
+            args: [rowId],
+          },
+          {
+            sql: `UPDATE user_notifications SET is_read = 1 WHERE user_id = ? AND kind = 'friend_request' AND reference_id = ?`,
+            args: [user.id, targetUserId],
+          },
+        ],
+        'write'
+      );
+
+      emitRealtimeEvent([targetUserId, user.id], {
+        type: 'friend:request_declined',
+        byUserId: user.id,
+        targetUserId,
       });
+
       return jsonResponse({ ok: true, status: 'none' });
     }
 
@@ -3694,6 +3840,11 @@ export async function handleApiRequest(
               WHERE (requester_id = ? AND addressee_id = ?)
                  OR (requester_id = ? AND addressee_id = ?)`,
         args: [user.id, targetUserId, targetUserId, user.id],
+      });
+      emitRealtimeEvent([targetUserId, user.id], {
+        type: 'friend:request_declined',
+        byUserId: user.id,
+        targetUserId,
       });
       return jsonResponse({ ok: true, status: 'none' });
     }
@@ -3717,34 +3868,39 @@ export async function handleApiRequest(
         args: [user.id, user.id],
       });
 
-      const commentsRes = await client.execute({
-        sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
-                     u.name AS author_name, u.handle AS author_handle,
-                     u.avatar_initials AS author_initials, u.avatar_color AS author_color,
-                     u.avatar_url AS author_avatar_url
-              FROM feed_comments fc
-              INNER JOIN users u ON u.id = fc.author_id
-              ORDER BY fc.created_at ASC
-              LIMIT 300`,
-        args: [],
-      });
-
+      const postIds = postsRes.rows.map((p) => String(p.id)).filter(Boolean);
       const commentsByPost = new Map<string, FeedComment[]>();
-      for (const c of commentsRes.rows) {
-        const postId = String(c.post_id);
-        const list = commentsByPost.get(postId) ?? [];
-        list.push({
-          id: String(c.id),
-          authorId: String(c.author_id),
-          authorName: String(c.author_name),
-          authorHandle: String(c.author_handle),
-          authorInitials: String(c.author_initials || 'PE'),
-          authorColor: String(c.author_color || '#111214'),
-          authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
-          text: String(c.text),
-          createdAt: formatRelativeTimeEs(String(c.created_at)),
+
+      if (postIds.length > 0) {
+        const placeholders = postIds.map(() => '?').join(', ');
+        const commentsRes = await client.execute({
+          sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
+                       u.name AS author_name, u.handle AS author_handle,
+                       u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                       u.avatar_url AS author_avatar_url
+                FROM feed_comments fc
+                INNER JOIN users u ON u.id = fc.author_id
+                WHERE fc.post_id IN (${placeholders})
+                ORDER BY fc.created_at ASC`,
+          args: postIds,
         });
-        commentsByPost.set(postId, list);
+
+        for (const c of commentsRes.rows) {
+          const postId = String(c.post_id);
+          const list = commentsByPost.get(postId) ?? [];
+          list.push({
+            id: String(c.id),
+            authorId: String(c.author_id),
+            authorName: String(c.author_name),
+            authorHandle: String(c.author_handle),
+            authorInitials: String(c.author_initials || 'PE'),
+            authorColor: String(c.author_color || '#111214'),
+            authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
+            text: String(c.text),
+            createdAt: formatRelativeTimeEs(String(c.created_at)),
+          });
+          commentsByPost.set(postId, list);
+        }
       }
 
       const posts: FeedPost[] = [];
@@ -3837,6 +3993,14 @@ export async function handleApiRequest(
         comments: [],
       };
 
+      broadcastRealtimeEvent(
+        {
+          type: 'feed:post_created',
+          post,
+        },
+        user.id
+      );
+
       return jsonResponse({ post }, 201);
     }
 
@@ -3869,10 +4033,24 @@ export async function handleApiRequest(
         sql: 'SELECT COUNT(*) AS cnt FROM feed_likes WHERE post_id = ?',
         args: [postId],
       });
+      const liked = existing.rows.length === 0;
+      const likes = Number(countRes.rows[0]?.cnt || 0);
+
+      broadcastRealtimeEvent(
+        {
+          type: 'feed:post_liked',
+          postId,
+          likes,
+          actorId: user.id,
+          liked,
+        },
+        user.id
+      );
+
       return jsonResponse({
         postId,
-        likedByMe: existing.rows.length === 0,
-        likes: Number(countRes.rows[0]?.cnt || 0),
+        likedByMe: liked,
+        likes,
       });
     }
 
@@ -3886,12 +4064,13 @@ export async function handleApiRequest(
       }
 
       const postCheck = await client.execute({
-        sql: 'SELECT id FROM feed_posts WHERE id = ? LIMIT 1',
+        sql: 'SELECT id, author_id FROM feed_posts WHERE id = ? LIMIT 1',
         args: [postId],
       });
       if (postCheck.rows.length === 0) {
         return jsonResponse({ error: 'Publicación no encontrada.' }, 404);
       }
+      const postAuthorId = String(postCheck.rows[0].author_id || '');
 
       const commentId = `cmt_${crypto.randomUUID()}`;
       const now = new Date().toISOString();
@@ -3912,6 +4091,34 @@ export async function handleApiRequest(
         text,
         createdAt: 'Ahora',
       };
+
+      if (postAuthorId && postAuthorId !== user.id) {
+        const notif = await createUserNotification(client, {
+          userId: postAuthorId,
+          actor: user,
+          kind: 'feed_comment',
+          referenceId: postId,
+          title: `${user.name} comentó tu planificación`,
+          body: text.slice(0, 120),
+          createdAtIso: now,
+        });
+        emitRealtimeEvent([postAuthorId], {
+          type: 'feed:comment_added',
+          postId,
+          comment,
+          notification: notif,
+        });
+      }
+
+      broadcastRealtimeEvent(
+        {
+          type: 'feed:comment_added',
+          postId,
+          comment,
+        },
+        user.id
+      );
+
       return jsonResponse({ comment }, 201);
     }
 

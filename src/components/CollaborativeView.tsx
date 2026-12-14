@@ -10,25 +10,42 @@ import {
   Reply,
   Search,
   Send,
+  Sparkles,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
+import { CURRICULUM_OAS } from '../data/curriculum';
 import {
   CollabChatMessage,
+  CollabInvitation,
+  CollabPresenceMember,
   CollabReactionEmoji,
   CollabRoom,
   FriendConnection,
   InstitutionalBranding,
   LessonPlan,
+  RealtimeConnectionState,
+  SubscriptionTier,
   TeacherProfile,
+  UserRoleMode,
 } from '../types';
 import { exportPlanToPDF } from '../utils/exporters';
+import {
+  analyzePlanLocally,
+  generateLocalAutocomplete,
+} from '../utils/localPedagogicalEngine';
+import {
+  formatTypingUsersLabel,
+  getRemotePresencePeers,
+} from '../utils/realtimeCollabLogic';
 import {
   ALLOWED_COLLAB_REACTIONS,
   filterCollabMessages,
   getDisplayFirstName,
 } from '../utils/socialLogic';
+import { PlanAiAssistantPanel } from './PlanAiAssistantPanel';
+import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
 import { UserAvatar } from './UserAvatar';
 
 interface CollaborativeViewProps {
@@ -36,11 +53,28 @@ interface CollaborativeViewProps {
   friends: FriendConnection[];
   rooms: CollabRoom[];
   activeRoomId: string;
+  roleMode?: UserRoleMode;
+  subscriptionTier?: SubscriptionTier;
   institutionalBranding?: InstitutionalBranding;
+  pendingCollabInvites?: CollabInvitation[];
+  outgoingCollabInvites?: CollabInvitation[];
+  roomPresence?: CollabPresenceMember[];
+  realtimeStatus?: RealtimeConnectionState;
   onSelectRoom: (roomId: string) => void;
   onCreateRoom: (title: string, collaboratorIds: string[]) => void;
-  onUpdateRoomPlan: (roomId: string, updatedPlan: LessonPlan, sectionChanged: string) => void;
+  onUpdateRoomPlan: (
+    roomId: string,
+    updatedPlan: LessonPlan,
+    sectionChanged: string,
+    changedFields?: Partial<LessonPlan>
+  ) => void;
   onToggleRoomMember: (roomId: string, friendId: string) => void;
+  onInviteToRoom?: (roomId: string, friendId: string) => Promise<void>;
+  onRespondCollabInvite?: (
+    invitationId: string,
+    action: 'accept' | 'decline',
+    options?: { openRoom?: boolean }
+  ) => Promise<void>;
   onSendMessage: (
     roomId: string,
     text: string,
@@ -55,7 +89,11 @@ interface CollaborativeViewProps {
   ) => void;
   onDeleteMessage?: (roomId: string, messageId: string) => void;
   onSyncRoom?: (roomId: string, options?: { skipPlanOverwrite?: boolean }) => Promise<void>;
+  onJoinPresenceRoom?: (roomId: string | null) => void;
+  onFocusField?: (roomId: string, field: string | null) => void;
+  onTypingChange?: (roomId: string, isTyping: boolean) => void;
   onSaveCopyToLibrary: (plan: LessonPlan) => void;
+  onOpenPricing?: () => void;
 }
 
 const CHAT_SECTIONS = ['General', 'Inicio', 'Desarrollo', 'Cierre', 'Evaluación'] as const;
@@ -88,23 +126,37 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   friends,
   rooms,
   activeRoomId,
+  roleMode = 'docente',
+  subscriptionTier = 'plus',
   institutionalBranding,
+  pendingCollabInvites = [],
+  outgoingCollabInvites = [],
+  roomPresence = [],
+  realtimeStatus = 'connected',
   onSelectRoom,
   onCreateRoom,
   onUpdateRoomPlan,
   onToggleRoomMember,
+  onInviteToRoom,
+  onRespondCollabInvite,
   onSendMessage,
   onTogglePinMessage,
   onToggleReactMessage,
   onDeleteMessage,
   onSyncRoom,
+  onJoinPresenceRoom,
+  onFocusField,
+  onTypingChange,
   onSaveCopyToLibrary,
+  onOpenPricing,
 }) => {
   const [showNewRoom, setShowNewRoom] = useState(false);
   const [newRoomTitle, setNewRoomTitle] = useState('');
   const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
   const [newRoomError, setNewRoomError] = useState('');
 
+  const [rightPaneTab, setRightPaneTab] = useState<'chat' | 'ai'>('chat');
+  const [autocompleteEnabled, setAutocompleteEnabled] = useState(true);
   const [chatText, setChatText] = useState('');
   const [chatTag, setChatTag] = useState<string>('General');
   const [chatFilter, setChatFilter] = useState<string>('all');
@@ -120,16 +172,66 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const isEditingPlanRef = useRef(false);
   const prevMsgCountRef = useRef(0);
+  const typingActiveRef = useRef(false);
+  const typingTimeoutRef = useRef<number | null>(null);
 
   const connectedFriends = useMemo(
     () => friends.filter((f) => f.status === 'connected'),
     [friends]
   );
 
+  const remotePeers = useMemo(
+    () => getRemotePresencePeers(roomPresence, profile.id),
+    [roomPresence, profile.id]
+  );
+
+  const peersByField = useMemo(() => {
+    const map = new Map<string, CollabPresenceMember[]>();
+    for (const peer of remotePeers) {
+      if (!peer.activeField) continue;
+      const list = map.get(peer.activeField) ?? [];
+      list.push(peer);
+      map.set(peer.activeField, list);
+    }
+    return map;
+  }, [remotePeers]);
+
+  const typingLabel = useMemo(
+    () => formatTypingUsersLabel(remotePeers.filter((p) => p.isTyping)),
+    [remotePeers]
+  );
+
   const activeRoom = useMemo(
     () => rooms.find((r) => r.id === activeRoomId) ?? rooms[0] ?? null,
     [rooms, activeRoomId]
   );
+
+  const activeRoomMatchingOAs = useMemo(() => {
+    if (!activeRoom) return [];
+    const byLevel = CURRICULUM_OAS.filter((oa) => oa.level === activeRoom.plan.level);
+    return byLevel.length > 0 ? byLevel : CURRICULUM_OAS.slice(0, 6);
+  }, [activeRoom?.plan.level]);
+
+  const activeRoomLocalScore = useMemo(() => {
+    if (!activeRoom) return null;
+    return analyzePlanLocally(activeRoom.plan, activeRoomMatchingOAs, roleMode).overallScore;
+  }, [activeRoom, activeRoomMatchingOAs, roleMode]);
+
+  const requestLocalAutocomplete = async (params: {
+    fieldName: string;
+    fieldLabel: string;
+    currentText: string;
+    signal: AbortSignal;
+  }): Promise<string> => {
+    if (!activeRoom || params.signal.aborted) return '';
+    return generateLocalAutocomplete({
+      fieldName: params.fieldName,
+      currentText: params.currentText,
+      plan: activeRoom.plan,
+      levelOAs: activeRoomMatchingOAs,
+      roleMode,
+    });
+  };
 
   const pinnedMessages = useMemo(
     () => (activeRoom ? activeRoom.messages.filter((m) => m.isPinned) : []),
@@ -161,15 +263,35 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     prevMsgCountRef.current = count;
   }, [activeRoom?.messages.length]);
 
-  // Lightweight polling to keep collaborative room messages in sync across devices
+  // Join WebSocket room channel for real-time presence, field focus & typing indicators
+  useEffect(() => {
+    const roomId = activeRoom?.id ?? null;
+    if (onJoinPresenceRoom) {
+      onJoinPresenceRoom(roomId && !roomId.startsWith('room-') ? roomId : null);
+    }
+    return () => {
+      if (typingTimeoutRef.current !== null) {
+        window.clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
+      }
+      if (typingActiveRef.current && roomId && !roomId.startsWith('room-')) {
+        onTypingChange?.(roomId, false);
+        typingActiveRef.current = false;
+      }
+      onJoinPresenceRoom?.(null);
+    };
+  }, [activeRoom?.id, onJoinPresenceRoom, onTypingChange]);
+
+  // Event-driven resync ONLY when user returns to the browser tab (replaces wasteful 4.5s polling)
   useEffect(() => {
     if (!activeRoom || !onSyncRoom || activeRoom.id.startsWith('room-')) return;
-    const interval = window.setInterval(() => {
+    const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         void onSyncRoom(activeRoom.id, { skipPlanOverwrite: isEditingPlanRef.current });
       }
-    }, 4500);
-    return () => window.clearInterval(interval);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [activeRoom?.id, onSyncRoom]);
 
   const handleManualSync = async () => {
@@ -208,8 +330,39 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     setShowNewRoom(false);
   };
 
+  const emitTypingStop = () => {
+    if (typingTimeoutRef.current !== null) {
+      window.clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    if (typingActiveRef.current && activeRoom && !activeRoom.id.startsWith('room-')) {
+      typingActiveRef.current = false;
+      onTypingChange?.(activeRoom.id, false);
+    }
+  };
+
+  const handleChatTextChange = (nextVal: string) => {
+    setChatText(nextVal);
+    if (!activeRoom || activeRoom.id.startsWith('room-') || !onTypingChange) return;
+    if (!nextVal.trim()) {
+      emitTypingStop();
+      return;
+    }
+    if (!typingActiveRef.current) {
+      typingActiveRef.current = true;
+      onTypingChange(activeRoom.id, true);
+    }
+    if (typingTimeoutRef.current !== null) {
+      window.clearTimeout(typingTimeoutRef.current);
+    }
+    typingTimeoutRef.current = window.setTimeout(() => {
+      emitTypingStop();
+    }, 2200);
+  };
+
   const submitChatMessage = () => {
     if (!activeRoom || !chatText.trim()) return;
+    emitTypingStop();
     onSendMessage(
       activeRoom.id,
       chatText.trim(),
@@ -241,7 +394,36 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
 
   const handlePlanChange = (field: keyof LessonPlan, value: string, label: string) => {
     if (!activeRoom) return;
-    onUpdateRoomPlan(activeRoom.id, { ...activeRoom.plan, [field]: value }, label);
+    onUpdateRoomPlan(
+      activeRoom.id,
+      { ...activeRoom.plan, [field]: value },
+      label,
+      { [field]: value } as Partial<LessonPlan>
+    );
+  };
+
+  const handleFieldFocus = (field: keyof LessonPlan) => {
+    if (!activeRoom || activeRoom.id.startsWith('room-')) return;
+    onFocusField?.(activeRoom.id, String(field));
+  };
+
+  const handleFieldBlur = () => {
+    if (!activeRoom || activeRoom.id.startsWith('room-')) return;
+    onFocusField?.(activeRoom.id, null);
+  };
+
+  const renderFieldPeerHint = (field: keyof LessonPlan) => {
+    const editors = peersByField.get(String(field));
+    if (!editors || editors.length === 0) return null;
+    const names = editors.map((e) => getDisplayFirstName(e.name)).join(', ');
+    return (
+      <span
+        data-testid={`collab-peer-editing-${String(field)}`}
+        className="text-[11px] font-semibold text-[#503BB0]"
+      >
+        · {names} {editors.length === 1 ? 'está editando' : 'están editando'}
+      </span>
+    );
   };
 
   const handleSaveCopy = () => {
@@ -251,13 +433,67 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     window.setTimeout(() => setSavedToast(false), 2000);
   };
 
-  const fieldRingClass = (fieldId: string) =>
-    highlightedField === fieldId
-      ? 'ring-2 ring-[#E8EE63] border-[#111214] bg-white'
-      : 'border-[#E5E7EB] bg-[#F6F7F9] focus:border-[#111214] focus:bg-white';
-
   return (
     <div className="space-y-5">
+      {/* Incoming Real-Time Collaboration Invitations */}
+      {pendingCollabInvites.length > 0 && onRespondCollabInvite && (
+        <section
+          aria-label="Solicitudes para colaborar pendientes"
+          className="rounded-[26px] border border-[#DDD5FE] bg-[#F7F5FF] p-4 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold text-[#111214]">
+              Invitaciones recibidas para colaborar ({pendingCollabInvites.length})
+            </h2>
+            <span className="font-mono text-[10px] font-semibold text-[#503BB0]">
+              En tiempo real
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            {pendingCollabInvites.map((inv) => (
+              <div
+                key={inv.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#ECE8FE] bg-white px-3.5 py-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserAvatar
+                    name={inv.inviterName}
+                    initials={inv.inviterInitials}
+                    color={inv.inviterColor}
+                    avatarUrl={inv.inviterAvatarUrl}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#111214] truncate">{inv.roomTitle}</p>
+                    <p className="text-[11px] text-[#525866] truncate">
+                      Invitación de {inv.inviterName} · {inv.createdAt}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void onRespondCollabInvite(inv.id, 'accept', { openRoom: true })}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Aceptar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onRespondCollabInvite(inv.id, 'decline')}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#525866] hover:bg-[#F4F5F7]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Rechazar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Top Room Selector Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -395,16 +631,67 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
           {/* LEFT: Collaborative Plan Editor */}
           <section className="lg:col-span-7 rounded-[30px] border border-[#ECEEF2] bg-white p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] pb-4">
-              <div className="space-y-0.5 min-w-0">
+              <div className="space-y-1 min-w-0">
                 <h2 className="font-display text-lg font-bold text-[#111214] truncate">
                   {activeRoom.title}
                 </h2>
-                <p className="text-xs text-[#6B7280]">
-                  {activeRoom.lastActivity} · {activeRoom.updatedAt}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B7280]">
+                  <span>
+                    {activeRoom.lastActivity} · {activeRoom.updatedAt}
+                  </span>
+                  {remotePeers.length > 0 && (
+                    <span
+                      data-testid="collab-live-presence"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#111214]"
+                    >
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex -space-x-1.5">
+                        {remotePeers.slice(0, 3).map((peer) => (
+                          <span
+                            key={peer.userId}
+                            title={`${peer.name} conectado en esta sala`}
+                            className="inline-flex rounded-full ring-2 ring-white"
+                          >
+                            <UserAvatar
+                              name={peer.name}
+                              initials={peer.initials}
+                              color={peer.color}
+                              avatarUrl={peer.avatarUrl}
+                              size="xs"
+                            />
+                          </span>
+                        ))}
+                      </span>
+                      <span>
+                        {remotePeers.length === 1
+                          ? `${getDisplayFirstName(remotePeers[0].name)} en línea`
+                          : `${remotePeers.length} colegas en línea`}
+                      </span>
+                    </span>
+                  )}
+                  {realtimeStatus === 'reconnecting' && (
+                    <span className="text-[11px] font-semibold text-[#92400E]">
+                      · Reconectando...
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="collab-autocomplete-toggle"
+                  onClick={() => setAutocompleteEnabled((prev) => !prev)}
+                  title="Autocompletado local en vivo (0 tokens)"
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    autocompleteEnabled
+                      ? 'bg-[#F3F0FF] text-[#503BB0] border border-[#DDD5FE]'
+                      : 'bg-[#F4F5F7] text-[#6B7280] hover:bg-[#E8EAEE]'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>IA {autocompleteEnabled ? 'ON' : 'OFF'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowMembersPicker((prev) => !prev)}
@@ -446,29 +733,54 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
             </div>
 
             {showMembersPicker && (
-              <div className="rounded-2xl bg-[#F6F7F9] p-3.5 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-[#525866]">Integrantes:</span>
-                <span className="rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-white">
-                  Tú ({profile.avatarInitials})
-                </span>
-                {connectedFriends.map((f) => {
-                  const inRoom = activeRoom.collaboratorIds.includes(f.id);
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => onToggleRoomMember(activeRoom.id, f.id)}
-                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                        inRoom
-                          ? 'bg-[#E8EE63] text-[#111214]'
-                          : 'bg-white text-[#6B7280] border border-[#E5E7EB]'
-                      }`}
-                    >
-                      {inRoom ? '✓ ' : '+ '}
-                      {getDisplayFirstName(f.name)}
-                    </button>
-                  );
-                })}
+              <div className="rounded-2xl bg-[#F6F7F9] p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-[#525866]">Integrantes:</span>
+                  <span className="rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-white">
+                    Tú ({profile.avatarInitials})
+                  </span>
+                  {connectedFriends.map((f) => {
+                    const inRoom = activeRoom.collaboratorIds.includes(f.id);
+                    const isPending = outgoingCollabInvites.some(
+                      (inv) =>
+                        inv.roomId === activeRoom.id &&
+                        inv.inviteeId === f.id &&
+                        inv.status === 'pending'
+                    );
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => {
+                          if (inRoom) {
+                            onToggleRoomMember(activeRoom.id, f.id);
+                          } else if (onInviteToRoom) {
+                            void onInviteToRoom(activeRoom.id, f.id);
+                          } else {
+                            onToggleRoomMember(activeRoom.id, f.id);
+                          }
+                        }}
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                          inRoom
+                            ? 'bg-[#E8EE63] text-[#111214]'
+                            : isPending
+                            ? 'bg-[#FEF3C7] text-[#92400E] cursor-default'
+                            : 'bg-white text-[#374151] border border-[#E5E7EB] hover:bg-[#111214] hover:text-white'
+                        }`}
+                      >
+                        {inRoom
+                          ? `✓ ${getDisplayFirstName(f.name)}`
+                          : isPending
+                          ? `Pendiente · ${getDisplayFirstName(f.name)}`
+                          : `+ Invitar a ${getDisplayFirstName(f.name)}`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#6B7280]">
+                  Al invitar a un colega, le llegará una notificación en tiempo real para aceptar o rechazar la colaboración.
+                </p>
               </div>
             )}
 
@@ -483,118 +795,298 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
               }}
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="collab-title" className="block text-xs font-semibold text-[#4B5563]">
-                    Título de la planificación
+                <div
+                  className={
+                    peersByField.has('title') ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1' : ''
+                  }
+                >
+                  <label htmlFor="collab-title" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Título de la planificación</span>
+                    {renderFieldPeerHint('title')}
                   </label>
                   <input
                     id="collab-title"
                     type="text"
                     value={activeRoom.plan.title}
+                    onFocus={() => handleFieldFocus('title')}
+                    onBlur={handleFieldBlur}
                     onChange={(e) => handlePlanChange('title', e.target.value, 'Título')}
                     className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-[#F6F7F9] px-3.5 py-2.5 text-sm font-medium text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label htmlFor="collab-unidad" className="block text-xs font-semibold text-[#4B5563]">
-                    Nivel y Unidad
+                <div
+                  className={
+                    peersByField.has('unidad') ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1' : ''
+                  }
+                >
+                  <label htmlFor="collab-unidad" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Nivel y Unidad</span>
+                    {renderFieldPeerHint('unidad')}
                   </label>
                   <input
                     id="collab-unidad"
                     type="text"
                     value={activeRoom.plan.unidad}
+                    onFocus={() => handleFieldFocus('unidad')}
+                    onBlur={handleFieldBlur}
                     onChange={(e) => handlePlanChange('unidad', e.target.value, 'Unidad')}
                     className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="collab-obj" className="block text-xs font-semibold text-[#4B5563]">
-                  Objetivo de la clase
+              <div
+                onFocusCapture={() => handleFieldFocus('objetivoClase')}
+                onBlurCapture={handleFieldBlur}
+                className={
+                  peersByField.has('objetivoClase')
+                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
+                    : ''
+                }
+              >
+                <label htmlFor="collab-obj" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                  <span>Objetivo de la clase</span>
+                  {renderFieldPeerHint('objetivoClase')}
                 </label>
-                <textarea
+                <SmartAutocompleteTextarea
                   id="collab-obj"
+                  fieldName="objetivoClase"
+                  fieldLabel="Objetivo de la clase"
                   rows={2}
+                  surfaceVariant="soft"
                   value={activeRoom.plan.objetivoClase}
-                  onChange={(e) => handlePlanChange('objetivoClase', e.target.value, 'Objetivo')}
-                  className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                  onChange={(val) => handlePlanChange('objetivoClase', val, 'Objetivo')}
+                  placeholder="Verbo observable + habilidad motriz + contexto..."
+                  autocompleteEnabled={autocompleteEnabled}
+                  geminiAuthorized={true}
+                  requestSuggestion={requestLocalAutocomplete}
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="collab-inicio" className="block text-xs font-semibold text-[#4B5563]">
-                    Inicio
+                <div
+                  onFocusCapture={() => handleFieldFocus('inicio')}
+                  onBlurCapture={handleFieldBlur}
+                  className={
+                    highlightedField === 'collab-inicio'
+                      ? 'rounded-2xl ring-2 ring-[#E8EE63]'
+                      : peersByField.has('inicio')
+                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
+                      : ''
+                  }
+                >
+                  <label htmlFor="collab-inicio" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Inicio</span>
+                    {renderFieldPeerHint('inicio')}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="collab-inicio"
+                    fieldName="inicio"
+                    fieldLabel="Inicio"
                     rows={3}
+                    surfaceVariant="soft"
                     value={activeRoom.plan.inicio}
-                    onChange={(e) => handlePlanChange('inicio', e.target.value, 'Inicio')}
-                    className={`mt-1 w-full rounded-2xl border px-3.5 py-2.5 text-xs leading-relaxed text-[#111214] focus:outline-none transition-all ${fieldRingClass('collab-inicio')}`}
+                    onChange={(val) => handlePlanChange('inicio', val, 'Inicio')}
+                    placeholder="Activación, movilidad articular y organización (15 min)..."
+                    autocompleteEnabled={autocompleteEnabled}
+                    geminiAuthorized={true}
+                    requestSuggestion={requestLocalAutocomplete}
                   />
                 </div>
-                <div>
-                  <label htmlFor="collab-cierre" className="block text-xs font-semibold text-[#4B5563]">
-                    Cierre
+                <div
+                  onFocusCapture={() => handleFieldFocus('cierre')}
+                  onBlurCapture={handleFieldBlur}
+                  className={
+                    highlightedField === 'collab-cierre'
+                      ? 'rounded-2xl ring-2 ring-[#E8EE63]'
+                      : peersByField.has('cierre')
+                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
+                      : ''
+                  }
+                >
+                  <label htmlFor="collab-cierre" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Cierre</span>
+                    {renderFieldPeerHint('cierre')}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="collab-cierre"
+                    fieldName="cierre"
+                    fieldLabel="Cierre"
                     rows={3}
+                    surfaceVariant="soft"
                     value={activeRoom.plan.cierre}
-                    onChange={(e) => handlePlanChange('cierre', e.target.value, 'Cierre')}
-                    className={`mt-1 w-full rounded-2xl border px-3.5 py-2.5 text-xs leading-relaxed text-[#111214] focus:outline-none transition-all ${fieldRingClass('collab-cierre')}`}
+                    onChange={(val) => handlePlanChange('cierre', val, 'Cierre')}
+                    placeholder="Vuelta a la calma, elongación y metacognición (15 min)..."
+                    autocompleteEnabled={autocompleteEnabled}
+                    geminiAuthorized={true}
+                    requestSuggestion={requestLocalAutocomplete}
                   />
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="collab-desarrollo" className="block text-xs font-semibold text-[#4B5563]">
-                  Desarrollo
+              <div
+                onFocusCapture={() => handleFieldFocus('desarrollo')}
+                onBlurCapture={handleFieldBlur}
+                className={
+                  highlightedField === 'collab-desarrollo'
+                    ? 'rounded-2xl ring-2 ring-[#E8EE63]'
+                    : peersByField.has('desarrollo')
+                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
+                    : ''
+                }
+              >
+                <label htmlFor="collab-desarrollo" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                  <span>Desarrollo</span>
+                  {renderFieldPeerHint('desarrollo')}
                 </label>
-                <textarea
+                <SmartAutocompleteTextarea
                   id="collab-desarrollo"
+                  fieldName="desarrollo"
+                  fieldLabel="Desarrollo"
                   rows={4}
+                  surfaceVariant="soft"
                   value={activeRoom.plan.desarrollo}
-                  onChange={(e) => handlePlanChange('desarrollo', e.target.value, 'Desarrollo')}
-                  className={`mt-1 w-full rounded-2xl border px-3.5 py-2.5 text-xs leading-relaxed text-[#111214] focus:outline-none transition-all ${fieldRingClass('collab-desarrollo')}`}
+                  onChange={(val) => handlePlanChange('desarrollo', val, 'Desarrollo')}
+                  placeholder="Progresión metodológica, estaciones, hidratación y seguridad (60 min)..."
+                  autocompleteEnabled={autocompleteEnabled}
+                  geminiAuthorized={true}
+                  requestSuggestion={requestLocalAutocomplete}
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="collab-eval" className="block text-xs font-semibold text-[#4B5563]">
-                    Evaluación
+                <div
+                  onFocusCapture={() => handleFieldFocus('evaluacion')}
+                  onBlurCapture={handleFieldBlur}
+                  className={
+                    highlightedField === 'collab-eval'
+                      ? 'rounded-2xl ring-2 ring-[#E8EE63]'
+                      : peersByField.has('evaluacion')
+                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
+                      : ''
+                  }
+                >
+                  <label htmlFor="collab-eval" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Evaluación</span>
+                    {renderFieldPeerHint('evaluacion')}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="collab-eval"
+                    fieldName="evaluacion"
+                    fieldLabel="Evaluación"
                     rows={2}
+                    surfaceVariant="soft"
                     value={activeRoom.plan.evaluacion}
-                    onChange={(e) => handlePlanChange('evaluacion', e.target.value, 'Evaluación')}
-                    className={`mt-1 w-full rounded-2xl border px-3.5 py-2.5 text-xs text-[#111214] focus:outline-none transition-all ${fieldRingClass('collab-eval')}`}
+                    onChange={(val) => handlePlanChange('evaluacion', val, 'Evaluación')}
+                    placeholder="Instrumento e indicadores observables alineados al OA..."
+                    autocompleteEnabled={autocompleteEnabled}
+                    geminiAuthorized={true}
+                    requestSuggestion={requestLocalAutocomplete}
                   />
                 </div>
-                <div>
-                  <label htmlFor="collab-dua" className="block text-xs font-semibold text-[#4B5563]">
-                    Inclusión / DUA
+                <div
+                  onFocusCapture={() => handleFieldFocus('adaptacionesDUA')}
+                  onBlurCapture={handleFieldBlur}
+                  className={
+                    peersByField.has('adaptacionesDUA')
+                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
+                      : ''
+                  }
+                >
+                  <label htmlFor="collab-dua" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Inclusión / DUA</span>
+                    {renderFieldPeerHint('adaptacionesDUA')}
                   </label>
-                  <textarea
+                  <SmartAutocompleteTextarea
                     id="collab-dua"
+                    fieldName="adaptacionesDUA"
+                    fieldLabel="Inclusión / DUA"
                     rows={2}
+                    surfaceVariant="soft"
                     value={activeRoom.plan.adaptacionesDUA}
-                    onChange={(e) => handlePlanChange('adaptacionesDUA', e.target.value, 'DUA')}
-                    className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-[#F6F7F9] px-3.5 py-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                    onChange={(val) => handlePlanChange('adaptacionesDUA', val, 'DUA')}
+                    placeholder="Apoyos visuales, progresión adaptada y roles inclusivos..."
+                    autocompleteEnabled={autocompleteEnabled}
+                    geminiAuthorized={true}
+                    requestSuggestion={requestLocalAutocomplete}
                   />
                 </div>
               </div>
             </div>
           </section>
 
-          {/* RIGHT: Upgraded Team Chat Pane */}
+          {/* RIGHT: Team Chat + Collaborative AI Assistant Pane */}
           <aside className="lg:col-span-5 flex flex-col rounded-[30px] bg-[#F6F7F9] border border-[#ECEEF2] overflow-hidden lg:sticky lg:top-20">
+            {/* Top Mode Switcher: Chat del equipo vs Asistente IA */}
+            <div className="border-b border-[#E6E8EE] bg-white px-3 pt-3 pb-2.5">
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
+                <button
+                  type="button"
+                  data-testid="collab-pane-chat-tab"
+                  onClick={() => setRightPaneTab('chat')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                    rightPaneTab === 'chat'
+                      ? 'bg-[#111214] text-white shadow-xs'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Chat</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                      rightPaneTab === 'chat'
+                        ? 'bg-white/15 text-[#E8EE63]'
+                        : 'bg-white text-[#525866]'
+                    }`}
+                  >
+                    {activeRoom.messages.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="collab-pane-ai-tab"
+                  onClick={() => setRightPaneTab('ai')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                    rightPaneTab === 'ai'
+                      ? 'bg-[#111214] text-[#E8EE63] shadow-xs'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Asistente IA</span>
+                  {activeRoomLocalScore !== null && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                        rightPaneTab === 'ai'
+                          ? 'bg-[#E8EE63] text-[#111214]'
+                          : 'bg-white text-[#111214]'
+                      }`}
+                    >
+                      {activeRoomLocalScore}%
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {rightPaneTab === 'ai' ? (
+              <PlanAiAssistantPanel
+                plan={activeRoom.plan}
+                roleMode={roleMode}
+                subscriptionTier={subscriptionTier}
+                onApplyPlanUpdate={(updatedPlan, sectionChanged) =>
+                  onUpdateRoomPlan(activeRoom.id, updatedPlan, sectionChanged)
+                }
+                onShareInsightToChat={(summaryText, sectionTag) => {
+                  onSendMessage(activeRoom.id, summaryText, sectionTag, null);
+                  setRightPaneTab('chat');
+                }}
+                onOpenPricing={onOpenPricing}
+              />
+            ) : (
+              <>
             {/* Chat Header */}
-            <div className="border-b border-[#E6E8EE] bg-white px-4 py-3.5 space-y-2.5">
+            <div className="border-b border-[#E6E8EE] bg-white px-4 py-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <MessageSquare className="h-4 w-4 text-[#111214] shrink-0" aria-hidden="true" />
@@ -1007,6 +1499,16 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 </div>
               )}
 
+              {/* Live Typing Indicator */}
+              {typingLabel && (
+                <p
+                  data-testid="collab-typing-indicator"
+                  className="text-[11px] font-medium text-[#503BB0]"
+                >
+                  {typingLabel}
+                </p>
+              )}
+
               <div className="flex items-end gap-2">
                 <label htmlFor="collab-chat-input" className="sr-only">
                   Mensaje al equipo
@@ -1016,7 +1518,8 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   id="collab-chat-input"
                   rows={1}
                   value={chatText}
-                  onChange={(e) => setChatText(e.target.value)}
+                  onChange={(e) => handleChatTextChange(e.target.value)}
+                  onBlur={emitTypingStop}
                   onKeyDown={handleComposerKeyDown}
                   placeholder="Escribe un acuerdo o sugerencia... (Enter envía)"
                   className="flex-1 resize-none rounded-2xl border border-[#E5E7EB] bg-[#F6F7F9] px-3.5 py-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none max-h-28"
@@ -1031,6 +1534,8 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 </button>
               </div>
             </form>
+              </>
+            )}
           </aside>
         </div>
       )}
