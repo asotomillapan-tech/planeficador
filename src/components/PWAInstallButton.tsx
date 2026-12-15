@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
-import { Download, Smartphone, WifiOff, X } from 'lucide-react';
+import {
+  ChevronUp,
+  CloudUpload,
+  Download,
+  Loader2,
+  RefreshCw,
+  Smartphone,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { OfflineMutation, describeOfflineMutation } from '../utils/offlineSyncQueue';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -46,7 +56,7 @@ export const PWAInstallButton: React.FC = () => {
                   Instalar PlanEFIcador en Android, iOS o escritorio
                 </h3>
                 <p className="mt-1 text-xs text-[#6B7280]">
-                  Funciona offline con guardado local directo en tu dispositivo.
+                  Funciona en cancha sin señal: guarda asistencia, evaluaciones y planificaciones localmente y sincroniza al reconectar.
                 </p>
               </div>
               <button
@@ -91,17 +101,96 @@ export const PWAInstallButton: React.FC = () => {
   );
 };
 
-export const OfflineIndicator: React.FC = () => {
+interface OfflineIndicatorProps {
+  pendingMutations?: OfflineMutation[];
+  isSyncing?: boolean;
+  onSyncNow?: () => void;
+}
+
+export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
+  pendingMutations = [],
+  isSyncing = false,
+  onSyncNow,
+}) => {
   const isOnline = useOnlineStatus();
-  if (isOnline) return null;
+  const [expanded, setExpanded] = useState(false);
+
+  if (isOnline && pendingMutations.length === 0) return null;
 
   return (
     <div
       role="status"
-      className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-medium text-white shadow-lg"
+      data-testid="offline-cancha-indicator"
+      className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[min(92vw,420px)]"
     >
-      <WifiOff className="h-3.5 w-3.5 text-[#E8EE63] shrink-0" aria-hidden="true" />
-      <span>Sin conexión — Guardando localmente</span>
+      {expanded && pendingMutations.length > 0 && (
+        <div className="mb-2 overflow-hidden rounded-2xl border border-[#26282E] bg-[#111214] text-white shadow-[0_18px_48px_rgba(17,18,20,0.35)]">
+          <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5 text-[11px] font-semibold">
+            <span>Cambios guardados en dispositivo ({pendingMutations.length})</span>
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="text-white/60 hover:text-white"
+              aria-label="Cerrar detalle de cola offline"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <ul className="max-h-44 overflow-y-auto divide-y divide-white/10 px-3.5 py-1 text-[11px]">
+            {pendingMutations.map((m) => (
+              <li key={m.id} className="flex items-center justify-between gap-2 py-2">
+                <span className="truncate text-white/90">{describeOfflineMutation(m)}</span>
+                <span className="shrink-0 font-mono text-[10px] text-[#E8EE63]">Pendiente</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-medium text-white shadow-lg">
+        <button
+          type="button"
+          onClick={() => pendingMutations.length > 0 && setExpanded((prev) => !prev)}
+          className="flex items-center gap-2 min-w-0 text-left"
+        >
+          {!isOnline ? (
+            <WifiOff className="h-3.5 w-3.5 text-[#E8EE63] shrink-0" aria-hidden="true" />
+          ) : (
+            <CloudUpload className="h-3.5 w-3.5 text-[#E8EE63] shrink-0" aria-hidden="true" />
+          )}
+          <span className="truncate">
+            {!isOnline
+              ? pendingMutations.length > 0
+                ? `Modo cancha sin señal · ${pendingMutations.length} cambio(s) locales`
+                : 'Modo cancha sin señal — Guardando en dispositivo'
+              : `${pendingMutations.length} cambio(s) listos para sincronizar`}
+          </span>
+          {pendingMutations.length > 0 && (
+            <ChevronUp
+              className={`h-3.5 w-3.5 shrink-0 text-white/70 transition-transform ${
+                expanded ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          )}
+        </button>
+
+        {isOnline && pendingMutations.length > 0 && onSyncNow && (
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={onSyncNow}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1 text-[11px] font-bold text-[#111214] hover:bg-[#dce34f] disabled:opacity-60 whitespace-nowrap"
+          >
+            {isSyncing ? (
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            )}
+            Sincronizar ahora
+          </button>
+        )}
+      </div>
     </div>
   );
 };

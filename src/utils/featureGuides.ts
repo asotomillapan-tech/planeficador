@@ -86,14 +86,14 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
       },
       {
         title: 'Guarda en la nube y descarga',
-        description: 'Tus cambios se sincronizan en Turso y puedes exportar en PDF orgánico o Excel.',
+        description: 'Tus cambios se sincronizan en la nube y puedes exportar en PDF horizontal o Excel.',
       },
       {
-        title: 'Asistente Google Gemini (Plus / Pro)',
-        description: 'Revisa coherencia curricular o usa autocompletado inline al pausar 1 segundo en Plan PRO.',
+        title: 'Asistente Pedagógico IA (Plus / Pro)',
+        description: 'Revisa coherencia curricular o recibe sugerencias y análisis profundo de tus sesiones.',
       },
     ],
-    tip: 'Gemini solo analiza tu borrador cuando marcas manualmente la casilla de autorización.',
+    tip: 'El Asistente IA solo analiza tu borrador cuando marcas manualmente la casilla de autorización.',
     ctaLabel: 'Empezar a planificar',
   },
   annual: {

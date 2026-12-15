@@ -42,8 +42,9 @@ interface NotificationsBellProps {
   ) => Promise<void>;
   onMarkAllRead: () => Promise<void>;
   onOpenCalendar: () => void;
-  onOpenCollaborateRoom: (roomId: string) => void;
+  onOpenCollaborateRoom: (roomId: string, focusSection?: string) => void;
   onOpenFeed?: () => void;
+  onOpenCollection?: (collectionId: string) => void;
 }
 
 const POPOVER_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -65,6 +66,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
   onOpenCalendar,
   onOpenCollaborateRoom,
   onOpenFeed,
+  onOpenCollection,
 }) => {
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -301,14 +303,23 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                     Actividad reciente
                   </p>
                   <div className="space-y-1.5">
-                    {recentActivity.slice(0, 8).map((item) => {
+                    {recentActivity.slice(0, 10).map((item) => {
+                      const [refPrimary, refSection] = (item.referenceId || '').split('::');
                       const canOpenRoom =
-                        item.kind === 'collab_accepted' &&
-                        Boolean(item.referenceId) &&
+                        (item.kind === 'collab_accepted' ||
+                          item.kind === 'mention_collab' ||
+                          item.kind === 'collab_section_comment') &&
+                        Boolean(refPrimary) &&
                         canUseCollaborate;
                       const canOpenFeed =
-                        (item.kind === 'feed_comment' || item.kind === 'new_follower') &&
+                        (item.kind === 'feed_comment' ||
+                          item.kind === 'new_follower' ||
+                          item.kind === 'mention_feed') &&
                         Boolean(onOpenFeed);
+                      const canOpenCol =
+                        item.kind === 'collection_shared' &&
+                        Boolean(refPrimary) &&
+                        Boolean(onOpenCollection);
                       return (
                         <div
                           key={item.id}
@@ -344,11 +355,11 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                                     type="button"
                                     onClick={() => {
                                       onClose();
-                                      onOpenCollaborateRoom(item.referenceId);
+                                      onOpenCollaborateRoom(refPrimary, refSection);
                                     }}
                                     className="text-[11px] font-bold text-[#503BB0] hover:underline"
                                   >
-                                    Abrir sala →
+                                    {refSection ? `Ir a ${refSection} →` : 'Abrir sala →'}
                                   </button>
                                 )}
                                 {canOpenFeed && (
@@ -361,6 +372,18 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                                     className="text-[11px] font-bold text-[#111214] hover:underline"
                                   >
                                     Ver en Feed →
+                                  </button>
+                                )}
+                                {canOpenCol && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onClose();
+                                      onOpenCollection?.(refPrimary);
+                                    }}
+                                    className="text-[11px] font-bold text-[#111214] hover:underline"
+                                  >
+                                    Abrir carpeta →
                                   </button>
                                 )}
                               </div>

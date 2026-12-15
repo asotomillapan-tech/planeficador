@@ -6,6 +6,7 @@ import {
   BookOpen,
   FilePlus2,
   Plus,
+  Timer,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -47,6 +48,7 @@ interface HomeViewProps {
   onQuickAddEvent: (event: Omit<CalendarEvent, 'id'>) => void;
   onSelectCourse: (courseId: string) => void;
   onOpenPricing: () => void;
+  onLaunchLiveCourtMode?: (plan: LessonPlan) => void;
 }
 
 interface TimelineItem {
@@ -90,6 +92,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onQuickAddEvent,
   onSelectCourse,
   onOpenPricing,
+  onLaunchLiveCourtMode,
 }) => {
   const caps = useMemo(() => getPlanCapabilities(subscriptionTier), [subscriptionTier]);
   const isCoachMode = roleMode === 'entrenador' && caps.canUseCoachMode;
@@ -316,7 +319,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: 'quick-planner',
       topLabel: roleMode === 'estudiante' ? 'Guía paso a paso' : 'Acceso rápido',
       title: 'Planificador',
-      metric: 'Bloc + Gemini IA',
+      metric: 'Editor + Asistente IA',
       themeIdx: 3,
       decorType: 'wave',
       onClick: () => onStartNewPlan(),
@@ -382,7 +385,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 Gestión docente completa e IA
               </h3>
               <p className="text-xs leading-relaxed text-white/75">
-                Desbloquea cursos, notas 1,0–7,0, calendario, salas colaborativas, Modo Entrenador y Google Gemini con suscripción mensual o código promocional.
+                Desbloquea libro de notas 1,0–7,0, calendario, salas colaborativas, Modo Clase en Cancha, Batería de Pruebas Físicas, Mapa de Cobertura OA y Asistente Pedagógico IA.
               </p>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -398,7 +401,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
 
         {/* Core Free Quick Access Grid */}
-        <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           <button
             type="button"
             onClick={() => onNavigate('feed')}
@@ -414,9 +417,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => onNavigate('planner')}
             className="rounded-[26px] bg-[#9884F4] p-5 text-left text-white hover:opacity-95 transition-opacity"
           >
-            <p className="text-xs text-white/80">Bloc en la nube</p>
+            <p className="text-xs text-white/80">Espacio en la nube</p>
             <h3 className="mt-1 font-display text-xl font-bold">Planificador</h3>
-            <p className="mt-2 text-xs text-white/90">Sincronizado · PDF orgánico y Excel incluidos.</p>
+            <p className="mt-2 text-xs text-white/90">PDF horizontal MINEDUC y Excel incluidos.</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('courses')}
+            className="rounded-[26px] bg-[#7CD4FA] p-5 text-left text-[#111214] hover:opacity-95 transition-opacity"
+          >
+            <p className="text-xs text-[#111214]/70">Todos los planes</p>
+            <h3 className="mt-1 font-display text-xl font-bold">Mis Cursos</h3>
+            <p className="mt-2 text-xs text-[#111214]/80">Importa Excel/CSV y descarga informes PDF.</p>
           </button>
 
           <button
@@ -733,7 +746,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                   <div className="mt-2.5 flex items-center justify-between">
                     <span className="rounded-md bg-white/80 px-2 py-0.5 text-[10px] font-medium text-[#1E3A5F]">
-                      Bloc + Gemini IA
+                      Editor + Asistente IA
                     </span>
                     <span className="rounded-lg bg-[#111214] px-2.5 py-1 text-[10px] font-semibold text-white">
                       Abrir
@@ -972,6 +985,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <FilePlus2 className="h-3 w-3" aria-hidden="true" />
                   Nueva
                 </button>
+                {onLaunchLiveCourtMode && recentPlans[0] && (
+                  <button
+                    type="button"
+                    onClick={() => onLaunchLiveCourtMode(recentPlans[0])}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1 text-[11px] font-bold text-[#111214] hover:brightness-95"
+                  >
+                    <Timer className="h-3 w-3" aria-hidden="true" />
+                    Clase en Cancha
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2">

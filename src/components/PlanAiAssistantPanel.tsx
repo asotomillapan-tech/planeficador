@@ -138,11 +138,11 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
 
   const handleGeminiAction = async (action: 'review' | 'suggest' | 'correct') => {
     if (!caps.canUseBasicGemini) {
-      setGeminiError('Tu plan actual incluye el Motor Local (0 tokens). Activa Plus o Pro para usar Google Gemini.');
+      setGeminiError('Activa Plus o Pro para utilizar el Asistente Pedagógico IA.');
       return;
     }
     if (!geminiAuthorized) {
-      setGeminiError('Marca primero la casilla de autorización para enviar el borrador a Google Gemini.');
+      setGeminiError('Marca primero la casilla de autorización para analizar el borrador con el Asistente IA.');
       return;
     }
 
@@ -160,11 +160,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         setReviewResult(res.data);
         setActiveAIPanel('review');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          res.cached
-            ? 'Respuesta servida desde caché (0 tokens descontados).'
-            : `Consulta completada (${res.tokensCharged ?? 0} tokens descontados de tu cuota).`
-        );
+        setLastGeminiCostNote('Revisión curricular IA completada.');
       } else if (action === 'suggest') {
         const res = await runGeminiPlanAction({
           action: 'suggest',
@@ -176,11 +172,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         setSuggestionsResult(res.data);
         setActiveAIPanel('suggest');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          res.cached
-            ? 'Respuesta servida desde caché (0 tokens descontados).'
-            : `Sugerencias generadas (${res.tokensCharged ?? 0} tokens descontados de tu cuota).`
-        );
+        setLastGeminiCostNote('Sugerencias pedagógicas IA generadas.');
       } else {
         const res = await runGeminiPlanAction({
           action: 'correct',
@@ -192,15 +184,11 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         setCorrectionResult(res.data);
         setActiveAIPanel('correct');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          res.cached
-            ? 'Corrección servida desde caché (0 tokens descontados).'
-            : `Corrección lista (${res.tokensCharged ?? 0} tokens descontados de tu cuota).`
-        );
+        setLastGeminiCostNote('Corrección de redacción completada.');
       }
     } catch (err) {
       setGeminiError(
-        err instanceof Error ? err.message : 'No fue posible consultar a Google Gemini.'
+        err instanceof Error ? err.message : 'No fue posible consultar al Asistente IA.'
       );
     } finally {
       setGeminiLoading(null);
@@ -276,9 +264,9 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         </div>
       )}
 
-      {/* 1. MOTOR PEDAGÓGICO LOCAL (0 TOKENS) */}
+      {/* 1. DIAGNÓSTICO CURRICULAR INSTANTÁNEO */}
       <section
-        aria-label="Motor Pedagógico Local PlanEFIcador"
+        aria-label="Diagnóstico curricular instantáneo"
         data-testid="collab-local-ai-engine"
         className="rounded-2xl border border-[#E6E8EE] bg-white p-4 space-y-3"
       >
@@ -289,11 +277,11 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                 <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <h4 className="font-display text-xs font-bold text-[#111214]">
-                Motor IA Local PlanEFIcador
+                Diagnóstico Curricular
               </h4>
             </div>
             <p className="mt-1 text-[11px] text-[#525866]">
-              Diagnóstico instantáneo (0 tokens) en tiempos, DUA, seguridad, evaluación y Bases MINEDUC.
+              Revisión instantánea de tiempos, DUA, seguridad en cancha, evaluación y Bases MINEDUC.
             </p>
           </div>
           <span
@@ -411,10 +399,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         )}
       </section>
 
-      {/* 2. ASISTENTE GOOGLE GEMINI (BAJO DEMANDA + TOKENS DEL USUARIO) */}
+      {/* 2. ASISTENTE PEDAGÓGICO IA */}
       {!caps.canUseBasicGemini ? (
         <section
-          aria-label="Asistente Google Gemini bloqueado"
+          aria-label="Asistente Pedagógico IA disponible en Plus y Pro"
           className="rounded-2xl border border-[#E6E8EE] bg-white p-4 space-y-3"
         >
           <div className="flex items-center gap-2">
@@ -423,13 +411,13 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
             </span>
             <div>
               <h4 className="font-display text-xs font-bold text-[#111214]">
-                Google Gemini Profundo
+                Asistente Pedagógico IA
               </h4>
               <p className="font-mono text-[10px] text-[#6B7280]">Disponible en Plus y Pro</p>
             </div>
           </div>
           <p className="text-[11px] text-[#525866] leading-relaxed">
-            Activa Plus o Pro para sumar revisión curricular profunda, sugerencias avanzadas y corrección natural con Google Gemini en tus salas colaborativas.
+            Activa Plus o Pro para sumar revisión curricular profunda, sugerencias didácticas avanzadas y corrección de redacción en tus salas colaborativas.
           </p>
           {onOpenPricing && (
             <button
@@ -443,7 +431,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         </section>
       ) : (
         <section
-          aria-label="Asistente curricular Google Gemini en sala colaborativa"
+          aria-label="Asistente pedagógico IA en sala colaborativa"
           data-testid="collab-gemini-section"
           className="rounded-2xl border border-[#E6E8EE] bg-white p-4 space-y-3"
         >
@@ -453,10 +441,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                 <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#9884F4] text-white">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
-                Google Gemini (Bajo demanda)
+                Asistente Pedagógico IA
               </h4>
               <p className="mt-1 text-[11px] text-[#6B7280]">
-                Se descuenta de tu saldo personal de tokens solo al pulsar un botón (con caché inteligente).
+                Analiza, enriquece y pule esta planificación compartida manteniendo el estilo del equipo.
               </p>
             </div>
           </div>
@@ -468,12 +456,12 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[#111214]">
-                  Tus tokens IA ({aiTokenUsage.monthKey})
+                  Cuota IA ({aiTokenUsage.monthKey})
                 </span>
                 <span className="font-mono text-[10px] font-bold text-[#503BB0] tabular-nums">
                   {aiTokenUsage.isUnlimited
-                    ? `Ilimitado (${formatTokenCount(aiTokenUsage.tokensUsed)} usados)`
-                    : `${formatTokenCount(aiTokenUsage.tokensRemaining)} / ${formatTokenCount(aiTokenUsage.monthlyTokenLimit)} disp.`}
+                    ? 'Ilimitado'
+                    : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
                 </span>
               </div>
               {!aiTokenUsage.isUnlimited && (
@@ -506,7 +494,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
               className="mt-0.5 h-3.5 w-3.5 rounded accent-[#111214]"
             />
             <span>
-              <strong className="text-[#111214]">Autorizo a Google Gemini</strong> a analizar esta planificación colaborativa cuando lo solicite.
+              <strong className="text-[#111214]">Autorizo el análisis IA</strong> sobre esta planificación colaborativa cuando lo solicite.
             </span>
           </label>
 

@@ -69,6 +69,7 @@ import {
   handleWorkspaceCloudRequest,
   isHttpsRequest,
   maybeQualifyReferralAndReward,
+  notifyMentionedUsers,
   recordAiTokenUsage,
   recordAnalyticsEvent,
   recordClientError,
@@ -4109,6 +4110,15 @@ export async function handleApiRequest(
           notification: notif,
         });
       }
+
+      await notifyMentionedUsers(client, {
+        actor: user,
+        text,
+        kind: 'mention_feed',
+        referenceId: postId,
+        contextLabel: 'en un comentario del Feed',
+        createdAtIso: now,
+      });
 
       broadcastRealtimeEvent(
         {

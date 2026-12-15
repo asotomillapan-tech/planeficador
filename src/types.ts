@@ -556,6 +556,27 @@ export interface CourseScheduleSlot {
   location: string;
 }
 
+export type FitnessTestId =
+  | 'course_navette'
+  | 'velocidad_50m'
+  | 'salto_largo'
+  | 'abdominales_60s'
+  | 'flexibilidad_sit_reach'
+  | 'circuito_oa';
+
+export type FitnessPhase = 'diagnostica' | 'intermedia' | 'final';
+
+export interface FitnessAssessmentRecord {
+  id: string;
+  studentId: string;
+  testId: FitnessTestId;
+  phase: FitnessPhase;
+  value: number;
+  grade: number; // Chilean 1.0 - 7.0 scale
+  date: string; // YYYY-MM-DD
+  notes?: string;
+}
+
 export interface Course {
   id: string;
   name: string;
@@ -564,6 +585,8 @@ export interface Course {
   institution: string;
   students: Student[];
   schedule: CourseScheduleSlot[];
+  fitnessAssessments?: FitnessAssessmentRecord[];
+  attendanceSessions?: Record<string, string[]>; // YYYY-MM-DD -> present student IDs
 }
 
 export type CalendarEventType = 'clase' | 'examen' | 'entrenamiento' | 'recordatorio';
@@ -719,6 +742,63 @@ export interface CollabInvitation {
   createdAtIso: string;
 }
 
+export type CollabSectionKey =
+  | 'objetivoClase'
+  | 'inicio'
+  | 'desarrollo'
+  | 'cierre'
+  | 'evaluacion'
+  | 'adaptacionesDUA';
+
+export interface CollabPlanVersion {
+  id: string;
+  roomId: string;
+  authorId: string;
+  authorName: string;
+  label: string;
+  sectionChanged?: string | null;
+  planSnapshot: LessonPlan;
+  createdAt: string;
+  createdAtIso: string;
+}
+
+export interface CollabSectionComment {
+  id: string;
+  roomId: string;
+  sectionKey: CollabSectionKey;
+  authorId: string;
+  authorName: string;
+  authorInitials: string;
+  authorColor: string;
+  authorAvatarUrl?: string | null;
+  text: string;
+  resolved: boolean;
+  resolvedByName?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  createdAtIso: string;
+}
+
+export interface PlanCollection {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerHandle?: string;
+  name: string;
+  description: string;
+  department: string;
+  levelScope: string;
+  semester: string;
+  color: string;
+  planIds: string[];
+  roomIds: string[];
+  sharedWithIds: string[];
+  plansPreview?: LessonPlan[];
+  isSharedWithMe?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type UserNotificationKind =
   | 'friend_request'
   | 'friend_accepted'
@@ -726,7 +806,11 @@ export type UserNotificationKind =
   | 'collab_accepted'
   | 'collab_declined'
   | 'new_follower'
-  | 'feed_comment';
+  | 'feed_comment'
+  | 'mention_collab'
+  | 'mention_feed'
+  | 'collab_section_comment'
+  | 'collection_shared';
 
 export interface UserNotificationItem {
   id: string;
@@ -771,6 +855,10 @@ export type RealtimePushEvent =
       type: 'connected';
       userId: string;
       timestamp: string;
+    }
+  | {
+      type: 'notification:created';
+      notification: UserNotificationItem;
     }
   | {
       type: 'friend:request_received';
@@ -831,6 +919,26 @@ export type RealtimePushEvent =
       updatedAt: string;
     }
   | {
+      type: 'collab:version_created';
+      roomId: string;
+      version: CollabPlanVersion;
+    }
+  | {
+      type: 'collab:comment_created';
+      roomId: string;
+      comment: CollabSectionComment;
+    }
+  | {
+      type: 'collab:comment_updated';
+      roomId: string;
+      comment: CollabSectionComment;
+    }
+  | {
+      type: 'collab:comment_deleted';
+      roomId: string;
+      commentId: string;
+    }
+  | {
       type: 'collab:room_members_updated';
       roomId: string;
       collaboratorIds: string[];
@@ -867,6 +975,19 @@ export type RealtimePushEvent =
       type: 'collab:presence_updated';
       roomId: string;
       members: CollabPresenceMember[];
+    }
+  | {
+      type: 'collection:shared';
+      collection: PlanCollection;
+      notification?: UserNotificationItem;
+    }
+  | {
+      type: 'collection:updated';
+      collection: PlanCollection;
+    }
+  | {
+      type: 'collection:deleted';
+      collectionId: string;
     }
   | {
       type: 'feed:post_created';

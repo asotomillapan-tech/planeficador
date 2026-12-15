@@ -41,7 +41,7 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
   autocompleteEnabled,
   geminiAuthorized = true,
   debounceMs = AUTOCOMPLETE_DEBOUNCE_MS,
-  modeLabel = 'Autocompletado local · 0 tokens',
+  modeLabel = 'Asistente de escritura',
   requestSuggestion,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);

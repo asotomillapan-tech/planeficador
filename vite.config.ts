@@ -50,6 +50,43 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith('/api/plans') ||
+                url.pathname.startsWith('/api/courses') ||
+                url.pathname.startsWith('/api/events') ||
+                url.pathname.startsWith('/api/annual-units') ||
+                url.pathname.startsWith('/api/collab/rooms') ||
+                url.pathname.startsWith('/api/collections'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'planeficador-workspace-api-v1',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'planeficador-fonts-v1',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: true,

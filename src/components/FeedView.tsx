@@ -33,6 +33,13 @@ import {
 } from '../utils/socialLogic';
 import { exportPlanToPDF } from '../utils/exporters';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
+import {
+  MentionCandidate,
+  filterMentionCandidates,
+  findActiveMentionQuery,
+  insertMentionAtCursor,
+} from '../utils/mentionsLogic';
+import { MentionSuggestionsPopover, MentionText } from './MentionHelpers';
 import { UserAvatar } from './UserAvatar';
 
 interface FeedViewProps {
@@ -91,8 +98,40 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [expandedPlans, setExpandedPlans] = useState<Record<string, boolean>>({});
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [activeMentionPostId, setActiveMentionPostId] = useState<string | null>(null);
+  const [commentCursorPos, setCommentCursorPos] = useState<Record<string, number>>({});
+  const [mentionIdx, setMentionIdx] = useState(0);
   const [clonedPostId, setClonedPostId] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+
+  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
+    const map = new Map<string, MentionCandidate>();
+    for (const f of friends) {
+      if (f.handle) {
+        map.set(f.id, {
+          id: f.id,
+          name: f.name,
+          handle: f.handle,
+          avatarInitials: f.avatarInitials,
+          avatarColor: f.avatarColor,
+          avatarUrl: f.avatarUrl,
+        });
+      }
+    }
+    for (const p of posts) {
+      if (p.authorId !== profile.id && p.authorHandle && !map.has(p.authorId)) {
+        map.set(p.authorId, {
+          id: p.authorId,
+          name: p.authorName,
+          handle: p.authorHandle,
+          avatarInitials: p.authorInitials,
+          avatarColor: p.authorColor,
+          avatarUrl: p.authorAvatarUrl,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [friends, posts, profile.id]);
 
   // Sidebar live user search by name
   const [peopleQuery, setPeopleQuery] = useState('');
@@ -183,6 +222,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
     if (!text) return;
     onAddComment(postId, text);
     setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
+    setActiveMentionPostId((cur) => (cur === postId ? null : cur));
   };
 
   const handleClone = (post: FeedPost) => {
@@ -845,31 +885,107 @@ export const FeedView: React.FC<FeedViewProps> = ({
                               <span className="font-semibold text-[#111214]">{cmt.authorName}</span>
                               <span className="text-[10px] text-[#8E929B]">{cmt.createdAt}</span>
                             </div>
-                            <p className="mt-0.5 text-[#374151]">{cmt.text}</p>
+                            <p className="mt-0.5 text-[#374151] whitespace-pre-wrap">
+                              <MentionText text={cmt.text} />
+                            </p>
                           </div>
                         </div>
                       ))}
 
-                      <form
-                        onSubmit={(e) => handleSubmitComment(e, post.id)}
-                        className="flex items-center gap-2"
-                      >
-                        <input
-                          type="text"
-                          value={commentDrafts[post.id] ?? ''}
-                          onChange={(e) =>
-                            setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
-                          }
-                          placeholder="Escribe un comentario..."
-                          className="flex-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F9] px-4 py-2 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
-                        >
-                          Enviar
-                        </button>
-                      </form>
+                      {(() => {
+                        const draft = commentDrafts[post.id] ?? '';
+                        const cursor = commentCursorPos[post.id] ?? draft.length;
+                        const activeMention =
+                          activeMentionPostId === post.id
+                            ? findActiveMentionQuery(draft, cursor)
+                            : null;
+                        const suggestions = activeMention
+                          ? filterMentionCandidates(mentionCandidates, activeMention.query, 5)
+                          : [];
+
+                        const handleSelectMention = (candidate: MentionCandidate) => {
+                          if (!activeMention) return;
+                          const { nextText, nextCursor } = insertMentionAtCursor(
+                            draft,
+                            activeMention.startIndex,
+                            activeMention.endIndex,
+                            candidate.handle
+                          );
+                          setCommentDrafts((prev) => ({ ...prev, [post.id]: nextText }));
+                          setCommentCursorPos((prev) => ({ ...prev, [post.id]: nextCursor }));
+                          setActiveMentionPostId(null);
+                          setMentionIdx(0);
+                        };
+
+                        return (
+                          <form
+                            onSubmit={(e) => handleSubmitComment(e, post.id)}
+                            className="relative flex items-center gap-2"
+                          >
+                            {suggestions.length > 0 && (
+                              <MentionSuggestionsPopover
+                                candidates={suggestions}
+                                activeIndex={mentionIdx}
+                                onSelect={handleSelectMention}
+                              />
+                            )}
+                            <input
+                              type="text"
+                              value={draft}
+                              onFocus={(e) => {
+                                setActiveMentionPostId(post.id);
+                                setCommentCursorPos((prev) => ({
+                                  ...prev,
+                                  [post.id]: e.target.selectionStart ?? draft.length,
+                                }));
+                              }}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setCommentDrafts((prev) => ({ ...prev, [post.id]: val }));
+                                setActiveMentionPostId(post.id);
+                                setCommentCursorPos((prev) => ({
+                                  ...prev,
+                                  [post.id]: e.target.selectionStart ?? val.length,
+                                }));
+                                setMentionIdx(0);
+                              }}
+                              onKeyUp={(e) => {
+                                const target = e.currentTarget;
+                                setCommentCursorPos((prev) => ({
+                                  ...prev,
+                                  [post.id]: target.selectionStart ?? draft.length,
+                                }));
+                              }}
+                              onKeyDown={(e) => {
+                                if (suggestions.length > 0) {
+                                  if (e.key === 'ArrowDown') {
+                                    e.preventDefault();
+                                    setMentionIdx((i) => (i + 1) % suggestions.length);
+                                  } else if (e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    setMentionIdx(
+                                      (i) => (i - 1 + suggestions.length) % suggestions.length
+                                    );
+                                  } else if (e.key === 'Enter' || e.key === 'Tab') {
+                                    e.preventDefault();
+                                    handleSelectMention(suggestions[mentionIdx] || suggestions[0]);
+                                  } else if (e.key === 'Escape') {
+                                    setActiveMentionPostId(null);
+                                  }
+                                }
+                              }}
+                              placeholder="Escribe un comentario... usa @usuario para mencionar"
+                              className="flex-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F9] px-4 py-2 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+                            >
+                              Enviar
+                            </button>
+                          </form>
+                        );
+                      })()}
                     </div>
                   )}
                 </motion.article>

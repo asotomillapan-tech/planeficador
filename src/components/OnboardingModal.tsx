@@ -194,10 +194,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   {step === 2 && (
                     <>
                       <h2 id="onboarding-title" className="font-display text-2xl font-bold">
-                        Planificador y Gemini bajo tu control
+                        Planificador e IA bajo tu control
                       </h2>
                       <p className="text-sm text-[#525866]">
-                        Redacta tu clase, descarga el PDF con diseño limpio y usa Gemini solo cuando
+                        Redacta tu clase, descarga el PDF con diseño limpio y usa el Asistente IA solo cuando
                         marques la autorización.
                       </p>
                       <div className="rounded-3xl bg-[#111214] p-5 text-white space-y-3">
@@ -207,7 +207,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         </div>
                         <div className="flex items-center gap-2 text-xs text-white/80">
                           <FilePenLine className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>Tus planificaciones se sincronizan de forma segura en Turso.</span>
+                          <span>Tus planificaciones se sincronizan de forma segura en la nube.</span>
                         </div>
                       </div>
                     </>

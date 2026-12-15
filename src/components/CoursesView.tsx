@@ -1,14 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
   Bell,
   ChevronRight,
   Clock,
+  Crown,
   Download,
   FileSpreadsheet,
+  FileText,
+  Lock,
   Plus,
   Trash2,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import { EDUCATION_LEVELS } from '../data/curriculum';
@@ -35,12 +40,15 @@ import {
 } from '../utils/evaluationIndicators';
 import { getPlanCapabilities } from '../utils/subscriptionLogic';
 import { exportCourseGradesToExcel, exportCourseGradesToPDF } from '../utils/exporters';
+import { exportIndividualStudentReportPDF } from '../utils/rosterImportExport';
 import { getTodayISO } from '../utils/storage';
 import {
   formatChileanGrade,
   getCourseTheme,
   getGradeChipClasses,
 } from '../utils/themeTokens';
+import { FitnessBatteryPanel } from './FitnessBatteryPanel';
+import { RosterImportModal } from './RosterImportModal';
 
 interface CoursesViewProps {
   courses: Course[];
@@ -54,6 +62,7 @@ interface CoursesViewProps {
   onUpdateCourse: (course: Course) => void;
   onDeleteCourse: (courseId: string) => void;
   onScheduleExam: (event: Omit<CalendarEvent, 'id'>) => void;
+  onOpenPricing?: () => void;
 }
 
 export const CoursesView: React.FC<CoursesViewProps> = ({
@@ -68,9 +77,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   onUpdateCourse,
   onDeleteCourse,
   onScheduleExam,
+  onOpenPricing,
 }) => {
-  const [innerTab, setInnerTab] = useState<'students' | 'indicators' | 'schedule' | 'exams'>('students');
+  const [innerTab, setInnerTab] = useState<'students' | 'fitness' | 'indicators' | 'schedule' | 'exams'>('students');
   const [showNewCourse, setShowNewCourse] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   const caps = useMemo(() => getPlanCapabilities(subscriptionTier), [subscriptionTier]);
   const isCoachMode = roleMode === 'entrenador' && caps.canUseCoachMode;
@@ -164,6 +175,27 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     notify(`Estudiante ${newStudent.name} agregado al curso.`);
   };
 
+  const handleImportStudents = (newStudents: Student[]) => {
+    if (!activeCourse || newStudents.length === 0) return;
+    onUpdateCourse({
+      ...activeCourse,
+      students: [...activeCourse.students, ...newStudents],
+    });
+    notify(
+      `${newStudents.length} ${newStudents.length === 1 ? 'estudiante importado' : 'estudiantes importados'} en ${activeCourse.name}.`
+    );
+  };
+
+  const handleExportStudentReport = async (student: Student) => {
+    if (!activeCourse) return;
+    await exportIndividualStudentReportPDF({
+      course: activeCourse,
+      student,
+      branding: institutionalBranding,
+    });
+    notify(`Informe individual PDF de ${student.name} descargado.`);
+  };
+
   const handleRemoveStudent = (studentId: string) => {
     if (!activeCourse) return;
     onUpdateCourse({
@@ -254,38 +286,58 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         <div className="inline-flex w-fit flex-wrap items-center rounded-2xl bg-[#F4F5F7] p-1">
           {(
             [
-              ['students', isCoachMode ? 'Atletas y Tests' : 'Notas'],
-              ['indicators', 'Indicadores'],
-              ['schedule', isCoachMode ? 'Entrenamientos' : 'Horarios'],
-              ['exams', isCoachMode ? 'Tests y Partidos' : 'Evaluaciones'],
+              ['students', isCoachMode ? 'Atletas y Nómina' : 'Nómina y Notas', false, false],
+              ['fitness', 'Pruebas Físicas', false, !caps.canUseFitnessBattery],
+              ['indicators', 'Indicadores', !caps.canUseCoursesAndGrades, false],
+              ['schedule', isCoachMode ? 'Entrenamientos' : 'Horarios', !caps.canUseCoursesAndGrades, false],
+              ['exams', isCoachMode ? 'Tests y Partidos' : 'Evaluaciones', !caps.canUseCoursesAndGrades, false],
             ] as const
-          ).map(([tabKey, label]) => (
+          ).map(([tabKey, label, needsPlus, needsPro]) => (
             <button
               key={tabKey}
               type="button"
+              data-testid={`courses-tab-${tabKey}`}
               onClick={() => setInnerTab(tabKey)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                 innerTab === tabKey
                   ? 'bg-[#111214] text-white shadow-xs'
                   : 'text-[#6B7280] hover:text-[#111214]'
               }`}
             >
-              {label}
+              {tabKey === 'fitness' && <Activity className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span>{label}</span>
+              {needsPro && (
+                <span className="rounded bg-[#E8EE63] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#111214]">
+                  PRO
+                </span>
+              )}
+              {needsPlus && (
+                <Lock className="h-3 w-3 opacity-60" aria-hidden="true" />
+              )}
             </button>
           ))}
         </div>
 
-        {/* Right Actions: Export PDF / Excel + New Course */}
+        {/* Right Actions: Import Excel/CSV + Export PDF / Excel + New Course */}
         <div className="flex flex-wrap items-center gap-2">
           {activeCourse && (
             <>
+              <button
+                type="button"
+                data-testid="open-roster-import-btn"
+                onClick={() => setShowImportModal(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#E8EE63] px-3.5 py-2 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                Importar Excel/CSV
+              </button>
               <button
                 type="button"
                 onClick={() => exportCourseGradesToPDF(activeCourse, institutionalBranding)}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
-                PDF
+                PDF Curso
               </button>
               <button
                 type="button"
@@ -534,16 +586,27 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                       </span>
                                     ))
                                   )}
-                                  <button
-                                    type="button"
-                                    onClick={() => setGradeStudentId(isAddingHere ? null : st.id)}
-                                    title={`Agregar calificación a ${st.name}`}
-                                    aria-label={`Agregar nota a ${st.name}`}
-                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#111214] hover:border-[#111214] transition-colors"
-                                  >
-                                    <span>+ Nota</span>
-                                    <ChevronRight className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
-                                  </button>
+                                  {caps.canUseCoursesAndGrades ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setGradeStudentId(isAddingHere ? null : st.id)}
+                                      title={`Agregar calificación a ${st.name}`}
+                                      aria-label={`Agregar nota a ${st.name}`}
+                                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#111214] hover:border-[#111214] transition-colors"
+                                    >
+                                      <span>+ Nota</span>
+                                      <ChevronRight className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenPricing?.()}
+                                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F4F5F7] px-2.5 text-[11px] font-semibold text-[#525866] hover:bg-[#E8EAEE]"
+                                    >
+                                      <Lock className="h-3 w-3" aria-hidden="true" />
+                                      <span>Libro Plus</span>
+                                    </button>
+                                  )}
                                 </div>
                               </td>
 
@@ -562,17 +625,29 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                               </td>
 
                               <td className="py-4 pl-3 pr-5 align-middle text-right whitespace-nowrap">
-                                <span className="mr-3 font-mono text-[11px] text-[#6B7280] tabular-nums">
-                                  {st.attendancePct}%
-                                </span>
-                                <button
-                                  type="button"
-                                  aria-label={`Eliminar estudiante ${st.name}`}
-                                  onClick={() => handleRemoveStudent(st.id)}
-                                  className="text-[#9CA3AF] hover:text-[#B84A47] font-medium"
-                                >
-                                  Quitar
-                                </button>
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  <span className="font-mono text-[11px] text-[#6B7280] tabular-nums">
+                                    {st.attendancePct}%
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleExportStudentReport(st)}
+                                    title={`Descargar informe PDF individual de ${st.name}`}
+                                    aria-label={`Informe PDF de ${st.name}`}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:border-[#111214] transition-colors"
+                                  >
+                                    <FileText className="h-3 w-3 text-[#503BB0]" aria-hidden="true" />
+                                    <span>Informe PDF</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Eliminar estudiante ${st.name}`}
+                                    onClick={() => handleRemoveStudent(st.id)}
+                                    className="text-[#9CA3AF] hover:text-[#B84A47] font-medium"
+                                  >
+                                    Quitar
+                                  </button>
+                                </div>
                               </td>
                             </tr>
 
@@ -691,8 +766,41 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             </div>
           )}
 
+          {/* TAB 1.5: PHYSICAL FITNESS BATTERY (PRO ONLY) */}
+          {innerTab === 'fitness' && (
+            <FitnessBatteryPanel
+              course={activeCourse}
+              canUseFitnessBattery={caps.canUseFitnessBattery}
+              onUpdateCourse={onUpdateCourse}
+              onOpenPricing={() => onOpenPricing?.()}
+              onNotify={notify}
+            />
+          )}
+
           {/* TAB 2: AUTOMATIC EVALUATION INDICATORS (PLUS & PRO) */}
-          {innerTab === 'indicators' && courseIndicators && (
+          {innerTab === 'indicators' && !caps.canUseCoursesAndGrades && (
+            <div className="rounded-[26px] border border-[#E5E7EB] bg-[#FAFBFD] p-8 text-center space-y-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+                <Crown className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h3 className="font-display text-lg font-bold text-[#111214]">
+                Indicadores automáticos disponibles desde Plan Plus
+              </h3>
+              <p className="mx-auto max-w-md text-xs text-[#6B7280]">
+                En Plan Base Gratis ya puedes importar tus listas desde Excel/CSV y descargar informes individuales PDF. Activa Plus o PRO para llevar notas 1,0–7,0 y analítica por curso.
+              </p>
+              {onOpenPricing && (
+                <button
+                  type="button"
+                  onClick={onOpenPricing}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:opacity-90"
+                >
+                  Ver planes Plus y PRO
+                </button>
+              )}
+            </div>
+          )}
+          {innerTab === 'indicators' && caps.canUseCoursesAndGrades && courseIndicators && (
             <div data-testid="evaluation-indicators-panel" className="space-y-5">
               {/* 4 Clean Unboxed KPI Metrics */}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -907,7 +1015,29 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           )}
 
           {/* TAB 3: COURSE SCHEDULE */}
-          {innerTab === 'schedule' && (
+          {innerTab === 'schedule' && !caps.canUseCoursesAndGrades && (
+            <div className="rounded-[26px] border border-[#E5E7EB] bg-[#FAFBFD] p-8 text-center space-y-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+                <Crown className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h3 className="font-display text-lg font-bold text-[#111214]">
+                Horarios recurrentes disponibles desde Plan Plus
+              </h3>
+              <p className="mx-auto max-w-md text-xs text-[#6B7280]">
+                Vincula bloques semanales de cada curso con tu calendario docente al activar Plan Plus o PRO.
+              </p>
+              {onOpenPricing && (
+                <button
+                  type="button"
+                  onClick={onOpenPricing}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:opacity-90"
+                >
+                  Ver planes Plus y PRO
+                </button>
+              )}
+            </div>
+          )}
+          {innerTab === 'schedule' && caps.canUseCoursesAndGrades && (
             <div className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-5">
               <form
                 onSubmit={handleAddScheduleSlot}
@@ -1004,8 +1134,30 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             </div>
           )}
 
-          {/* TAB 3: EXAMS & CALENDAR REMINDERS */}
-          {innerTab === 'exams' && (
+          {/* TAB 4: EXAMS & CALENDAR REMINDERS */}
+          {innerTab === 'exams' && !caps.canUseCoursesAndGrades && (
+            <div className="rounded-[26px] border border-[#E5E7EB] bg-[#FAFBFD] p-8 text-center space-y-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+                <Crown className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h3 className="font-display text-lg font-bold text-[#111214]">
+                Programación de evaluaciones disponible desde Plan Plus
+              </h3>
+              <p className="mx-auto max-w-md text-xs text-[#6B7280]">
+                Agenda pruebas prácticas con recordatorios automáticos en tu calendario al activar Plan Plus o PRO.
+              </p>
+              {onOpenPricing && (
+                <button
+                  type="button"
+                  onClick={onOpenPricing}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:opacity-90"
+                >
+                  Ver planes Plus y PRO
+                </button>
+              )}
+            </div>
+          )}
+          {innerTab === 'exams' && caps.canUseCoursesAndGrades && (
             <div className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-5">
               <form
                 onSubmit={handleCreateExam}
@@ -1111,6 +1263,16 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {activeCourse && (
+        <RosterImportModal
+          open={showImportModal}
+          courseName={activeCourse.name}
+          existingStudents={activeCourse.students}
+          onClose={() => setShowImportModal(false)}
+          onImportStudents={handleImportStudents}
+        />
       )}
     </div>
   );

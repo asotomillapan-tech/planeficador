@@ -324,7 +324,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                   Documentos Ministeriales de Referencia (Sala Cuna a IV° Medio)
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
-                  Toda la clasificación de niveles, OA y revisiones con Google Gemini se basa en estos marcos curriculares. Descarga cada compendio en PDF listo para consulta offline o agrega notas propias de tu establecimiento.
+                  Toda la clasificación de niveles, OA y revisiones pedagógicas se basa en estos marcos curriculares. Descarga cada compendio en PDF listo para consulta offline o agrega notas propias de tu establecimiento.
                 </p>
               </div>
             </div>

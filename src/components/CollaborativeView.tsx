@@ -3,11 +3,14 @@ import {
   Check,
   Download,
   FolderPlus,
+  History,
   MessageSquare,
+  MessageSquareText,
   Pin,
   Plus,
   RefreshCw,
   Reply,
+  RotateCcw,
   Search,
   Send,
   Sparkles,
@@ -19,9 +22,12 @@ import { CURRICULUM_OAS } from '../data/curriculum';
 import {
   CollabChatMessage,
   CollabInvitation,
+  CollabPlanVersion,
   CollabPresenceMember,
   CollabReactionEmoji,
   CollabRoom,
+  CollabSectionComment,
+  CollabSectionKey,
   FriendConnection,
   InstitutionalBranding,
   LessonPlan,
@@ -36,6 +42,15 @@ import {
   generateLocalAutocomplete,
 } from '../utils/localPedagogicalEngine';
 import {
+  countOpenCommentsBySection,
+} from '../utils/collabEnhancementsLogic';
+import {
+  MentionCandidate,
+  filterMentionCandidates,
+  findActiveMentionQuery,
+  insertMentionAtCursor,
+} from '../utils/mentionsLogic';
+import {
   formatTypingUsersLabel,
   getRemotePresencePeers,
 } from '../utils/realtimeCollabLogic';
@@ -44,6 +59,9 @@ import {
   filterCollabMessages,
   getDisplayFirstName,
 } from '../utils/socialLogic';
+import { CollabSectionCommentsDrawer } from './CollabSectionCommentsDrawer';
+import { CollabVersionHistoryPanel } from './CollabVersionHistoryPanel';
+import { MentionSuggestionsPopover, MentionText } from './MentionHelpers';
 import { PlanAiAssistantPanel } from './PlanAiAssistantPanel';
 import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
 import { UserAvatar } from './UserAvatar';
@@ -60,14 +78,29 @@ interface CollaborativeViewProps {
   outgoingCollabInvites?: CollabInvitation[];
   roomPresence?: CollabPresenceMember[];
   realtimeStatus?: RealtimeConnectionState;
+  roomVersions?: CollabPlanVersion[];
+  roomVersionsLoading?: boolean;
+  roomSectionComments?: CollabSectionComment[];
+  focusSectionSignal?: string | null;
+  onClearFocusSectionSignal?: () => void;
   onSelectRoom: (roomId: string) => void;
   onCreateRoom: (title: string, collaboratorIds: string[]) => void;
   onUpdateRoomPlan: (
     roomId: string,
     updatedPlan: LessonPlan,
     sectionChanged: string,
-    changedFields?: Partial<LessonPlan>
+    changedFields?: Partial<LessonPlan>,
+    options?: { createSnapshot?: boolean; snapshotLabel?: string }
   ) => void;
+  onSaveVersionCheckpoint?: (roomId: string, label: string) => Promise<void>;
+  onRestoreVersion?: (roomId: string, versionId: string) => Promise<void>;
+  onAddSectionComment?: (roomId: string, sectionKey: CollabSectionKey, text: string) => Promise<void>;
+  onToggleResolveSectionComment?: (
+    roomId: string,
+    commentId: string,
+    nextResolved: boolean
+  ) => Promise<void>;
+  onDeleteSectionComment?: (roomId: string, commentId: string) => Promise<void>;
   onToggleRoomMember: (roomId: string, friendId: string) => void;
   onInviteToRoom?: (roomId: string, friendId: string) => Promise<void>;
   onRespondCollabInvite?: (
@@ -114,11 +147,15 @@ const QUICK_PROMPTS = [
 ];
 
 const SECTION_TO_FIELD_ID: Record<string, string> = {
+  objetivoclase: 'collab-obj',
+  objetivo: 'collab-obj',
   inicio: 'collab-inicio',
   desarrollo: 'collab-desarrollo',
   cierre: 'collab-cierre',
   evaluacion: 'collab-eval',
   evaluación: 'collab-eval',
+  adaptacionesdua: 'collab-dua',
+  dua: 'collab-dua',
 };
 
 export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
@@ -133,9 +170,19 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   outgoingCollabInvites = [],
   roomPresence = [],
   realtimeStatus = 'connected',
+  roomVersions = [],
+  roomVersionsLoading = false,
+  roomSectionComments = [],
+  focusSectionSignal = null,
+  onClearFocusSectionSignal,
   onSelectRoom,
   onCreateRoom,
   onUpdateRoomPlan,
+  onSaveVersionCheckpoint,
+  onRestoreVersion,
+  onAddSectionComment,
+  onToggleResolveSectionComment,
+  onDeleteSectionComment,
   onToggleRoomMember,
   onInviteToRoom,
   onRespondCollabInvite,
@@ -155,15 +202,19 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
   const [newRoomError, setNewRoomError] = useState('');
 
-  const [rightPaneTab, setRightPaneTab] = useState<'chat' | 'ai'>('chat');
+  const [rightPaneTab, setRightPaneTab] = useState<'chat' | 'ai' | 'history'>('chat');
+  const [openCommentSection, setOpenCommentSection] = useState<CollabSectionKey | null>(null);
   const [autocompleteEnabled, setAutocompleteEnabled] = useState(true);
   const [chatText, setChatText] = useState('');
+  const [chatCursorPos, setChatCursorPos] = useState(0);
+  const [chatMentionIdx, setChatMentionIdx] = useState(0);
   const [chatTag, setChatTag] = useState<string>('General');
   const [chatFilter, setChatFilter] = useState<string>('all');
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState('');
   const [replyingTo, setReplyingTo] = useState<CollabChatMessage | null>(null);
   const [syncingChat, setSyncingChat] = useState(false);
+  const [undoingVersion, setUndoingVersion] = useState(false);
   const [highlightedField, setHighlightedField] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState(false);
   const [showMembersPicker, setShowMembersPicker] = useState(false);
@@ -246,11 +297,71 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     [activeRoom, chatFilter, chatSearchQuery]
   );
 
+  const openCommentsCounts = useMemo(
+    () => countOpenCommentsBySection(roomSectionComments),
+    [roomSectionComments]
+  );
+
+  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
+    const list: MentionCandidate[] = [];
+    for (const f of friends) {
+      if (f.id === profile.id) continue;
+      if (
+        !activeRoom ||
+        activeRoom.collaboratorIds.includes(f.id) ||
+        activeRoom.ownerId === f.id ||
+        f.status === 'connected'
+      ) {
+        list.push({
+          id: f.id,
+          name: f.name,
+          handle: f.handle,
+          avatarInitials: f.avatarInitials,
+          avatarColor: f.avatarColor,
+          avatarUrl: f.avatarUrl,
+        });
+      }
+    }
+    return list;
+  }, [friends, profile.id, activeRoom]);
+
+  const activeChatMention = useMemo(
+    () => findActiveMentionQuery(chatText, chatCursorPos),
+    [chatText, chatCursorPos]
+  );
+
+  const filteredChatMentions = useMemo(
+    () => (activeChatMention ? filterMentionCandidates(mentionCandidates, activeChatMention.query, 5) : []),
+    [activeChatMention, mentionCandidates]
+  );
+
+  // Jump to referenced section when arriving from a notification (@mention or inline review note)
+  useEffect(() => {
+    if (!focusSectionSignal) return;
+    const normalized = focusSectionSignal.trim();
+    if (
+      normalized === 'objetivoClase' ||
+      normalized === 'inicio' ||
+      normalized === 'desarrollo' ||
+      normalized === 'cierre' ||
+      normalized === 'evaluacion' ||
+      normalized === 'adaptacionesDUA'
+    ) {
+      setOpenCommentSection(normalized);
+    }
+    const timer = window.setTimeout(() => {
+      handleJumpToSection(normalized);
+      onClearFocusSectionSignal?.();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusSectionSignal]);
+
   // Reset reply & filter when switching rooms
   useEffect(() => {
     setReplyingTo(null);
     setChatFilter('all');
     setChatSearchQuery('');
+    setOpenCommentSection(null);
     prevMsgCountRef.current = activeRoom?.messages.length ?? 0;
   }, [activeRoom?.id]);
 
@@ -385,11 +496,84 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     submitChatMessage();
   };
 
+  const handleSelectChatMention = (candidate: MentionCandidate) => {
+    if (!activeChatMention) return;
+    const { nextText, nextCursor } = insertMentionAtCursor(
+      chatText,
+      activeChatMention.startIndex,
+      activeChatMention.endIndex,
+      candidate.handle
+    );
+    setChatText(nextText);
+    setChatCursorPos(nextCursor);
+    setChatMentionIdx(0);
+    requestAnimationFrame(() => {
+      if (chatInputRef.current) {
+        chatInputRef.current.focus();
+        chatInputRef.current.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
+
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (filteredChatMentions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setChatMentionIdx((i) => (i + 1) % filteredChatMentions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setChatMentionIdx((i) => (i - 1 + filteredChatMentions.length) % filteredChatMentions.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        handleSelectChatMention(filteredChatMentions[chatMentionIdx] || filteredChatMentions[0]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setChatMentionIdx(0);
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submitChatMessage();
     }
+  };
+
+  const handleQuickUndo = async () => {
+    if (!activeRoom || !onRestoreVersion || roomVersions.length === 0 || undoingVersion) return;
+    setUndoingVersion(true);
+    try {
+      await onRestoreVersion(activeRoom.id, roomVersions[0].id);
+    } finally {
+      setUndoingVersion(false);
+    }
+  };
+
+  const renderSectionCommentButton = (sectionKey: CollabSectionKey) => {
+    if (!onAddSectionComment) return null;
+    const openCount = openCommentsCounts[sectionKey] || 0;
+    const isOpen = openCommentSection === sectionKey;
+    return (
+      <button
+        type="button"
+        data-testid={`section-comment-toggle-${sectionKey}`}
+        onClick={() => setOpenCommentSection(isOpen ? null : sectionKey)}
+        className={`ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap ${
+          isOpen
+            ? 'bg-[#111214] text-[#E8EE63]'
+            : openCount > 0
+            ? 'bg-[#F3F0FF] text-[#503BB0] hover:bg-[#E7E0FE]'
+            : 'text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214]'
+        }`}
+      >
+        <MessageSquareText className="h-3 w-3" aria-hidden="true" />
+        <span>Notas{openCount > 0 ? ` (${openCount})` : ''}</span>
+      </button>
+    );
   };
 
   const handlePlanChange = (field: keyof LessonPlan, value: string, label: string) => {
@@ -682,7 +866,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   type="button"
                   data-testid="collab-autocomplete-toggle"
                   onClick={() => setAutocompleteEnabled((prev) => !prev)}
-                  title="Autocompletado local en vivo (0 tokens)"
+                  title="Asistente de escritura pedagógico"
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                     autocompleteEnabled
                       ? 'bg-[#F3F0FF] text-[#503BB0] border border-[#DDD5FE]'
@@ -692,6 +876,19 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>IA {autocompleteEnabled ? 'ON' : 'OFF'}</span>
                 </button>
+                {onRestoreVersion && roomVersions.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="collab-quick-undo-btn"
+                    disabled={undoingVersion}
+                    onClick={() => void handleQuickUndo()}
+                    title={`Deshacer y volver a "${roomVersions[0].label}"`}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{undoingVersion ? 'Deshaciendo...' : 'Deshacer'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowMembersPicker((prev) => !prev)}
@@ -839,15 +1036,20 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 onFocusCapture={() => handleFieldFocus('objetivoClase')}
                 onBlurCapture={handleFieldBlur}
                 className={
-                  peersByField.has('objetivoClase')
+                  highlightedField === 'collab-obj'
+                    ? 'rounded-2xl ring-2 ring-[#E8EE63]'
+                    : peersByField.has('objetivoClase')
                     ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
                     : ''
                 }
               >
-                <label htmlFor="collab-obj" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
-                  <span>Objetivo de la clase</span>
-                  {renderFieldPeerHint('objetivoClase')}
-                </label>
+                <div className="flex items-center gap-1">
+                  <label htmlFor="collab-obj" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Objetivo de la clase</span>
+                    {renderFieldPeerHint('objetivoClase')}
+                  </label>
+                  {renderSectionCommentButton('objetivoClase')}
+                </div>
                 <SmartAutocompleteTextarea
                   id="collab-obj"
                   fieldName="objetivoClase"
@@ -861,6 +1063,28 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   geminiAuthorized={true}
                   requestSuggestion={requestLocalAutocomplete}
                 />
+                {onAddSectionComment && (
+                  <CollabSectionCommentsDrawer
+                    sectionKey="objetivoClase"
+                    comments={roomSectionComments.filter((c) => c.sectionKey === 'objetivoClase')}
+                    currentUserId={profile.id}
+                    isRoomOwner={activeRoom.ownerId === profile.id}
+                    isOpen={openCommentSection === 'objetivoClase'}
+                    mentionCandidates={mentionCandidates}
+                    onToggleOpen={() => setOpenCommentSection(null)}
+                    onAddComment={(sk, txt) => onAddSectionComment(activeRoom.id, sk, txt)}
+                    onToggleResolve={(cid, res) =>
+                      onToggleResolveSectionComment
+                        ? onToggleResolveSectionComment(activeRoom.id, cid, res)
+                        : Promise.resolve()
+                    }
+                    onDeleteComment={(cid) =>
+                      onDeleteSectionComment
+                        ? onDeleteSectionComment(activeRoom.id, cid)
+                        : Promise.resolve()
+                    }
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -875,10 +1099,13 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                       : ''
                   }
                 >
-                  <label htmlFor="collab-inicio" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
-                    <span>Inicio</span>
-                    {renderFieldPeerHint('inicio')}
-                  </label>
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="collab-inicio" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                      <span>Inicio</span>
+                      {renderFieldPeerHint('inicio')}
+                    </label>
+                    {renderSectionCommentButton('inicio')}
+                  </div>
                   <SmartAutocompleteTextarea
                     id="collab-inicio"
                     fieldName="inicio"
@@ -892,6 +1119,28 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     geminiAuthorized={true}
                     requestSuggestion={requestLocalAutocomplete}
                   />
+                  {onAddSectionComment && (
+                    <CollabSectionCommentsDrawer
+                      sectionKey="inicio"
+                      comments={roomSectionComments.filter((c) => c.sectionKey === 'inicio')}
+                      currentUserId={profile.id}
+                      isRoomOwner={activeRoom.ownerId === profile.id}
+                      isOpen={openCommentSection === 'inicio'}
+                      mentionCandidates={mentionCandidates}
+                      onToggleOpen={() => setOpenCommentSection(null)}
+                      onAddComment={(sk, txt) => onAddSectionComment(activeRoom.id, sk, txt)}
+                      onToggleResolve={(cid, res) =>
+                        onToggleResolveSectionComment
+                          ? onToggleResolveSectionComment(activeRoom.id, cid, res)
+                          : Promise.resolve()
+                      }
+                      onDeleteComment={(cid) =>
+                        onDeleteSectionComment
+                          ? onDeleteSectionComment(activeRoom.id, cid)
+                          : Promise.resolve()
+                      }
+                    />
+                  )}
                 </div>
                 <div
                   onFocusCapture={() => handleFieldFocus('cierre')}
@@ -904,10 +1153,13 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                       : ''
                   }
                 >
-                  <label htmlFor="collab-cierre" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
-                    <span>Cierre</span>
-                    {renderFieldPeerHint('cierre')}
-                  </label>
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="collab-cierre" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                      <span>Cierre</span>
+                      {renderFieldPeerHint('cierre')}
+                    </label>
+                    {renderSectionCommentButton('cierre')}
+                  </div>
                   <SmartAutocompleteTextarea
                     id="collab-cierre"
                     fieldName="cierre"
@@ -921,6 +1173,28 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     geminiAuthorized={true}
                     requestSuggestion={requestLocalAutocomplete}
                   />
+                  {onAddSectionComment && (
+                    <CollabSectionCommentsDrawer
+                      sectionKey="cierre"
+                      comments={roomSectionComments.filter((c) => c.sectionKey === 'cierre')}
+                      currentUserId={profile.id}
+                      isRoomOwner={activeRoom.ownerId === profile.id}
+                      isOpen={openCommentSection === 'cierre'}
+                      mentionCandidates={mentionCandidates}
+                      onToggleOpen={() => setOpenCommentSection(null)}
+                      onAddComment={(sk, txt) => onAddSectionComment(activeRoom.id, sk, txt)}
+                      onToggleResolve={(cid, res) =>
+                        onToggleResolveSectionComment
+                          ? onToggleResolveSectionComment(activeRoom.id, cid, res)
+                          : Promise.resolve()
+                      }
+                      onDeleteComment={(cid) =>
+                        onDeleteSectionComment
+                          ? onDeleteSectionComment(activeRoom.id, cid)
+                          : Promise.resolve()
+                      }
+                    />
+                  )}
                 </div>
               </div>
 
@@ -935,10 +1209,13 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     : ''
                 }
               >
-                <label htmlFor="collab-desarrollo" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
-                  <span>Desarrollo</span>
-                  {renderFieldPeerHint('desarrollo')}
-                </label>
+                <div className="flex items-center gap-1">
+                  <label htmlFor="collab-desarrollo" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                    <span>Desarrollo</span>
+                    {renderFieldPeerHint('desarrollo')}
+                  </label>
+                  {renderSectionCommentButton('desarrollo')}
+                </div>
                 <SmartAutocompleteTextarea
                   id="collab-desarrollo"
                   fieldName="desarrollo"
@@ -952,6 +1229,28 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   geminiAuthorized={true}
                   requestSuggestion={requestLocalAutocomplete}
                 />
+                {onAddSectionComment && (
+                  <CollabSectionCommentsDrawer
+                    sectionKey="desarrollo"
+                    comments={roomSectionComments.filter((c) => c.sectionKey === 'desarrollo')}
+                    currentUserId={profile.id}
+                    isRoomOwner={activeRoom.ownerId === profile.id}
+                    isOpen={openCommentSection === 'desarrollo'}
+                    mentionCandidates={mentionCandidates}
+                    onToggleOpen={() => setOpenCommentSection(null)}
+                    onAddComment={(sk, txt) => onAddSectionComment(activeRoom.id, sk, txt)}
+                    onToggleResolve={(cid, res) =>
+                      onToggleResolveSectionComment
+                        ? onToggleResolveSectionComment(activeRoom.id, cid, res)
+                        : Promise.resolve()
+                    }
+                    onDeleteComment={(cid) =>
+                      onDeleteSectionComment
+                        ? onDeleteSectionComment(activeRoom.id, cid)
+                        : Promise.resolve()
+                    }
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -966,10 +1265,13 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                       : ''
                   }
                 >
-                  <label htmlFor="collab-eval" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
-                    <span>Evaluación</span>
-                    {renderFieldPeerHint('evaluacion')}
-                  </label>
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="collab-eval" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                      <span>Evaluación</span>
+                      {renderFieldPeerHint('evaluacion')}
+                    </label>
+                    {renderSectionCommentButton('evaluacion')}
+                  </div>
                   <SmartAutocompleteTextarea
                     id="collab-eval"
                     fieldName="evaluacion"
@@ -983,20 +1285,47 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     geminiAuthorized={true}
                     requestSuggestion={requestLocalAutocomplete}
                   />
+                  {onAddSectionComment && (
+                    <CollabSectionCommentsDrawer
+                      sectionKey="evaluacion"
+                      comments={roomSectionComments.filter((c) => c.sectionKey === 'evaluacion')}
+                      currentUserId={profile.id}
+                      isRoomOwner={activeRoom.ownerId === profile.id}
+                      isOpen={openCommentSection === 'evaluacion'}
+                      mentionCandidates={mentionCandidates}
+                      onToggleOpen={() => setOpenCommentSection(null)}
+                      onAddComment={(sk, txt) => onAddSectionComment(activeRoom.id, sk, txt)}
+                      onToggleResolve={(cid, res) =>
+                        onToggleResolveSectionComment
+                          ? onToggleResolveSectionComment(activeRoom.id, cid, res)
+                          : Promise.resolve()
+                      }
+                      onDeleteComment={(cid) =>
+                        onDeleteSectionComment
+                          ? onDeleteSectionComment(activeRoom.id, cid)
+                          : Promise.resolve()
+                      }
+                    />
+                  )}
                 </div>
                 <div
                   onFocusCapture={() => handleFieldFocus('adaptacionesDUA')}
                   onBlurCapture={handleFieldBlur}
                   className={
-                    peersByField.has('adaptacionesDUA')
+                    highlightedField === 'collab-dua'
+                      ? 'rounded-2xl ring-2 ring-[#E8EE63]'
+                      : peersByField.has('adaptacionesDUA')
                       ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1 -m-1'
                       : ''
                   }
                 >
-                  <label htmlFor="collab-dua" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
-                    <span>Inclusión / DUA</span>
-                    {renderFieldPeerHint('adaptacionesDUA')}
-                  </label>
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="collab-dua" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
+                      <span>Inclusión / DUA</span>
+                      {renderFieldPeerHint('adaptacionesDUA')}
+                    </label>
+                    {renderSectionCommentButton('adaptacionesDUA')}
+                  </div>
                   <SmartAutocompleteTextarea
                     id="collab-dua"
                     fieldName="adaptacionesDUA"
@@ -1010,6 +1339,28 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     geminiAuthorized={true}
                     requestSuggestion={requestLocalAutocomplete}
                   />
+                  {onAddSectionComment && (
+                    <CollabSectionCommentsDrawer
+                      sectionKey="adaptacionesDUA"
+                      comments={roomSectionComments.filter((c) => c.sectionKey === 'adaptacionesDUA')}
+                      currentUserId={profile.id}
+                      isRoomOwner={activeRoom.ownerId === profile.id}
+                      isOpen={openCommentSection === 'adaptacionesDUA'}
+                      mentionCandidates={mentionCandidates}
+                      onToggleOpen={() => setOpenCommentSection(null)}
+                      onAddComment={(sk, txt) => onAddSectionComment(activeRoom.id, sk, txt)}
+                      onToggleResolve={(cid, res) =>
+                        onToggleResolveSectionComment
+                          ? onToggleResolveSectionComment(activeRoom.id, cid, res)
+                          : Promise.resolve()
+                      }
+                      onDeleteComment={(cid) =>
+                        onDeleteSectionComment
+                          ? onDeleteSectionComment(activeRoom.id, cid)
+                          : Promise.resolve()
+                      }
+                    />
+                  )}
                 </div>
               </div>
             </div>
@@ -1017,14 +1368,14 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
 
           {/* RIGHT: Team Chat + Collaborative AI Assistant Pane */}
           <aside className="lg:col-span-5 flex flex-col rounded-[30px] bg-[#F6F7F9] border border-[#ECEEF2] overflow-hidden lg:sticky lg:top-20">
-            {/* Top Mode Switcher: Chat del equipo vs Asistente IA */}
+            {/* Top Mode Switcher: Chat vs Asistente IA vs Historial */}
             <div className="border-b border-[#E6E8EE] bg-white px-3 pt-3 pb-2.5">
-              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
+              <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
                 <button
                   type="button"
                   data-testid="collab-pane-chat-tab"
                   onClick={() => setRightPaneTab('chat')}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                     rightPaneTab === 'chat'
                       ? 'bg-[#111214] text-white shadow-xs'
                       : 'text-[#525866] hover:text-[#111214]'
@@ -1032,13 +1383,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 >
                   <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Chat</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                      rightPaneTab === 'chat'
-                        ? 'bg-white/15 text-[#E8EE63]'
-                        : 'bg-white text-[#525866]'
-                    }`}
-                  >
+                  <span className="font-mono text-[10px] opacity-80 tabular-nums">
                     {activeRoom.messages.length}
                   </span>
                 </button>
@@ -1046,23 +1391,35 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   type="button"
                   data-testid="collab-pane-ai-tab"
                   onClick={() => setRightPaneTab('ai')}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                     rightPaneTab === 'ai'
                       ? 'bg-[#111214] text-[#E8EE63] shadow-xs'
                       : 'text-[#525866] hover:text-[#111214]'
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Asistente IA</span>
+                  <span>IA</span>
                   {activeRoomLocalScore !== null && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                        rightPaneTab === 'ai'
-                          ? 'bg-[#E8EE63] text-[#111214]'
-                          : 'bg-white text-[#111214]'
-                      }`}
-                    >
+                    <span className="font-mono text-[10px] opacity-85 tabular-nums">
                       {activeRoomLocalScore}%
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-testid="collab-pane-history-tab"
+                  onClick={() => setRightPaneTab('history')}
+                  className={`inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                    rightPaneTab === 'history'
+                      ? 'bg-[#111214] text-white shadow-xs'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Historial</span>
+                  {roomVersions.length > 0 && (
+                    <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                      {roomVersions.length}
                     </span>
                   )}
                 </button>
@@ -1075,7 +1432,10 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 roleMode={roleMode}
                 subscriptionTier={subscriptionTier}
                 onApplyPlanUpdate={(updatedPlan, sectionChanged) =>
-                  onUpdateRoomPlan(activeRoom.id, updatedPlan, sectionChanged)
+                  onUpdateRoomPlan(activeRoom.id, updatedPlan, sectionChanged, undefined, {
+                    createSnapshot: true,
+                    snapshotLabel: `Mejora IA · ${sectionChanged}`,
+                  })
                 }
                 onShareInsightToChat={(summaryText, sectionTag) => {
                   onSendMessage(activeRoom.id, summaryText, sectionTag, null);
@@ -1083,6 +1443,24 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 }}
                 onOpenPricing={onOpenPricing}
               />
+            ) : rightPaneTab === 'history' ? (
+              <div className="p-4 flex flex-1 flex-col min-h-[420px] max-h-[600px]">
+                <CollabVersionHistoryPanel
+                  versions={roomVersions}
+                  currentPlan={activeRoom.plan}
+                  loading={roomVersionsLoading}
+                  onSaveCheckpoint={(label) =>
+                    onSaveVersionCheckpoint
+                      ? onSaveVersionCheckpoint(activeRoom.id, label)
+                      : Promise.resolve()
+                  }
+                  onRestoreVersion={(verId) =>
+                    onRestoreVersion
+                      ? onRestoreVersion(activeRoom.id, verId)
+                      : Promise.resolve()
+                  }
+                />
+              </div>
             ) : (
               <>
             {/* Chat Header */}
@@ -1328,7 +1706,9 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                             </div>
                           )}
 
-                          <p className="leading-relaxed whitespace-pre-line break-words">{msg.text}</p>
+                          <p className="leading-relaxed whitespace-pre-line break-words">
+                            <MentionText text={msg.text} onDarkBg={isMine} />
+                          </p>
 
                           {/* Existing Reactions Chips */}
                           {reactionEntries.length > 0 && (
@@ -1509,7 +1889,14 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 </p>
               )}
 
-              <div className="flex items-end gap-2">
+              <div className="relative flex items-end gap-2">
+                {filteredChatMentions.length > 0 && (
+                  <MentionSuggestionsPopover
+                    candidates={filteredChatMentions}
+                    activeIndex={chatMentionIdx}
+                    onSelect={handleSelectChatMention}
+                  />
+                )}
                 <label htmlFor="collab-chat-input" className="sr-only">
                   Mensaje al equipo
                 </label>
@@ -1518,10 +1905,15 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   id="collab-chat-input"
                   rows={1}
                   value={chatText}
-                  onChange={(e) => handleChatTextChange(e.target.value)}
+                  onChange={(e) => {
+                    handleChatTextChange(e.target.value);
+                    setChatCursorPos(e.target.selectionStart ?? e.target.value.length);
+                    setChatMentionIdx(0);
+                  }}
+                  onKeyUp={(e) => setChatCursorPos(e.currentTarget.selectionStart ?? chatText.length)}
                   onBlur={emitTypingStop}
                   onKeyDown={handleComposerKeyDown}
-                  placeholder="Escribe un acuerdo o sugerencia... (Enter envía)"
+                  placeholder="Escribe un acuerdo o menciona con @colega... (Enter envía)"
                   className="flex-1 resize-none rounded-2xl border border-[#E5E7EB] bg-[#F6F7F9] px-3.5 py-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none max-h-28"
                 />
                 <button

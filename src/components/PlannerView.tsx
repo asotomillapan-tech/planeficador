@@ -19,6 +19,7 @@ import {
   Save,
   ShieldCheck,
   Sparkles,
+  Timer,
   Trash2,
   Wand2,
   X,
@@ -88,6 +89,7 @@ interface PlannerViewProps {
   onSaveTemplate: (template: PlanTemplate) => void;
   onOpenCurriculumSearch: () => void;
   onOpenPricing: () => void;
+  onLaunchLiveCourtMode?: (plan: LessonPlan) => void;
   onNotify?: (tone: 'success' | 'info' | 'error', message: string) => void;
 }
 
@@ -104,6 +106,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onSaveTemplate,
   onOpenCurriculumSearch,
   onOpenPricing,
+  onLaunchLiveCourtMode,
   onNotify,
 }) => {
   const [draft, setDraft] = useState<LessonPlan>(activePlan);
@@ -262,8 +265,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const handleApplyLocalSuggestion = (suggestion: LocalPedagogicalSuggestion) => {
     setDraft((prev) => applyLocalSuggestionToPlan(prev, suggestion));
-    setSaveMessage(`Mejora aplicada en "${suggestion.fieldLabel}" (0 tokens).`);
-    onNotify?.('success', `Sugerencia local aplicada en ${suggestion.fieldLabel}.`);
+    setSaveMessage(`Mejora aplicada en "${suggestion.fieldLabel}".`);
+    onNotify?.('success', `Sugerencia aplicada en ${suggestion.fieldLabel}.`);
     window.setTimeout(() => setSaveMessage(''), 2400);
   };
 
@@ -299,8 +302,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           if (res.usage) setAiTokenUsage(res.usage);
           setLastGeminiCostNote(
             res.cached
-              ? 'Pulso IA servido desde caché (0 tokens).'
-              : `Pulso IA completado (${formatTokenCount(res.tokensCharged ?? 0)} tokens).`
+              ? 'Análisis instantáneo listo.'
+              : 'Pulso pedagógico IA completado.'
           );
         }
       } catch (err: unknown) {
@@ -501,7 +504,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const handleGeminiAction = async (action: 'review' | 'suggest' | 'correct') => {
     if (!geminiAuthorized) {
-      setGeminiError('Marca primero la casilla de autorización para enviar tu planificación a Google Gemini.');
+      setGeminiError('Marca primero la casilla de autorización para analizar tu planificación con el Asistente IA.');
       return;
     }
     setGeminiError('');
@@ -519,11 +522,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         });
         setReviewResult(res.data);
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          res.cached
-            ? 'Revisión servida desde caché (0 tokens).'
-            : `Revisión completada (${formatTokenCount(res.tokensCharged ?? 0)} tokens).`
-        );
+        setLastGeminiCostNote('Revisión curricular IA completada.');
         setDraft((prev) => ({
           ...prev,
           lastGeminiVerdict: res.data.verdict,
@@ -539,11 +538,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         });
         setSuggestionsResult(res.data);
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          res.cached
-            ? 'Sugerencias IA servidas desde caché (0 tokens).'
-            : `Sugerencias IA completadas (${formatTokenCount(res.tokensCharged ?? 0)} tokens).`
-        );
+        setLastGeminiCostNote('Sugerencias pedagógicas IA generadas.');
       } else {
         const res = await runGeminiPlanAction({
           action: 'correct',
@@ -554,14 +549,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         });
         setCorrectionResult(res.data);
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          res.cached
-            ? 'Corrección servida desde caché (0 tokens).'
-            : `Corrección completada (${formatTokenCount(res.tokensCharged ?? 0)} tokens).`
-        );
+        setLastGeminiCostNote('Corrección de redacción completada.');
       }
     } catch (err: unknown) {
-      setGeminiError(err instanceof Error ? err.message : 'Error al conectar con Google Gemini.');
+      setGeminiError(err instanceof Error ? err.message : 'Error al conectar con el Asistente IA.');
     } finally {
       setGeminiLoading(null);
     }
@@ -676,6 +667,23 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Rúbrica
           </button>
+          {onLaunchLiveCourtMode && (
+            <button
+              type="button"
+              data-testid="planner-launch-court-mode-btn"
+              onClick={() => onLaunchLiveCourtMode(draft)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#E8EE63] px-3.5 py-2 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+              title="Ejecutar esta clase en cancha con cronómetro, Tabata y asistencia"
+            >
+              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clase en Cancha</span>
+              {!caps.canUseLiveCourtMode && (
+                <span className="rounded bg-[#111214] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#E8EE63]">
+                  PRO
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -986,7 +994,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
                   debounceMs={360}
-                  modeLabel="Autocompletado local · 0 tokens"
+                  modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
@@ -1010,7 +1018,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
                   debounceMs={360}
-                  modeLabel="Autocompletado local · 0 tokens"
+                  modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
@@ -1031,7 +1039,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     autocompleteEnabled={inlineAutocompleteActive}
                     geminiAuthorized={true}
                     debounceMs={360}
-                    modeLabel="Autocompletado local · 0 tokens"
+                    modeLabel="Asistente de escritura"
                     requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
@@ -1050,7 +1058,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     autocompleteEnabled={inlineAutocompleteActive}
                     geminiAuthorized={true}
                     debounceMs={360}
-                    modeLabel="Autocompletado local · 0 tokens"
+                    modeLabel="Asistente de escritura"
                     requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
@@ -1077,7 +1085,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     }`}
                   >
                     <Zap className="h-3 w-3" aria-hidden="true" />
-                    Autocompletado local (0 tokens): {localAutocompleteEnabled ? 'Activo' : 'Inactivo'}
+                    Asistente de escritura: {localAutocompleteEnabled ? 'Activo' : 'Inactivo'}
                   </button>
                   <span className="rounded-full bg-[#F4F5F7] px-3 py-1 font-mono text-[11px] font-semibold text-[#111214] tabular-nums">
                     {draft.durationMinutes} min
@@ -1106,7 +1114,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
                   debounceMs={360}
-                  modeLabel="Autocompletado local · 0 tokens"
+                  modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
@@ -1132,7 +1140,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
                   debounceMs={360}
-                  modeLabel="Autocompletado local · 0 tokens"
+                  modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
@@ -1158,7 +1166,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
                   debounceMs={360}
-                  modeLabel="Autocompletado local · 0 tokens"
+                  modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
               </div>
@@ -1192,7 +1200,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     autocompleteEnabled={inlineAutocompleteActive}
                     geminiAuthorized={true}
                     debounceMs={360}
-                    modeLabel="Autocompletado local · 0 tokens"
+                    modeLabel="Asistente de escritura"
                     requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
@@ -1241,7 +1249,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     autocompleteEnabled={inlineAutocompleteActive}
                     geminiAuthorized={true}
                     debounceMs={360}
-                    modeLabel="Autocompletado local · 0 tokens"
+                    modeLabel="Asistente de escritura"
                     requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
@@ -1270,7 +1278,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     autocompleteEnabled={inlineAutocompleteActive}
                     geminiAuthorized={true}
                     debounceMs={360}
-                    modeLabel="Autocompletado local · 0 tokens"
+                    modeLabel="Asistente de escritura"
                     requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
@@ -1349,7 +1357,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         <aside className="space-y-5 xl:col-span-4 xl:sticky xl:top-20">
           {/* 1. MOTOR PEDAGÓGICO LOCAL PLANEFICADOR (0 TOKENS · TODOS LOS PLANES) */}
           <section
-            aria-label="Motor Pedagógico PlanEFIcador local sin consumo de tokens"
+            aria-label="Diagnóstico curricular instantáneo"
             data-testid="local-pedagogical-engine"
             className="rounded-[28px] border border-[#E6E8EE] bg-white p-5 sm:p-6 shadow-[0_2px_14px_rgba(17,18,20,0.03)] space-y-4"
           >
@@ -1360,10 +1368,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </span>
                 <div>
                   <h2 className="font-display text-sm font-bold text-[#111214]">
-                    Motor Pedagógico PlanEFIcador
+                    Diagnóstico Curricular
                   </h2>
                   <p className="font-mono text-[10px] font-semibold text-[#1A6B40]">
-                    IA Local propia · 0 tokens · Tiempo real
+                    Revisión instantánea · Tiempos, DUA y OA
                   </p>
                 </div>
               </div>
@@ -1501,10 +1509,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             )}
           </section>
 
-          {/* 2. ASISTENTE GOOGLE GEMINI (BAJO DEMANDA + SALDO DE TOKENS DEL USUARIO) */}
+          {/* 2. ASISTENTE PEDAGÓGICO IA */}
           {!caps.canUseBasicGemini ? (
             <section
-              aria-label="Asistente Google Gemini bloqueado en cuenta gratuita"
+              aria-label="Asistente Pedagógico IA disponible en planes Plus y Pro"
               data-testid="gemini-locked-card"
               className="rounded-[28px] border border-[#ECEEF2] bg-[#F6F7F9] p-5 sm:p-6 space-y-4"
             >
@@ -1514,16 +1522,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </span>
                 <div>
                   <p className="font-mono text-[10px] font-semibold text-[#6B7280]">
-                    Plan Base Gratis · Motor Local ilimitado
+                    Plan Base Gratis · Diagnóstico incluido
                   </p>
                   <h2 className="font-display text-sm font-bold text-[#111214]">
-                    Revisión Profunda con Gemini
+                    Asistente Pedagógico IA
                   </h2>
                 </div>
               </div>
 
               <p className="text-xs leading-relaxed text-[#525866]">
-                Ya cuentas gratis con el <strong>Motor Pedagógico Local</strong> y el autocompletado (0 tokens). Activa <strong>Plus ($1.990/mes · 150k tokens)</strong> o <strong>Pro ($2.990/mes · 500k tokens)</strong> para sumar corrección de estilo natural y dictamen profundo con Google Gemini.
+                Ya cuentas gratis con el <strong>Diagnóstico Curricular Instantáneo</strong> y sugerencias al escribir. Activa <strong>Plus ($1.990/mes)</strong> o <strong>Pro ($2.990/mes)</strong> para sumar corrección de estilo natural y revisión profunda con inteligencia artificial.
               </p>
 
               <div
@@ -1531,12 +1539,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 className="rounded-2xl bg-white p-3.5 space-y-1.5 border border-[#ECEEF2] text-[11px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#111214]">Motor Local PlanEFIcador</span>
-                  <span className="font-mono font-bold text-[#14532D]">Ilimitado · 0 tokens</span>
+                  <span className="font-semibold text-[#111214]">Diagnóstico Curricular</span>
+                  <span className="font-mono font-bold text-[#14532D]">Ilimitado</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[#525866]">
-                  <span>Saldo Gemini ({aiTokenUsage?.monthKey ?? 'mes actual'})</span>
-                  <span className="font-mono font-semibold text-[#111214]">0 / 0 tokens</span>
+                  <span>Análisis IA mensuales ({aiTokenUsage?.monthKey ?? 'mes actual'})</span>
+                  <span className="font-mono font-semibold text-[#111214]">Disponible en Plus/PRO</span>
                 </div>
               </div>
 
@@ -1552,7 +1560,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </section>
           ) : (
             <section
-              aria-label="Asistente curricular Google Gemini"
+              aria-label="Asistente pedagógico con inteligencia artificial"
               className="rounded-[28px] bg-[#F6F7F9] p-5 sm:p-6"
             >
               <div className="flex items-start justify-between gap-3">
@@ -1561,15 +1569,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#9884F4] text-white">
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
-                    Gemini Profundo (Bajo demanda)
+                    Asistente Pedagógico IA
                   </h2>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#6B7280]">
-                    Solo consume tokens cuando presionas un botón. Las consultas repetidas sin cambios usan caché (0 tokens).
+                    Solicita revisión alineada a las Bases MINEDUC, nuevas variantes didácticas o pulido de redacción manteniendo tu estilo docente.
                   </p>
                 </div>
               </div>
 
-              {/* Per-user Monthly AI Token Ledger */}
+              {/* Per-user Monthly AI Quota */}
               {aiTokenUsage && (
                 <div
                   data-testid="user-ai-token-ledger"
@@ -1577,12 +1585,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-[#111214]">
-                      Tus tokens IA ({aiTokenUsage.monthKey})
+                      Cuota IA ({aiTokenUsage.monthKey})
                     </span>
                     <span className="font-mono text-[11px] font-bold text-[#503BB0] tabular-nums">
                       {aiTokenUsage.isUnlimited
-                        ? `Ilimitado (${formatTokenCount(aiTokenUsage.tokensUsed)} usados)`
-                        : `${formatTokenCount(aiTokenUsage.tokensRemaining)} / ${formatTokenCount(aiTokenUsage.monthlyTokenLimit)} disp.`}
+                        ? 'Ilimitado'
+                        : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
                     </span>
                   </div>
                   {!aiTokenUsage.isUnlimited && (
@@ -1605,11 +1613,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         ? `${aiTokenUsage.requestsUsed} consultas este mes`
                         : `${aiTokenUsage.requestsUsed}/${aiTokenUsage.monthlyRequestLimit} análisis usados`}
                     </span>
-                    <span>
-                      {aiTokenUsage.cacheHits > 0
-                        ? `${aiTokenUsage.cacheHits} ahorros por caché (0 tokens)`
-                        : 'Caché inteligente activo'}
-                    </span>
+                    <span>Renovación mensual</span>
                   </div>
                 </div>
               )}
@@ -1627,11 +1631,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="mt-0.5 h-4 w-4 rounded accent-[#111214]"
                 />
                 <span>
-                  <strong className="font-semibold text-[#111214]">Autorizo a Google Gemini</strong> a analizar esta planificación solo cuando yo lo solicite.
+                  <strong className="font-semibold text-[#111214]">Autorizo el análisis IA</strong> sobre esta planificación cuando yo lo solicite.
                 </span>
               </label>
 
-              {/* PRO On-Demand Quick Pulse Block (zero auto-polling) */}
+              {/* PRO On-Demand Quick Pulse Block */}
               {caps.canUseRealtimeGemini && (
                 <div
                   data-testid="gemini-realtime-panel"
@@ -1641,16 +1645,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <div className="flex items-center gap-2">
                       <Radio className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
                       <span className="font-display text-xs font-bold">
-                        Pulso IA Rápido (PRO · Bajo demanda)
+                        Pulso Pedagógico Rápido (PRO)
                       </span>
                     </div>
                     <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] text-[#E8EE63]">
-                      Flash Lite
+                      PRO
                     </span>
                   </div>
 
                   <p className="text-[11px] leading-relaxed text-white/75">
-                    El autocompletado y el diagnóstico en vivo ahora corren 100% local (0 tokens). Usa este botón solo cuando quieras 2 o 3 reescrituras puntuales de Gemini.
+                    Obtén 2 o 3 mejoras puntuales listas para aplicar con un clic en las secciones activas de tu borrador.
                   </p>
 
                   <button

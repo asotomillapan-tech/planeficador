@@ -7,6 +7,8 @@ import {
 import { computeNextMonthlyRenewalISO, isSubscriptionExpired } from '../src/utils/paymentLogic.ts';
 import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
 import { computeAiTokenSummary, getCurrentMonthKey } from '../src/utils/aiTokenBudget.ts';
+import { extractMentionHandles } from '../src/utils/mentionsLogic.ts';
+import { COLLAB_SECTION_LABELS } from '../src/utils/collabEnhancementsLogic.ts';
 import { emitRealtimeEvent } from './realtimeBus.ts';
 import type {
   AdminMetricsResponse,
@@ -18,11 +20,15 @@ import type {
   CatalogPlanItem,
   CollabChatMessage,
   CollabInvitation,
+  CollabPlanVersion,
   CollabRoom,
+  CollabSectionComment,
+  CollabSectionKey,
   Course,
   LessonPlan,
   NotificationsSnapshot,
   PendingFriendRequestNotification,
+  PlanCollection,
   ReferralEntry,
   ReferralSummary,
   SubscriptionTier,
@@ -316,6 +322,49 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       )`,
       `CREATE INDEX IF NOT EXISTS idx_user_notifications_user ON user_notifications(user_id, is_read, created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS collab_plan_versions (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        author_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        label TEXT NOT NULL,
+        section_changed TEXT,
+        plan_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (room_id) REFERENCES collab_rooms(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_collab_versions_room ON collab_plan_versions(room_id, created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS collab_section_comments (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        section_key TEXT NOT NULL,
+        author_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        resolved INTEGER NOT NULL DEFAULT 0,
+        resolved_by_name TEXT,
+        resolved_at TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (room_id) REFERENCES collab_rooms(id) ON DELETE CASCADE,
+        FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_collab_comments_room ON collab_section_comments(room_id, section_key, created_at ASC)`,
+      `CREATE TABLE IF NOT EXISTS plan_collections (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        department TEXT NOT NULL DEFAULT 'Educación Física',
+        level_scope TEXT NOT NULL DEFAULT '',
+        semester TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT '#E8EE63',
+        plan_ids_json TEXT NOT NULL DEFAULT '[]',
+        room_ids_json TEXT NOT NULL DEFAULT '[]',
+        shared_with_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_plan_collections_owner ON plan_collections(owner_id, updated_at DESC)`,
     ],
     'write'
   );
@@ -1382,11 +1431,22 @@ export async function handleWorkspaceCloudRequest(params: {
     });
 
     const introMsgId = `cmsg_${crypto.randomUUID()}`;
-    await client.execute({
-      sql: `INSERT INTO collab_messages (id, room_id, sender_id, text, section_tag, is_pinned, reactions_json, created_at)
-            VALUES (?, ?, ?, ?, 'Sala creada', 0, '{}', ?)`,
-      args: [introMsgId, roomId, user.id, `Sala creada para planificar "${title}" en conjunto.`, now],
-    });
+    const initVerId = `cver_${crypto.randomUUID()}`;
+    await client.batch(
+      [
+        {
+          sql: `INSERT INTO collab_messages (id, room_id, sender_id, text, section_tag, is_pinned, reactions_json, created_at)
+                VALUES (?, ?, ?, ?, 'Sala creada', 0, '{}', ?)`,
+          args: [introMsgId, roomId, user.id, `Sala creada para planificar "${title}" en conjunto.`, now],
+        },
+        {
+          sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [initVerId, roomId, user.id, user.name, 'Versión inicial', 'Sala creada', JSON.stringify(rawPlan), now],
+        },
+      ],
+      'write'
+    );
 
     const pendingInvites: CollabInvitation[] = [];
     for (const targetUserId of requestedInviteIds) {
@@ -1579,7 +1639,57 @@ export async function handleWorkspaceCloudRequest(params: {
     });
 
     const participantIds = Array.from(new Set([ownerId, ...currentCollabs, ...nextCollabs]));
+    const explicitSnapshot = body.createSnapshot === true;
+    const snapshotLabel =
+      typeof body.snapshotLabel === 'string' && body.snapshotLabel.trim()
+        ? body.snapshotLabel.trim().slice(0, 100)
+        : sectionChanged
+        ? `Edición en ${sectionChanged}`
+        : 'Actualización de planificación';
+
     if (Object.keys(sanitizedPatch).length > 0 || nextTitle !== String(row.title)) {
+      // Auto-snapshot on explicit checkpoints (e.g. AI apply) or if >= 3 minutes since previous snapshot
+      let shouldRecordSnapshot = explicitSnapshot;
+      if (!shouldRecordSnapshot) {
+        const latestVer = await client.execute({
+          sql: `SELECT created_at FROM collab_plan_versions WHERE room_id = ? ORDER BY created_at DESC LIMIT 1`,
+          args: [roomId],
+        });
+        if (latestVer.rows.length === 0) {
+          shouldRecordSnapshot = true;
+        } else {
+          const elapsedMs = Date.now() - new Date(String(latestVer.rows[0].created_at)).getTime();
+          if (!Number.isFinite(elapsedMs) || elapsedMs >= 3 * 60 * 1000) {
+            shouldRecordSnapshot = true;
+          }
+        }
+      }
+
+      if (shouldRecordSnapshot) {
+        const verId = `cver_${crypto.randomUUID()}`;
+        await client.execute({
+          sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [verId, roomId, user.id, user.name, snapshotLabel, sectionChanged || null, JSON.stringify(nextPlan), now],
+        });
+        const createdVersion: CollabPlanVersion = {
+          id: verId,
+          roomId,
+          authorId: user.id,
+          authorName: user.name,
+          label: snapshotLabel,
+          sectionChanged: sectionChanged || null,
+          planSnapshot: nextPlan,
+          createdAt: 'Ahora',
+          createdAtIso: now,
+        };
+        emitRealtimeEvent(participantIds, {
+          type: 'collab:version_created',
+          roomId,
+          version: createdVersion,
+        });
+      }
+
       emitRealtimeEvent(participantIds, {
         type: 'collab:plan_patched',
         roomId,
@@ -1722,6 +1832,24 @@ export async function handleWorkspaceCloudRequest(params: {
       updatedAt: now,
     });
 
+    // Notify any @mentioned colleagues with direct link to room + section
+    const roomTitleRes = await client.execute({
+      sql: `SELECT title FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    const roomTitleForMention = String(roomTitleRes.rows[0]?.title || 'Sala colaborativa');
+    await notifyMentionedUsers(client, {
+      actor: user,
+      text,
+      kind: 'mention_collab',
+      referenceId: sectionTag ? `${roomId}::${sectionTag}` : roomId,
+      contextLabel: sectionTag
+        ? `en "${roomTitleForMention}" (${sectionTag})`
+        : `en "${roomTitleForMention}"`,
+      allowedUserIds: participantIds,
+      createdAtIso: now,
+    });
+
     return jsonResp({ message }, 201);
   }
 
@@ -1858,6 +1986,793 @@ export async function handleWorkspaceCloudRequest(params: {
     });
 
     return jsonResp({ ok: true, messageId: msgId });
+  }
+
+  // --- COLLABORATIVE VERSION HISTORY & RESTORE ---
+  const collabVersionsMatch = pathname.match(/^\/api\/collab\/rooms\/([^/]+)\/versions$/);
+  if (collabVersionsMatch && (method === 'GET' || method === 'POST')) {
+    const roomId = decodeURIComponent(collabVersionsMatch[1]).trim();
+    const roomRes = await client.execute({
+      sql: `SELECT owner_id, collaborator_ids_json, plan_json FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    if (roomRes.rows.length === 0) {
+      return jsonResp({ error: 'Sala no encontrada.' }, 404);
+    }
+    const ownerId = String(roomRes.rows[0].owner_id);
+    const collabs = JSON.parse(String(roomRes.rows[0].collaborator_ids_json || '[]')) as string[];
+    if (ownerId !== user.id && !collabs.includes(user.id)) {
+      return jsonResp({ error: 'No tienes acceso a esta sala.' }, 403);
+    }
+
+    if (method === 'GET') {
+      const verRes = await client.execute({
+        sql: `SELECT id, room_id, author_id, author_name, label, section_changed, plan_json, created_at
+              FROM collab_plan_versions
+              WHERE room_id = ?
+              ORDER BY created_at DESC
+              LIMIT 40`,
+        args: [roomId],
+      });
+      const versions: CollabPlanVersion[] = verRes.rows.map((r) => ({
+        id: String(r.id),
+        roomId: String(r.room_id),
+        authorId: String(r.author_id),
+        authorName: String(r.author_name || 'Docente'),
+        label: String(r.label || 'Versión guardada'),
+        sectionChanged: r.section_changed ? String(r.section_changed) : null,
+        planSnapshot: JSON.parse(String(r.plan_json || '{}')) as LessonPlan,
+        createdAt: formatRelativeTimeEs(String(r.created_at)),
+        createdAtIso: String(r.created_at),
+      }));
+      return jsonResp({ versions });
+    }
+
+    const body = await readJsonBody(request);
+    const label = String(body.label || 'Punto de control guardado').trim().slice(0, 100) || 'Punto de control';
+    const sectionChanged = body.sectionChanged ? String(body.sectionChanged).trim().slice(0, 80) : null;
+    const planSnapshot =
+      body.plan && typeof body.plan === 'object'
+        ? (body.plan as LessonPlan)
+        : (JSON.parse(String(roomRes.rows[0].plan_json || '{}')) as LessonPlan);
+    const verId = `cver_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+
+    await client.execute({
+      sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [verId, roomId, user.id, user.name, label, sectionChanged, JSON.stringify(planSnapshot), now],
+    });
+
+    const version: CollabPlanVersion = {
+      id: verId,
+      roomId,
+      authorId: user.id,
+      authorName: user.name,
+      label,
+      sectionChanged,
+      planSnapshot,
+      createdAt: 'Ahora',
+      createdAtIso: now,
+    };
+
+    emitRealtimeEvent([ownerId, ...collabs], {
+      type: 'collab:version_created',
+      roomId,
+      version,
+    });
+
+    return jsonResp({ version }, 201);
+  }
+
+  const collabRestoreVersionMatch = pathname.match(
+    /^\/api\/collab\/rooms\/([^/]+)\/versions\/([^/]+)\/restore$/
+  );
+  if (collabRestoreVersionMatch && method === 'POST') {
+    const roomId = decodeURIComponent(collabRestoreVersionMatch[1]).trim();
+    const versionId = decodeURIComponent(collabRestoreVersionMatch[2]).trim();
+    const roomRes = await client.execute({
+      sql: `SELECT owner_id, collaborator_ids_json, plan_json FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    if (roomRes.rows.length === 0) {
+      return jsonResp({ error: 'Sala no encontrada.' }, 404);
+    }
+    const ownerId = String(roomRes.rows[0].owner_id);
+    const collabs = JSON.parse(String(roomRes.rows[0].collaborator_ids_json || '[]')) as string[];
+    if (ownerId !== user.id && !collabs.includes(user.id)) {
+      return jsonResp({ error: 'No tienes acceso a esta sala.' }, 403);
+    }
+
+    const targetVerRes = await client.execute({
+      sql: `SELECT id, label, plan_json FROM collab_plan_versions WHERE id = ? AND room_id = ? LIMIT 1`,
+      args: [versionId, roomId],
+    });
+    if (targetVerRes.rows.length === 0) {
+      return jsonResp({ error: 'Versión no encontrada.' }, 404);
+    }
+
+    const currentPlan = JSON.parse(String(roomRes.rows[0].plan_json || '{}')) as LessonPlan;
+    const restoredPlan = JSON.parse(String(targetVerRes.rows[0].plan_json || '{}')) as LessonPlan;
+    const targetLabel = String(targetVerRes.rows[0].label || 'versión anterior');
+    const now = new Date().toISOString();
+    const safetyVerId = `cver_${crypto.randomUUID()}`;
+    const safetyLabel = `Respaldo antes de restaurar "${targetLabel.slice(0, 48)}"`;
+
+    await client.batch(
+      [
+        {
+          sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            safetyVerId,
+            roomId,
+            user.id,
+            user.name,
+            safetyLabel,
+            'Restauración',
+            JSON.stringify(currentPlan),
+            now,
+          ],
+        },
+        {
+          sql: `UPDATE collab_rooms SET plan_json = ?, last_activity = ?, updated_at = ? WHERE id = ?`,
+          args: [JSON.stringify(restoredPlan), now, now, roomId],
+        },
+      ],
+      'write'
+    );
+
+    const participantIds = Array.from(new Set([ownerId, ...collabs]));
+    const safetyVersion: CollabPlanVersion = {
+      id: safetyVerId,
+      roomId,
+      authorId: user.id,
+      authorName: user.name,
+      label: safetyLabel,
+      sectionChanged: 'Restauración',
+      planSnapshot: currentPlan,
+      createdAt: 'Ahora',
+      createdAtIso: now,
+    };
+
+    const fullPatch: Partial<LessonPlan> = {};
+    for (const key of ALLOWED_PLAN_PATCH_KEYS) {
+      const val = (restoredPlan as unknown as Record<string, unknown>)[key];
+      if (val !== undefined) {
+        (fullPatch as unknown as Record<string, unknown>)[key] = val;
+      }
+    }
+
+    emitRealtimeEvent(participantIds, {
+      type: 'collab:version_created',
+      roomId,
+      version: safetyVersion,
+    });
+    emitRealtimeEvent(participantIds, {
+      type: 'collab:plan_patched',
+      roomId,
+      patch: fullPatch,
+      sectionChanged: `Restauró: ${targetLabel}`,
+      actorId: user.id,
+      actorName: user.name,
+      updatedAt: now,
+    });
+
+    return jsonResp({ ok: true, plan: restoredPlan, safetyVersion, updatedAt: now });
+  }
+
+  // --- COLLABORATIVE INLINE SECTION REVIEW COMMENTS ---
+  const ALLOWED_SECTION_KEYS = new Set<string>([
+    'objetivoClase',
+    'inicio',
+    'desarrollo',
+    'cierre',
+    'evaluacion',
+    'adaptacionesDUA',
+  ]);
+
+  const collabCommentsMatch = pathname.match(/^\/api\/collab\/rooms\/([^/]+)\/comments$/);
+  if (collabCommentsMatch && (method === 'GET' || method === 'POST')) {
+    const roomId = decodeURIComponent(collabCommentsMatch[1]).trim();
+    const roomRes = await client.execute({
+      sql: `SELECT owner_id, collaborator_ids_json, title FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    if (roomRes.rows.length === 0) {
+      return jsonResp({ error: 'Sala no encontrada.' }, 404);
+    }
+    const ownerId = String(roomRes.rows[0].owner_id);
+    const collabs = JSON.parse(String(roomRes.rows[0].collaborator_ids_json || '[]')) as string[];
+    const roomTitle = String(roomRes.rows[0].title || 'Sala colaborativa');
+    if (ownerId !== user.id && !collabs.includes(user.id)) {
+      return jsonResp({ error: 'No tienes acceso a esta sala.' }, 403);
+    }
+
+    if (method === 'GET') {
+      const res = await client.execute({
+        sql: `SELECT c.id, c.room_id, c.section_key, c.author_id, c.text,
+                     c.resolved, c.resolved_by_name, c.resolved_at, c.created_at,
+                     u.name AS author_name, u.avatar_initials, u.avatar_color, u.avatar_url
+              FROM collab_section_comments c
+              INNER JOIN users u ON u.id = c.author_id
+              WHERE c.room_id = ?
+              ORDER BY c.created_at ASC
+              LIMIT 200`,
+        args: [roomId],
+      });
+      const comments: CollabSectionComment[] = res.rows.map((r) => ({
+        id: String(r.id),
+        roomId: String(r.room_id),
+        sectionKey: String(r.section_key) as CollabSectionKey,
+        authorId: String(r.author_id),
+        authorName: String(r.author_name || 'Docente'),
+        authorInitials: String(r.avatar_initials || 'EF'),
+        authorColor: String(r.avatar_color || '#111214'),
+        authorAvatarUrl: r.avatar_url ? String(r.avatar_url) : null,
+        text: String(r.text || ''),
+        resolved: Number(r.resolved || 0) === 1,
+        resolvedByName: r.resolved_by_name ? String(r.resolved_by_name) : null,
+        resolvedAt: r.resolved_at ? String(r.resolved_at) : null,
+        createdAt: formatRelativeTimeEs(String(r.created_at)),
+        createdAtIso: String(r.created_at),
+      }));
+      return jsonResp({ comments });
+    }
+
+    const body = await readJsonBody(request);
+    const sectionKey = String(body.sectionKey || '').trim();
+    const text = String(body.text || '').trim().slice(0, 700);
+    if (!ALLOWED_SECTION_KEYS.has(sectionKey)) {
+      return jsonResp({ error: 'Sección del plan no válida.' }, 400);
+    }
+    if (!text) {
+      return jsonResp({ error: 'Escribe una nota de revisión antes de guardar.' }, 400);
+    }
+
+    const commentId = `ccmt_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await client.execute({
+      sql: `INSERT INTO collab_section_comments (id, room_id, section_key, author_id, text, resolved, created_at)
+            VALUES (?, ?, ?, ?, ?, 0, ?)`,
+      args: [commentId, roomId, sectionKey, user.id, text, now],
+    });
+
+    const comment: CollabSectionComment = {
+      id: commentId,
+      roomId,
+      sectionKey: sectionKey as CollabSectionKey,
+      authorId: user.id,
+      authorName: user.name,
+      authorInitials: user.avatarInitials,
+      authorColor: user.avatarColor,
+      authorAvatarUrl: user.avatarUrl || null,
+      text,
+      resolved: false,
+      resolvedByName: null,
+      resolvedAt: null,
+      createdAt: 'Ahora',
+      createdAtIso: now,
+    };
+
+    const participantIds = Array.from(new Set([ownerId, ...collabs]));
+    emitRealtimeEvent(participantIds, {
+      type: 'collab:comment_created',
+      roomId,
+      comment,
+    });
+
+    const sectionLabel = COLLAB_SECTION_LABELS[sectionKey as CollabSectionKey] || sectionKey;
+    const mentionedIds = await notifyMentionedUsers(client, {
+      actor: user,
+      text,
+      kind: 'mention_collab',
+      referenceId: `${roomId}::${sectionKey}`,
+      contextLabel: `en nota de ${sectionLabel} ("${roomTitle}")`,
+      allowedUserIds: participantIds,
+      createdAtIso: now,
+    });
+
+    // Notify other room participants about the review note if they weren't already notified via @mention
+    for (const pid of participantIds) {
+      if (pid === user.id || mentionedIds.has(pid)) continue;
+      const notif = await createUserNotification(client, {
+        userId: pid,
+        actor: user,
+        kind: 'collab_section_comment',
+        referenceId: `${roomId}::${sectionKey}`,
+        title: `${user.name} dejó una nota en ${sectionLabel}`,
+        body: `"${roomTitle}": ${text.slice(0, 120)}`,
+        createdAtIso: now,
+      });
+      emitRealtimeEvent([pid], { type: 'notification:created', notification: notif });
+    }
+
+    return jsonResp({ comment }, 201);
+  }
+
+  const collabCommentItemMatch = pathname.match(
+    /^\/api\/collab\/rooms\/([^/]+)\/comments\/([^/]+)$/
+  );
+  if (collabCommentItemMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const roomId = decodeURIComponent(collabCommentItemMatch[1]).trim();
+    const commentId = decodeURIComponent(collabCommentItemMatch[2]).trim();
+    const roomRes = await client.execute({
+      sql: `SELECT owner_id, collaborator_ids_json FROM collab_rooms WHERE id = ? LIMIT 1`,
+      args: [roomId],
+    });
+    if (roomRes.rows.length === 0) {
+      return jsonResp({ error: 'Sala no encontrada.' }, 404);
+    }
+    const ownerId = String(roomRes.rows[0].owner_id);
+    const collabs = JSON.parse(String(roomRes.rows[0].collaborator_ids_json || '[]')) as string[];
+    if (ownerId !== user.id && !collabs.includes(user.id)) {
+      return jsonResp({ error: 'No tienes acceso a esta sala.' }, 403);
+    }
+
+    const existingCmt = await client.execute({
+      sql: `SELECT c.id, c.room_id, c.section_key, c.author_id, c.text, c.resolved, c.created_at,
+                   u.name AS author_name, u.avatar_initials, u.avatar_color, u.avatar_url
+            FROM collab_section_comments c
+            INNER JOIN users u ON u.id = c.author_id
+            WHERE c.id = ? AND c.room_id = ?
+            LIMIT 1`,
+      args: [commentId, roomId],
+    });
+    if (existingCmt.rows.length === 0) {
+      return jsonResp({ error: 'Nota de revisión no encontrada.' }, 404);
+    }
+    const row = existingCmt.rows[0];
+    const participantIds = Array.from(new Set([ownerId, ...collabs]));
+
+    if (method === 'DELETE') {
+      if (ownerId !== user.id && String(row.author_id) !== user.id) {
+        return jsonResp({ error: 'Solo el autor o dueño de la sala puede eliminar esta nota.' }, 403);
+      }
+      await client.execute({
+        sql: `DELETE FROM collab_section_comments WHERE id = ? AND room_id = ?`,
+        args: [commentId, roomId],
+      });
+      emitRealtimeEvent(participantIds, {
+        type: 'collab:comment_deleted',
+        roomId,
+        commentId,
+      });
+      return jsonResp({ ok: true, commentId });
+    }
+
+    const body = await readJsonBody(request);
+    const nextResolved =
+      typeof body.resolved === 'boolean'
+        ? body.resolved
+        : Number(row.resolved || 0) !== 1;
+    const resolvedAt = nextResolved ? new Date().toISOString() : null;
+    const resolvedByName = nextResolved ? user.name : null;
+
+    await client.execute({
+      sql: `UPDATE collab_section_comments
+            SET resolved = ?, resolved_by_name = ?, resolved_at = ?
+            WHERE id = ? AND room_id = ?`,
+      args: [nextResolved ? 1 : 0, resolvedByName, resolvedAt, commentId, roomId],
+    });
+
+    const updated: CollabSectionComment = {
+      id: commentId,
+      roomId,
+      sectionKey: String(row.section_key) as CollabSectionKey,
+      authorId: String(row.author_id),
+      authorName: String(row.author_name || 'Docente'),
+      authorInitials: String(row.avatar_initials || 'EF'),
+      authorColor: String(row.avatar_color || '#111214'),
+      authorAvatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+      text: String(row.text || ''),
+      resolved: nextResolved,
+      resolvedByName,
+      resolvedAt,
+      createdAt: formatRelativeTimeEs(String(row.created_at)),
+      createdAtIso: String(row.created_at),
+    };
+
+    emitRealtimeEvent(participantIds, {
+      type: 'collab:comment_updated',
+      roomId,
+      comment: updated,
+    });
+
+    return jsonResp({ comment: updated });
+  }
+
+  // --- SHARED DEPARTMENT COLLECTIONS / FOLDERS ---
+  const mapCollectionRow = async (row: Record<string, unknown>): Promise<PlanCollection> => {
+    const planIds = (() => {
+      try {
+        const parsed = JSON.parse(String(row.plan_ids_json || '[]'));
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    })();
+    const roomIds = (() => {
+      try {
+        const parsed = JSON.parse(String(row.room_ids_json || '[]'));
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    })();
+    const sharedWithIds = (() => {
+      try {
+        const parsed = JSON.parse(String(row.shared_with_ids_json || '[]'));
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    })();
+
+    const ownerId = String(row.owner_id);
+    const isSharedWithMe = ownerId !== user.id;
+
+    let plansPreview: LessonPlan[] | undefined;
+    if (isSharedWithMe && planIds.length > 0) {
+      const placeholders = planIds.map(() => '?').join(', ');
+      const previewRes = await client.execute({
+        sql: `SELECT payload_json FROM lesson_plans WHERE user_id = ? AND id IN (${placeholders}) LIMIT 40`,
+        args: [ownerId, ...planIds],
+      });
+      plansPreview = previewRes.rows
+        .map((r) => {
+          try {
+            return JSON.parse(String(r.payload_json || '{}')) as LessonPlan;
+          } catch {
+            return null;
+          }
+        })
+        .filter((p): p is LessonPlan => Boolean(p && p.id));
+    }
+
+    return {
+      id: String(row.id),
+      ownerId,
+      ownerName: String(row.owner_name || 'Docente'),
+      ownerHandle: row.owner_handle ? String(row.owner_handle) : undefined,
+      name: String(row.name || 'Carpeta sin nombre'),
+      description: String(row.description || ''),
+      department: String(row.department || 'Educación Física'),
+      levelScope: String(row.level_scope || ''),
+      semester: String(row.semester || ''),
+      color: String(row.color || '#E8EE63'),
+      planIds,
+      roomIds,
+      sharedWithIds,
+      plansPreview,
+      isSharedWithMe,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  };
+
+  if (pathname === '/api/collections' && method === 'GET') {
+    const res = await client.execute({
+      sql: `SELECT c.id, c.owner_id, c.name, c.description, c.department, c.level_scope,
+                   c.semester, c.color, c.plan_ids_json, c.room_ids_json, c.shared_with_ids_json,
+                   c.created_at, c.updated_at,
+                   u.name AS owner_name, u.handle AS owner_handle
+            FROM plan_collections c
+            INNER JOIN users u ON u.id = c.owner_id
+            WHERE c.owner_id = ? OR c.shared_with_ids_json LIKE ?
+            ORDER BY c.updated_at DESC
+            LIMIT 80`,
+      args: [user.id, `%"${user.id}"%`],
+    });
+    const collections: PlanCollection[] = [];
+    for (const row of res.rows) {
+      const mapped = await mapCollectionRow(row as Record<string, unknown>);
+      if (mapped.ownerId === user.id || mapped.sharedWithIds.includes(user.id)) {
+        collections.push(mapped);
+      }
+    }
+    return jsonResp({ collections });
+  }
+
+  if (pathname === '/api/collections' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const name = String(body.name || '').trim().slice(0, 120);
+    if (!name) {
+      return jsonResp({ error: 'Ingresa un nombre para la carpeta o colección.' }, 400);
+    }
+    const description = String(body.description || '').trim().slice(0, 360);
+    const department = String(body.department || 'Educación Física').trim().slice(0, 80) || 'Educación Física';
+    const levelScope = String(body.levelScope || '').trim().slice(0, 80);
+    const semester = String(body.semester || '').trim().slice(0, 40);
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(body.color || '')) ? String(body.color) : '#E8EE63';
+    const planIds = Array.isArray(body.planIds)
+      ? Array.from(new Set(body.planIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 100)
+      : [];
+    const roomIds = Array.isArray(body.roomIds)
+      ? Array.from(new Set(body.roomIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 50)
+      : [];
+    const sharedWithIds = Array.isArray(body.sharedWithIds)
+      ? Array.from(
+          new Set(
+            body.sharedWithIds
+              .map((v) => String(v).trim().slice(0, 120))
+              .filter((id) => id && id !== user.id)
+          )
+        ).slice(0, 30)
+      : [];
+
+    const colId = `col_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await client.execute({
+      sql: `INSERT INTO plan_collections (
+              id, owner_id, name, description, department, level_scope, semester, color,
+              plan_ids_json, room_ids_json, shared_with_ids_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        colId,
+        user.id,
+        name,
+        description,
+        department,
+        levelScope,
+        semester,
+        color,
+        JSON.stringify(planIds),
+        JSON.stringify(roomIds),
+        JSON.stringify(sharedWithIds),
+        now,
+        now,
+      ],
+    });
+
+    const collection: PlanCollection = {
+      id: colId,
+      ownerId: user.id,
+      ownerName: user.name,
+      ownerHandle: user.handle,
+      name,
+      description,
+      department,
+      levelScope,
+      semester,
+      color,
+      planIds,
+      roomIds,
+      sharedWithIds,
+      isSharedWithMe: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    for (const targetId of sharedWithIds) {
+      const notif = await createUserNotification(client, {
+        userId: targetId,
+        actor: user,
+        kind: 'collection_shared',
+        referenceId: colId,
+        title: `${user.name} compartió una carpeta contigo`,
+        body: `Carpeta "${name}" (${department}${levelScope ? ` · ${levelScope}` : ''}).`,
+        createdAtIso: now,
+      });
+      emitRealtimeEvent([targetId], {
+        type: 'collection:shared',
+        collection: { ...collection, isSharedWithMe: true },
+        notification: notif,
+      });
+    }
+
+    return jsonResp({ collection }, 201);
+  }
+
+  const collectionItemMatch = pathname.match(/^\/api\/collections\/([^/]+)$/);
+  if (collectionItemMatch && (method === 'PUT' || method === 'DELETE')) {
+    const colId = decodeURIComponent(collectionItemMatch[1]).trim();
+    const existingRes = await client.execute({
+      sql: `SELECT c.*, u.name AS owner_name, u.handle AS owner_handle
+            FROM plan_collections c
+            INNER JOIN users u ON u.id = c.owner_id
+            WHERE c.id = ? LIMIT 1`,
+      args: [colId],
+    });
+    if (existingRes.rows.length === 0) {
+      return jsonResp({ error: 'Carpeta no encontrada.' }, 404);
+    }
+    const existingRow = existingRes.rows[0];
+    if (String(existingRow.owner_id) !== user.id) {
+      return jsonResp({ error: 'Solo quien creó la carpeta puede modificarla o eliminarla.' }, 403);
+    }
+    const prevSharedIds: string[] = (() => {
+      try {
+        return JSON.parse(String(existingRow.shared_with_ids_json || '[]'));
+      } catch {
+        return [];
+      }
+    })();
+
+    if (method === 'DELETE') {
+      await client.execute({
+        sql: `DELETE FROM plan_collections WHERE id = ? AND owner_id = ?`,
+        args: [colId, user.id],
+      });
+      emitRealtimeEvent([user.id, ...prevSharedIds], {
+        type: 'collection:deleted',
+        collectionId: colId,
+      });
+      return jsonResp({ ok: true, id: colId });
+    }
+
+    const body = await readJsonBody(request);
+    const name =
+      typeof body.name === 'string' && body.name.trim()
+        ? body.name.trim().slice(0, 120)
+        : String(existingRow.name);
+    const description =
+      typeof body.description === 'string'
+        ? body.description.trim().slice(0, 360)
+        : String(existingRow.description || '');
+    const department =
+      typeof body.department === 'string' && body.department.trim()
+        ? body.department.trim().slice(0, 80)
+        : String(existingRow.department || 'Educación Física');
+    const levelScope =
+      typeof body.levelScope === 'string'
+        ? body.levelScope.trim().slice(0, 80)
+        : String(existingRow.level_scope || '');
+    const semester =
+      typeof body.semester === 'string'
+        ? body.semester.trim().slice(0, 40)
+        : String(existingRow.semester || '');
+    const color =
+      typeof body.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.color)
+        ? body.color
+        : String(existingRow.color || '#E8EE63');
+    const planIds = Array.isArray(body.planIds)
+      ? Array.from(new Set(body.planIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 100)
+      : (JSON.parse(String(existingRow.plan_ids_json || '[]')) as string[]);
+    const roomIds = Array.isArray(body.roomIds)
+      ? Array.from(new Set(body.roomIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 50)
+      : (JSON.parse(String(existingRow.room_ids_json || '[]')) as string[]);
+    const sharedWithIds = Array.isArray(body.sharedWithIds)
+      ? Array.from(
+          new Set(
+            body.sharedWithIds
+              .map((v) => String(v).trim().slice(0, 120))
+              .filter((id) => id && id !== user.id)
+          )
+        ).slice(0, 30)
+      : prevSharedIds;
+
+    const now = new Date().toISOString();
+    await client.execute({
+      sql: `UPDATE plan_collections
+            SET name = ?, description = ?, department = ?, level_scope = ?, semester = ?, color = ?,
+                plan_ids_json = ?, room_ids_json = ?, shared_with_ids_json = ?, updated_at = ?
+            WHERE id = ? AND owner_id = ?`,
+      args: [
+        name,
+        description,
+        department,
+        levelScope,
+        semester,
+        color,
+        JSON.stringify(planIds),
+        JSON.stringify(roomIds),
+        JSON.stringify(sharedWithIds),
+        now,
+        colId,
+        user.id,
+      ],
+    });
+
+    const collection: PlanCollection = {
+      id: colId,
+      ownerId: user.id,
+      ownerName: user.name,
+      ownerHandle: user.handle,
+      name,
+      description,
+      department,
+      levelScope,
+      semester,
+      color,
+      planIds,
+      roomIds,
+      sharedWithIds,
+      isSharedWithMe: false,
+      createdAt: String(existingRow.created_at),
+      updatedAt: now,
+    };
+
+    const newlyShared = sharedWithIds.filter((id) => !prevSharedIds.includes(id));
+    for (const targetId of newlyShared) {
+      const notif = await createUserNotification(client, {
+        userId: targetId,
+        actor: user,
+        kind: 'collection_shared',
+        referenceId: colId,
+        title: `${user.name} compartió una carpeta contigo`,
+        body: `Carpeta "${name}" (${department}${levelScope ? ` · ${levelScope}` : ''}).`,
+        createdAtIso: now,
+      });
+      emitRealtimeEvent([targetId], {
+        type: 'collection:shared',
+        collection: { ...collection, isSharedWithMe: true },
+        notification: notif,
+      });
+    }
+    const existingShared = sharedWithIds.filter((id) => prevSharedIds.includes(id));
+    if (existingShared.length > 0) {
+      emitRealtimeEvent(existingShared, {
+        type: 'collection:updated',
+        collection: { ...collection, isSharedWithMe: true },
+      });
+    }
+
+    return jsonResp({ collection });
+  }
+
+  const collectionCloneMatch = pathname.match(/^\/api\/collections\/([^/]+)\/clone$/);
+  if (collectionCloneMatch && method === 'POST') {
+    const colId = decodeURIComponent(collectionCloneMatch[1]).trim();
+    const res = await client.execute({
+      sql: `SELECT * FROM plan_collections WHERE id = ? LIMIT 1`,
+      args: [colId],
+    });
+    if (res.rows.length === 0) {
+      return jsonResp({ error: 'Carpeta no encontrada.' }, 404);
+    }
+    const row = res.rows[0];
+    const ownerId = String(row.owner_id);
+    const sharedWithIds = JSON.parse(String(row.shared_with_ids_json || '[]')) as string[];
+    if (ownerId !== user.id && !sharedWithIds.includes(user.id)) {
+      return jsonResp({ error: 'No tienes permiso para clonar esta carpeta.' }, 403);
+    }
+    const planIds = JSON.parse(String(row.plan_ids_json || '[]')) as string[];
+    if (planIds.length === 0) {
+      return jsonResp({ clonedPlans: [] });
+    }
+    const placeholders = planIds.map(() => '?').join(', ');
+    const srcPlansRes = await client.execute({
+      sql: `SELECT payload_json FROM lesson_plans WHERE user_id = ? AND id IN (${placeholders}) LIMIT 40`,
+      args: [ownerId, ...planIds],
+    });
+    const now = new Date().toISOString();
+    const clonedPlans: LessonPlan[] = [];
+    for (const pr of srcPlansRes.rows) {
+      try {
+        const src = JSON.parse(String(pr.payload_json || '{}')) as LessonPlan;
+        const clonedId = `${user.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12)}_${crypto.randomUUID()}`.slice(0, 120);
+        const cloned: LessonPlan = {
+          ...src,
+          id: clonedId,
+          courseId: '',
+          isPublic: false,
+          status: 'borrador',
+          createdAt: now,
+          updatedAt: now,
+        };
+        await client.execute({
+          sql: `INSERT INTO lesson_plans (id, user_id, title, level, subject, context, status, is_public, payload_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+          args: [
+            cloned.id,
+            user.id,
+            cloned.title || 'Planificación clonada',
+            cloned.level || '5° Básico',
+            cloned.subject || 'Educación Física y Salud',
+            cloned.context || 'escolar',
+            'borrador',
+            JSON.stringify(cloned),
+            now,
+            now,
+          ],
+        });
+        clonedPlans.push(cloned);
+      } catch {
+        // skip malformed row
+      }
+    }
+    return jsonResp({ clonedPlans }, 201);
   }
 
   // --- REFERRALS SUMMARY ---
@@ -2419,6 +3334,60 @@ export async function createUserNotification(
     createdAt: 'Ahora',
     createdAtIso: now,
   };
+}
+
+/**
+ * Resolves `@handle` mentions in text, creates persisted notifications, and pushes them in real time.
+ * Returns the set of user IDs that received a mention notification.
+ */
+export async function notifyMentionedUsers(
+  client: Client,
+  params: {
+    actor: AuthUser;
+    text: string;
+    kind: 'mention_collab' | 'mention_feed';
+    referenceId: string;
+    contextLabel: string;
+    allowedUserIds?: string[];
+    createdAtIso?: string;
+  }
+): Promise<Set<string>> {
+  const notifiedIds = new Set<string>();
+  const handles = extractMentionHandles(params.text, 5);
+  if (handles.length === 0) return notifiedIds;
+
+  const placeholders = handles.map(() => '?').join(', ');
+  const res = await client.execute({
+    sql: `SELECT id, LOWER(handle) AS lower_handle FROM users WHERE LOWER(handle) IN (${placeholders})`,
+    args: handles,
+  });
+
+  const allowedSet = params.allowedUserIds ? new Set(params.allowedUserIds) : null;
+  const now = params.createdAtIso || new Date().toISOString();
+
+  for (const row of res.rows) {
+    const targetId = String(row.id || '');
+    if (!targetId || targetId === params.actor.id) continue;
+    if (allowedSet && !allowedSet.has(targetId)) continue;
+    if (notifiedIds.has(targetId)) continue;
+    notifiedIds.add(targetId);
+
+    const notif = await createUserNotification(client, {
+      userId: targetId,
+      actor: params.actor,
+      kind: params.kind,
+      referenceId: params.referenceId,
+      title: `${params.actor.name} te mencionó ${params.contextLabel}`,
+      body: params.text.slice(0, 140),
+      createdAtIso: now,
+    });
+    emitRealtimeEvent([targetId], {
+      type: 'notification:created',
+      notification: notif,
+    });
+  }
+
+  return notifiedIds;
 }
 
 export async function getUserAiTokenSummary(

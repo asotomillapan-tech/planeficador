@@ -12,22 +12,29 @@ import {
 import type {
   AnnualUnit,
   Course,
+  CurriculumOA,
   EducationLevel,
   InstitutionalBranding,
   LessonPlan,
+  SubscriptionTier,
 } from '../types';
 import { CURRICULUM_OAS, EDUCATION_LEVELS } from '../data/curriculum';
 import { getSubjectsForLevel, getUnitsForLevel } from '../utils/curriculumLogic';
 import { exportAnnualPlanToExcel, exportAnnualPlanToPDF } from '../utils/exporters';
+import { getPlanCapabilities } from '../utils/subscriptionLogic';
+import { CurriculumCoveragePanel } from './CurriculumCoveragePanel';
 
 interface AnnualPlanViewProps {
   units: AnnualUnit[];
   plans: LessonPlan[];
   courses: Course[];
   branding?: InstitutionalBranding;
+  subscriptionTier?: SubscriptionTier;
   onSaveUnit: (unit: AnnualUnit) => void;
   onDeleteUnit: (unitId: string) => void;
   onOpenPlan: (planId: string) => void;
+  onCreatePlanForOA?: (oa: CurriculumOA) => void;
+  onOpenPricing?: () => void;
   onNotify?: (message: string) => void;
 }
 
@@ -73,11 +80,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   plans,
   courses,
   branding,
+  subscriptionTier = 'free',
   onSaveUnit,
   onDeleteUnit,
   onOpenPlan,
+  onCreatePlanForOA,
+  onOpenPricing,
   onNotify,
 }) => {
+  const caps = useMemo(() => getPlanCapabilities(subscriptionTier), [subscriptionTier]);
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [semesterFilter, setSemesterFilter] = useState<'all' | 1 | 2>('all');
@@ -330,6 +341,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Automatic MINEDUC OA Coverage Map (PRO Exclusive) */}
+      <CurriculumCoveragePanel
+        plans={plans}
+        units={units}
+        canUseCoverageMap={caps.canUseCoverageMap}
+        onCreatePlanForOA={(oa) => onCreatePlanForOA?.(oa)}
+        onOpenPricing={() => onOpenPricing?.()}
+      />
 
       {/* Gantt Timeline */}
       {visibleUnits.length === 0 ? (

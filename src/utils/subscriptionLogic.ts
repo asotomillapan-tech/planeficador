@@ -21,13 +21,17 @@ export interface PlanCapabilities {
   canUseBasicGemini: boolean;
   canUseRealtimeGemini: boolean;
   canUseCoachMode: boolean;
+  canUseLiveCourtMode: boolean;
+  canUseFitnessBattery: boolean;
+  canUseCoverageMap: boolean;
+  canImportRosterAndReports: boolean;
 }
 
 export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
   free: {
     tier: 'free',
     label: 'Base Gratis',
-    tagline: 'Esencial para planificar y compartir en comunidad',
+    tagline: 'Esencial para planificar, importar nóminas y compartir en comunidad',
     monthlyPriceCLP: '$0',
     regularPriceCLP: null,
     monthlyPriceAmountCLP: 0,
@@ -45,11 +49,15 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseBasicGemini: false,
     canUseRealtimeGemini: false,
     canUseCoachMode: false,
+    canUseLiveCourtMode: false,
+    canUseFitnessBattery: false,
+    canUseCoverageMap: false,
+    canImportRosterAndReports: true,
   },
   plus: {
     tier: 'plus',
     label: 'Plus',
-    tagline: 'Gestión docente completa + Gemini curricular',
+    tagline: 'Gestión docente completa + Asistente Pedagógico IA',
     monthlyPriceCLP: '$1.990 / mes',
     regularPriceCLP: '$4.990 / mes',
     monthlyPriceAmountCLP: 1990,
@@ -67,11 +75,15 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseBasicGemini: true,
     canUseRealtimeGemini: false,
     canUseCoachMode: false,
+    canUseLiveCourtMode: false,
+    canUseFitnessBattery: false,
+    canUseCoverageMap: false,
+    canImportRosterAndReports: true,
   },
   pro: {
     tier: 'pro',
     label: 'Pro',
-    tagline: 'Modo Entrenador + Gemini en tiempo real + analítica',
+    tagline: 'Modo Entrenador, Clase en Cancha, Pruebas Físicas y Cobertura OA',
     monthlyPriceCLP: '$2.990 / mes',
     regularPriceCLP: '$9.990 / mes',
     monthlyPriceAmountCLP: 2990,
@@ -89,6 +101,10 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseBasicGemini: true,
     canUseRealtimeGemini: true,
     canUseCoachMode: true,
+    canUseLiveCourtMode: true,
+    canUseFitnessBattery: true,
+    canUseCoverageMap: true,
+    canImportRosterAndReports: true,
   },
 };
 

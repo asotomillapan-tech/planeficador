@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   FolderPlus,
   Search,
+  Timer,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -14,8 +15,10 @@ import {
   CollabRoom,
   Course,
   EducationLevel,
+  FriendConnection,
   InstitutionalBranding,
   LessonPlan,
+  PlanCollection,
 } from '../types';
 import { getUnitsForLevel } from '../utils/curriculumLogic';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
@@ -25,33 +28,77 @@ import {
   buildUnifiedLibraryEntries,
 } from '../utils/libraryLogic';
 import { getCourseTheme } from '../utils/themeTokens';
+import { DepartmentCollectionsPanel } from './DepartmentCollectionsPanel';
 
 interface PlansLibraryViewProps {
   plans: LessonPlan[];
   collabRooms?: CollabRoom[];
+  collections?: PlanCollection[];
+  activeCollectionId?: string | null;
+  friends?: FriendConnection[];
   currentUserId?: string;
   courses: Course[];
   institutionalBranding?: InstitutionalBranding;
   onOpenPlan: (planId: string) => void;
   onOpenCollabRoom?: (roomId: string) => void;
   onCopyCollabToPersonal?: (plan: LessonPlan) => void;
+  onSelectCollection?: (collectionId: string | null) => void;
+  onCreateCollection?: (payload: {
+    name: string;
+    description: string;
+    department: string;
+    levelScope: string;
+    semester: string;
+    color: string;
+    planIds: string[];
+    roomIds: string[];
+    sharedWithIds: string[];
+  }) => Promise<void>;
+  onUpdateCollection?: (
+    collectionId: string,
+    payload: {
+      name: string;
+      description: string;
+      department: string;
+      levelScope: string;
+      semester: string;
+      color: string;
+      planIds: string[];
+      roomIds: string[];
+      sharedWithIds: string[];
+    }
+  ) => Promise<void>;
+  onDeleteCollection?: (collectionId: string) => Promise<void>;
+  onCloneCollection?: (collectionId: string) => Promise<number>;
   onStartNewPlan: () => void;
   onDuplicatePlan: (planId: string) => void;
   onDeletePlan: (planId: string) => void;
+  canUseLiveCourtMode?: boolean;
+  onLaunchLiveCourtMode?: (plan: LessonPlan) => void;
 }
 
 export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
   plans,
   collabRooms = [],
+  collections = [],
+  activeCollectionId = null,
+  friends = [],
   currentUserId,
   courses,
   institutionalBranding,
   onOpenPlan,
   onOpenCollabRoom,
   onCopyCollabToPersonal,
+  onSelectCollection,
+  onCreateCollection,
+  onUpdateCollection,
+  onDeleteCollection,
+  onCloneCollection,
   onStartNewPlan,
   onDuplicatePlan,
   onDeletePlan,
+  canUseLiveCourtMode = false,
+  onLaunchLiveCourtMode,
 }) => {
   const [sourceFilter, setSourceFilter] = useState<LibrarySourceFilter>('todas');
   const [query, setQuery] = useState('');
@@ -62,6 +109,17 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
   const [dateFilter, setDateFilter] = useState<'todas' | 'con_fecha' | 'sin_fecha'>('todas');
   const [groupBy, setGroupBy] = useState<'none' | 'course' | 'unit'>('none');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [localCollectionId, setLocalCollectionId] = useState<string | null>(null);
+
+  const selectedCollectionId = onSelectCollection ? activeCollectionId : localCollectionId;
+  const handleSelectCollection = (id: string | null) => {
+    if (onSelectCollection) onSelectCollection(id);
+    else setLocalCollectionId(id);
+  };
+  const selectedCollection = useMemo(
+    () => collections.find((c) => c.id === selectedCollectionId) || null,
+    [collections, selectedCollectionId]
+  );
 
   const visibleCourses = useMemo(
     () => (level === 'todos' ? courses : courses.filter((c) => c.level === level)),
@@ -97,24 +155,42 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
     [courses]
   );
 
-  const filteredEntries = useMemo(
-    () =>
-      buildUnifiedLibraryEntries({
-        plans,
-        collabRooms,
-        currentUserId,
-        filters: {
-          source: sourceFilter,
-          query,
-          courseId,
-          level,
-          unidad: unidadFilter,
-          oaCode,
-          dateFilter,
-        },
-      }),
-    [plans, collabRooms, currentUserId, sourceFilter, query, courseId, level, unidadFilter, oaCode, dateFilter]
-  );
+  const filteredEntries = useMemo(() => {
+    const base = buildUnifiedLibraryEntries({
+      plans,
+      collabRooms,
+      currentUserId,
+      filters: {
+        source: sourceFilter,
+        query,
+        courseId,
+        level,
+        unidad: unidadFilter,
+        oaCode,
+        dateFilter,
+      },
+    });
+    if (!selectedCollection) return base;
+    const planIdSet = new Set(selectedCollection.planIds);
+    const roomIdSet = new Set(selectedCollection.roomIds);
+    return base.filter((entry) =>
+      entry.kind === 'collaborative'
+        ? Boolean(entry.roomId && roomIdSet.has(entry.roomId))
+        : planIdSet.has(entry.plan.id)
+    );
+  }, [
+    plans,
+    collabRooms,
+    currentUserId,
+    sourceFilter,
+    query,
+    courseId,
+    level,
+    unidadFilter,
+    oaCode,
+    dateFilter,
+    selectedCollection,
+  ]);
 
   const filteredPlansForExport = useMemo(
     () => filteredEntries.map((entry) => entry.plan),
@@ -220,6 +296,23 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Shared Department Collections */}
+      {onCreateCollection && onUpdateCollection && onDeleteCollection && onCloneCollection && (
+        <DepartmentCollectionsPanel
+          collections={collections}
+          activeCollectionId={selectedCollectionId}
+          currentUserId={currentUserId}
+          plans={plans}
+          collabRooms={collabRooms}
+          friends={friends}
+          onSelectCollection={handleSelectCollection}
+          onCreateCollection={onCreateCollection}
+          onUpdateCollection={onUpdateCollection}
+          onDeleteCollection={onDeleteCollection}
+          onCloneCollection={onCloneCollection}
+        />
+      )}
 
       {/* Filters Panel */}
       <section className="rounded-[26px] bg-[#F6F7F9] p-5">
@@ -337,16 +430,48 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
       {/* Plans List */}
       {filteredEntries.length === 0 ? (
         <div className="rounded-[28px] border border-dashed border-[#E5E7EB] bg-[#F6F7F9] p-10 text-center">
-          <p className="text-sm font-semibold text-[#111214]">
-            No hay planificaciones que coincidan con estos filtros.
-          </p>
-          <button
-            type="button"
-            onClick={onStartNewPlan}
-            className="mt-4 rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white"
-          >
-            Crear nueva planificación
-          </button>
+          {selectedCollection && selectedCollection.ownerId !== currentUserId ? (
+            <>
+              <p className="text-sm font-semibold text-[#111214]">
+                Carpeta compartida por {selectedCollection.ownerName}
+              </p>
+              <p className="mt-1 text-xs text-[#6B7280]">
+                Contiene {selectedCollection.planIds.length + selectedCollection.roomIds.length}{' '}
+                planificaciones listas para importar a tu biblioteca personal.
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {onCloneCollection && (
+                  <button
+                    type="button"
+                    onClick={() => void onCloneCollection(selectedCollection.id)}
+                    className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                  >
+                    Clonar paquete a mi biblioteca
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectCollection(null)}
+                  className="rounded-full bg-white border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#4B5563]"
+                >
+                  Ver todas las planificaciones
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-[#111214]">
+                No hay planificaciones que coincidan con estos filtros.
+              </p>
+              <button
+                type="button"
+                onClick={onStartNewPlan}
+                className="mt-4 rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white"
+              >
+                Crear nueva planificación
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-6" data-testid="plans-library-list">
@@ -439,6 +564,22 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         {isCollab ? (
                           <>
+                            {onLaunchLiveCourtMode && (
+                              <button
+                                type="button"
+                                onClick={() => onLaunchLiveCourtMode(plan)}
+                                title="Ejecutar en Modo Clase en Cancha (PRO)"
+                                className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1.5 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+                              >
+                                <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>En Cancha</span>
+                                {!canUseLiveCourtMode && (
+                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#E8EE63]">
+                                    PRO
+                                  </span>
+                                )}
+                              </button>
+                            )}
                             {entry.roomId && onOpenCollabRoom && (
                               <button
                                 type="button"
@@ -476,6 +617,22 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                           </>
                         ) : (
                           <>
+                            {onLaunchLiveCourtMode && (
+                              <button
+                                type="button"
+                                onClick={() => onLaunchLiveCourtMode(plan)}
+                                title="Ejecutar en Modo Clase en Cancha (PRO)"
+                                className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1.5 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+                              >
+                                <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>En Cancha</span>
+                                {!canUseLiveCourtMode && (
+                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#E8EE63]">
+                                    PRO
+                                  </span>
+                                )}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onOpenPlan(plan.id)}

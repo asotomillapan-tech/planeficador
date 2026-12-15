@@ -21,6 +21,7 @@ import {
   LogOut,
   MessageSquare,
   RefreshCw,
+  Search,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -33,15 +34,19 @@ import {
   AppTab,
   AuthUser,
   CalendarEvent,
+  CollabPlanVersion,
   CollabPresenceMember,
   CollabReactionEmoji,
   CollabRoom,
+  CollabSectionComment,
+  CollabSectionKey,
   Course,
   CurriculumOA,
   FeedComment,
   InstitutionalBranding,
   LessonPlan,
   NotificationsSnapshot,
+  PlanCollection,
   PlanTemplate,
   RealtimeConnectionState,
   RealtimePushEvent,
@@ -144,30 +149,47 @@ import {
   unfollowUser,
 } from './services/socialClient';
 import {
+  cloneCollectionPlansFromCloud,
   createCollabRoomInCloud,
+  createCollabSectionCommentInCloud,
+  createCollabVersionInCloud,
+  createCollectionInCloud,
   deleteAnnualUnitFromCloud,
   deleteCollabMessageFromCloud,
+  deleteCollabSectionCommentFromCloud,
+  deleteCollectionFromCloud,
   deleteCourseFromCloud,
   deleteEventFromCloud,
   fetchAnnualUnitsFromCloud,
   fetchCollabRoomByIdFromCloud,
   fetchCollabRoomsFromCloud,
+  fetchCollabSectionCommentsFromCloud,
+  fetchCollabVersionsFromCloud,
+  fetchCollectionsFromCloud,
   fetchCoursesFromCloud,
   fetchEventsFromCloud,
   reportClientError,
+  restoreCollabVersionInCloud,
   saveAnnualUnitToCloud,
   saveCourseToCloud,
   saveEventToCloud,
   sendCollabMessageToCloud,
   togglePinCollabMessageInCloud,
   toggleReactCollabMessageInCloud,
+  toggleResolveCollabSectionCommentInCloud,
   trackProductEvent,
   updateCollabRoomInCloud,
+  updateCollectionInCloud,
 } from './services/workspaceCloudClient';
+import {
+  removeSectionComment,
+  upsertSectionComment,
+} from './utils/collabEnhancementsLogic';
 import type { EnterAppOptions } from './components/LandingPage';
 import { UpgradeGate } from './components/UpgradeGate';
 import { ToastContainer } from './components/ToastContainer';
 import { NotificationsBell } from './components/NotificationsBell';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
@@ -239,6 +261,9 @@ const FeatureGuideModal = lazy(() =>
 );
 const TutorialsHubModal = lazy(() =>
   import('./components/TutorialsHubModal').then((m) => ({ default: m.TutorialsHubModal }))
+);
+const LiveCourtModeModal = lazy(() =>
+  import('./components/LiveCourtModeModal').then((m) => ({ default: m.LiveCourtModeModal }))
 );
 
 const RouteLoadingFallback: React.FC = () => (
@@ -355,6 +380,18 @@ export default function App() {
   const [roomPresenceByRoom, setRoomPresenceByRoom] = useState<
     Record<string, CollabPresenceMember[]>
   >({});
+  const [roomVersionsByRoom, setRoomVersionsByRoom] = useState<
+    Record<string, CollabPlanVersion[]>
+  >({});
+  const [roomVersionsLoading, setRoomVersionsLoading] = useState(false);
+  const [roomCommentsByRoom, setRoomCommentsByRoom] = useState<
+    Record<string, CollabSectionComment[]>
+  >({});
+  const [collabFocusSectionSignal, setCollabFocusSectionSignal] = useState<string | null>(null);
+  const [collections, setCollections] = useState<PlanCollection[]>([]);
+  const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [courtModePlan, setCourtModePlan] = useState<LessonPlan | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingDismissedThisSession, setOnboardingDismissedThisSession] = useState(false);
   const [showTutorialsHub, setShowTutorialsHub] = useState(false);
@@ -435,6 +472,13 @@ export default function App() {
             break;
           case 'delete_unit':
             await deleteAnnualUnitFromCloud(item.entityId);
+            break;
+          case 'save_collab_plan':
+            await updateCollabRoomInCloud(item.entityId, {
+              title: item.payload.title,
+              changedFields: item.payload.changedFields,
+              sectionChanged: item.payload.sectionChanged,
+            });
             break;
         }
         current = dequeueOfflineMutation(current, item.id);
@@ -625,6 +669,7 @@ export default function App() {
         remoteFriends,
         remoteFollows,
         remotePosts,
+        remoteCollections,
       ] = await Promise.all([
         fetchPlansFromTurso().catch(() => null),
         fetchCoursesFromCloud().catch(() => null),
@@ -634,6 +679,7 @@ export default function App() {
         fetchMyFriends().catch(() => null),
         fetchMyFollows().catch(() => null),
         fetchCommunityFeed().catch(() => null),
+        fetchCollectionsFromCloud().catch(() => null),
       ]);
 
       setState((prev) => ({
@@ -649,6 +695,9 @@ export default function App() {
         followers: remoteFollows ? remoteFollows.followers : prev.followers ?? [],
         feedPosts: remotePosts ?? prev.feedPosts,
       }));
+      if (remoteCollections) {
+        setCollections(remoteCollections);
+      }
 
       if (remotePlans && remotePlans.length > 0) {
         setActivePlan(remotePlans[0]);
@@ -804,6 +853,52 @@ export default function App() {
   const handleCollabTypingChange = useCallback((roomId: string, isTyping: boolean) => {
     realtimeConnRef.current?.sendTyping(roomId, isTyping);
   }, []);
+
+  // Global Ctrl+K / Cmd+K quick search shortcut
+  useEffect(() => {
+    if (!inAppShell || !authUser) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inAppShell, authUser]);
+
+  // Load version history & inline section comments for the active collaborative room
+  useEffect(() => {
+    if (
+      !authUser?.id ||
+      activeTab !== 'collaborate' ||
+      !activeCollabRoomId ||
+      activeCollabRoomId.startsWith('room-')
+    ) {
+      return;
+    }
+    let cancelled = false;
+    setRoomVersionsLoading(true);
+    Promise.all([
+      fetchCollabVersionsFromCloud(activeCollabRoomId).catch(() => null),
+      fetchCollabSectionCommentsFromCloud(activeCollabRoomId).catch(() => null),
+    ])
+      .then(([versions, comments]) => {
+        if (cancelled) return;
+        if (versions) {
+          setRoomVersionsByRoom((prev) => ({ ...prev, [activeCollabRoomId]: versions }));
+        }
+        if (comments) {
+          setRoomCommentsByRoom((prev) => ({ ...prev, [activeCollabRoomId]: comments }));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRoomVersionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.id, activeTab, activeCollabRoomId]);
 
   // Real-time bidirectional WebSocket subscription for notifications, collaborative editing, presence & live feed
   useEffect(() => {
@@ -1109,6 +1204,68 @@ export default function App() {
                 pushToast('info', `${event.followerName} comenzó a seguir tus planificaciones.`);
               }
             }
+            break;
+
+          case 'notification:created':
+            setNotifications((prev) => ({
+              ...prev,
+              recentActivity: mergeRecentNotification(prev.recentActivity, event.notification),
+            }));
+            pushToast('info', event.notification.title);
+            break;
+
+          case 'collab:version_created':
+            setRoomVersionsByRoom((prev) => {
+              const list = prev[event.roomId] ?? [];
+              const deduped = [event.version, ...list.filter((v) => v.id !== event.version.id)];
+              return { ...prev, [event.roomId]: deduped.slice(0, 40) };
+            });
+            break;
+
+          case 'collab:comment_created':
+          case 'collab:comment_updated':
+            setRoomCommentsByRoom((prev) => ({
+              ...prev,
+              [event.roomId]: upsertSectionComment(prev[event.roomId] ?? [], event.comment),
+            }));
+            break;
+
+          case 'collab:comment_deleted':
+            setRoomCommentsByRoom((prev) => ({
+              ...prev,
+              [event.roomId]: removeSectionComment(prev[event.roomId] ?? [], event.commentId),
+            }));
+            break;
+
+          case 'collection:shared':
+            setCollections((prev) => [
+              event.collection,
+              ...prev.filter((c) => c.id !== event.collection.id),
+            ]);
+            if (event.notification) {
+              setNotifications((prev) => ({
+                ...prev,
+                recentActivity: mergeRecentNotification(prev.recentActivity, event.notification!),
+              }));
+            }
+            pushToast(
+              'info',
+              `${event.collection.ownerName} compartió la carpeta "${event.collection.name}".`
+            );
+            break;
+
+          case 'collection:updated':
+            setCollections((prev) => {
+              const exists = prev.some((c) => c.id === event.collection.id);
+              return exists
+                ? prev.map((c) => (c.id === event.collection.id ? event.collection : c))
+                : [event.collection, ...prev];
+            });
+            break;
+
+          case 'collection:deleted':
+            setCollections((prev) => prev.filter((c) => c.id !== event.collectionId));
+            setActiveCollectionId((curr) => (curr === event.collectionId ? null : curr));
             break;
 
           default:
@@ -2113,13 +2270,16 @@ export default function App() {
     roomId: string,
     updatedPlan: LessonPlan,
     sectionChanged: string,
-    changedFields?: Partial<LessonPlan>
+    changedFields?: Partial<LessonPlan>,
+    options?: { createSnapshot?: boolean; snapshotLabel?: string }
   ) => {
     let computedDelta: Partial<LessonPlan> = changedFields ?? {};
+    let roomTitle = updatedPlan.title || 'Sala colaborativa';
     setState((prev) => ({
       ...prev,
       collabRooms: prev.collabRooms.map((r) => {
         if (r.id !== roomId) return r;
+        roomTitle = r.title;
         if (!changedFields) {
           const diff: Record<string, unknown> = {};
           for (const key of Object.keys(updatedPlan) as Array<keyof LessonPlan>) {
@@ -2138,7 +2298,24 @@ export default function App() {
       }),
     }));
 
-    if (authUser && isOnline && !roomId.startsWith('room-')) {
+    if (authUser && !roomId.startsWith('room-')) {
+      if (!isOnline) {
+        queueOfflineMutation({
+          id: `mut-collab-${Date.now()}`,
+          kind: 'save_collab_plan',
+          entityId: roomId,
+          payload: {
+            title: roomTitle,
+            plan: updatedPlan,
+            changedFields: computedDelta,
+            sectionChanged,
+          },
+          label: `Sala colaborativa (${sectionChanged})`,
+          queuedAt: new Date().toISOString(),
+        });
+        return;
+      }
+
       const existingPending = pendingCollabPatchRef.current[roomId];
       pendingCollabPatchRef.current[roomId] = {
         fields: {
@@ -2151,6 +2328,7 @@ export default function App() {
       if (collabDebounceRef.current[roomId]) {
         window.clearTimeout(collabDebounceRef.current[roomId]);
       }
+      const flushDelay = options?.createSnapshot ? 40 : 280;
       collabDebounceRef.current[roomId] = window.setTimeout(() => {
         const queued = pendingCollabPatchRef.current[roomId];
         delete pendingCollabPatchRef.current[roomId];
@@ -2158,10 +2336,219 @@ export default function App() {
         void updateCollabRoomInCloud(
           roomId,
           hasDelta
-            ? { changedFields: queued.fields, sectionChanged: queued.sectionChanged }
-            : { plan: updatedPlan, sectionChanged }
-        ).catch(() => {});
-      }, 280);
+            ? {
+                changedFields: queued.fields,
+                sectionChanged: queued.sectionChanged,
+                createSnapshot: options?.createSnapshot,
+                snapshotLabel: options?.snapshotLabel,
+              }
+            : {
+                plan: updatedPlan,
+                sectionChanged,
+                createSnapshot: options?.createSnapshot,
+                snapshotLabel: options?.snapshotLabel,
+              }
+        ).catch(() => {
+          queueOfflineMutation({
+            id: `mut-collab-${Date.now()}`,
+            kind: 'save_collab_plan',
+            entityId: roomId,
+            payload: {
+              title: roomTitle,
+              plan: updatedPlan,
+              changedFields: queued?.fields ?? computedDelta,
+              sectionChanged: queued?.sectionChanged ?? sectionChanged,
+            },
+            label: `Sala colaborativa (${sectionChanged})`,
+            queuedAt: new Date().toISOString(),
+          });
+        });
+      }, flushDelay);
+    }
+  };
+
+  const handleSaveVersionCheckpoint = async (roomId: string, label: string) => {
+    if (!authUser || roomId.startsWith('room-')) return;
+    try {
+      const version = await createCollabVersionInCloud(roomId, { label });
+      setRoomVersionsByRoom((prev) => ({
+        ...prev,
+        [roomId]: [version, ...(prev[roomId] ?? []).filter((v) => v.id !== version.id)].slice(0, 40),
+      }));
+      pushToast('success', 'Punto de versión guardado en el historial.');
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'No se pudo guardar el punto de versión.'
+      );
+    }
+  };
+
+  const handleRestoreCollabVersion = async (roomId: string, versionId: string) => {
+    if (!authUser || roomId.startsWith('room-')) return;
+    try {
+      const result = await restoreCollabVersionInCloud(roomId, versionId);
+      setState((prev) => ({
+        ...prev,
+        collabRooms: prev.collabRooms.map((r) =>
+          r.id === roomId
+            ? {
+                ...r,
+                plan: result.plan,
+                updatedAt: 'Ahora',
+                lastActivity: `${getDisplayFirstName(prev.profile.name)} restauró una versión`,
+              }
+            : r
+        ),
+      }));
+      setRoomVersionsByRoom((prev) => ({
+        ...prev,
+        [roomId]: [
+          result.safetyVersion,
+          ...(prev[roomId] ?? []).filter((v) => v.id !== result.safetyVersion.id),
+        ].slice(0, 40),
+      }));
+      pushToast('success', 'Versión restaurada (se guardó copia de respaldo del estado previo).');
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'No se pudo restaurar la versión.'
+      );
+    }
+  };
+
+  const handleAddSectionComment = async (
+    roomId: string,
+    sectionKey: CollabSectionKey,
+    text: string
+  ) => {
+    if (!authUser || roomId.startsWith('room-')) return;
+    try {
+      const comment = await createCollabSectionCommentInCloud(roomId, sectionKey, text);
+      setRoomCommentsByRoom((prev) => ({
+        ...prev,
+        [roomId]: upsertSectionComment(prev[roomId] ?? [], comment),
+      }));
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'No se pudo guardar la nota de revisión.'
+      );
+    }
+  };
+
+  const handleToggleResolveSectionComment = async (
+    roomId: string,
+    commentId: string,
+    nextResolved: boolean
+  ) => {
+    if (!authUser || roomId.startsWith('room-')) return;
+    try {
+      const updated = await toggleResolveCollabSectionCommentInCloud(
+        roomId,
+        commentId,
+        nextResolved
+      );
+      setRoomCommentsByRoom((prev) => ({
+        ...prev,
+        [roomId]: upsertSectionComment(prev[roomId] ?? [], updated),
+      }));
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'No se pudo actualizar la nota.'
+      );
+    }
+  };
+
+  const handleDeleteSectionComment = async (roomId: string, commentId: string) => {
+    if (!authUser || roomId.startsWith('room-')) return;
+    try {
+      await deleteCollabSectionCommentFromCloud(roomId, commentId);
+      setRoomCommentsByRoom((prev) => ({
+        ...prev,
+        [roomId]: removeSectionComment(prev[roomId] ?? [], commentId),
+      }));
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'No se pudo eliminar la nota.'
+      );
+    }
+  };
+
+  const handleCreateCollection = async (payload: {
+    name: string;
+    description: string;
+    department: string;
+    levelScope: string;
+    semester: string;
+    color: string;
+    planIds: string[];
+    roomIds: string[];
+    sharedWithIds: string[];
+  }) => {
+    try {
+      const created = await createCollectionInCloud(payload);
+      setCollections((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+      setActiveCollectionId(created.id);
+      pushToast('success', `Carpeta "${created.name}" creada.`);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'No se pudo crear la carpeta.');
+    }
+  };
+
+  const handleUpdateCollection = async (
+    collectionId: string,
+    payload: {
+      name: string;
+      description: string;
+      department: string;
+      levelScope: string;
+      semester: string;
+      color: string;
+      planIds: string[];
+      roomIds: string[];
+      sharedWithIds: string[];
+    }
+  ) => {
+    try {
+      const updated = await updateCollectionInCloud(collectionId, payload);
+      setCollections((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      pushToast('success', `Carpeta "${updated.name}" actualizada.`);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'No se pudo actualizar la carpeta.');
+    }
+  };
+
+  const handleDeleteCollection = async (collectionId: string) => {
+    try {
+      await deleteCollectionFromCloud(collectionId);
+      setCollections((prev) => prev.filter((c) => c.id !== collectionId));
+      setActiveCollectionId((curr) => (curr === collectionId ? null : curr));
+      pushToast('info', 'Carpeta eliminada.');
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'No se pudo eliminar la carpeta.');
+    }
+  };
+
+  const handleCloneCollection = async (collectionId: string): Promise<number> => {
+    try {
+      const clonedPlans = await cloneCollectionPlansFromCloud(collectionId);
+      if (clonedPlans.length > 0) {
+        setState((prev) => ({
+          ...prev,
+          plans: [...clonedPlans, ...prev.plans],
+        }));
+        pushToast(
+          'success',
+          `${clonedPlans.length} ${clonedPlans.length === 1 ? 'planificación clonada' : 'planificaciones clonadas'} a tu biblioteca.`
+        );
+      }
+      return clonedPlans.length;
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'No se pudo clonar el paquete.');
+      return 0;
     }
   };
 
@@ -2348,10 +2735,22 @@ export default function App() {
     persistPlanCloudOrQueue(copy, 'Copia guardada en tu biblioteca.');
   };
 
+  const handleLaunchLiveCourtMode = useCallback(
+    (plan: LessonPlan) => {
+      if (caps.canUseLiveCourtMode || authUser?.systemRole === 'admin') {
+        setCourtModePlan(plan);
+        return;
+      }
+      pushToast('info', 'Modo Clase en Cancha es exclusivo del Plan PRO.');
+      navigateToTab('pricing');
+    },
+    [authUser?.systemRole, caps.canUseLiveCourtMode, navigateToTab, pushToast]
+  );
+
   const renderAppWorkspace = () => (
-    <div className="min-h-screen bg-white text-[#111214]">
+    <div className="min-h-screen bg-[#FAFBFD] text-[#111214]">
       {/* Minimal Top Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-black/[0.04] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 sm:h-16 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex items-baseline gap-3 min-w-0">
             <button
@@ -2414,6 +2813,21 @@ export default function App() {
 
             <button
               type="button"
+              data-testid="global-search-trigger"
+              aria-label="Búsqueda rápida (Ctrl+K)"
+              title="Búsqueda global rápida (Ctrl+K)"
+              onClick={() => setGlobalSearchOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 text-xs font-medium text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors whitespace-nowrap"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline">Buscar</span>
+              <kbd className="hidden lg:inline rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#6B7280] border border-[#E5E7EB]">
+                ⌘K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
               data-testid="section-guide-trigger"
               aria-label="Explicación de esta sección"
               title="Cómo funciona esta sección"
@@ -2456,7 +2870,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Real-Time Notifications Bell (Friend Requests, Collab Invites & Reminders) */}
+            {/* Real-Time Notifications Bell (Friend Requests, Collab Invites, Mentions, Folders & Reminders) */}
             <NotificationsBell
               open={showAlertsMenu}
               onToggle={() => {
@@ -2475,9 +2889,16 @@ export default function App() {
               onRespondCollabInvite={handleRespondCollabInvite}
               onMarkAllRead={handleMarkAllNotificationsRead}
               onOpenCalendar={() => navigateToTab('calendar')}
-              onOpenCollaborateRoom={(roomId) => {
+              onOpenCollaborateRoom={(roomId, focusSection) => {
                 setActiveCollabRoomId(roomId);
+                if (focusSection) {
+                  setCollabFocusSectionSignal(focusSection);
+                }
                 navigateToTab('collaborate');
+              }}
+              onOpenCollection={(collectionId) => {
+                setActiveCollectionId(collectionId);
+                navigateToTab('plans');
               }}
               onOpenFeed={() => navigateToTab('feed')}
             />
@@ -2655,11 +3076,8 @@ export default function App() {
                       >
                         <span className="flex items-center gap-3">
                           <GraduationCap className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-                          {state.roleMode === 'entrenador' ? 'Planteles y Tests' : 'Mis cursos y notas'}
+                          {state.roleMode === 'entrenador' ? 'Planteles y Tests' : 'Mis cursos y nóminas'}
                         </span>
-                        {!caps.canUseCoursesAndGrades && (
-                          <Lock className="h-3.5 w-3.5 text-[#8E929B]" aria-hidden="true" />
-                        )}
                       </button>
                       {authUser?.systemRole === 'admin' && (
                         <button
@@ -2783,6 +3201,7 @@ export default function App() {
                       navigateToTab('courses');
                     }}
                     onOpenPricing={() => navigateToTab('pricing')}
+                    onLaunchLiveCourtMode={handleLaunchLiveCourtMode}
                   />
                 }
               />
@@ -2826,6 +3245,7 @@ export default function App() {
                     onSaveTemplate={handleSaveTemplate}
                     onOpenCurriculumSearch={() => navigateToTab('curriculum')}
                     onOpenPricing={() => navigateToTab('pricing')}
+                    onLaunchLiveCourtMode={handleLaunchLiveCourtMode}
                     onNotify={(tone, msg) => pushToast(tone, msg)}
                   />
                 }
@@ -2838,9 +3258,12 @@ export default function App() {
                     plans={state.plans}
                     courses={state.courses}
                     branding={institutionalBranding}
+                    subscriptionTier={state.subscriptionTier}
                     onSaveUnit={handleSaveAnnualUnit}
                     onDeleteUnit={handleDeleteAnnualUnit}
                     onOpenPlan={handleOpenPlan}
+                    onCreatePlanForOA={handleUseOAInPlanner}
+                    onOpenPricing={() => navigateToTab('pricing')}
                     onNotify={(msg) => pushToast('success', msg)}
                   />
                 }
@@ -2861,9 +3284,19 @@ export default function App() {
                       outgoingCollabInvites={notifications.outgoingCollabInvites}
                       roomPresence={roomPresenceByRoom[activeCollabRoomId] ?? []}
                       realtimeStatus={realtimeStatus}
+                      roomVersions={roomVersionsByRoom[activeCollabRoomId] ?? []}
+                      roomVersionsLoading={roomVersionsLoading}
+                      roomSectionComments={roomCommentsByRoom[activeCollabRoomId] ?? []}
+                      focusSectionSignal={collabFocusSectionSignal}
+                      onClearFocusSectionSignal={() => setCollabFocusSectionSignal(null)}
                       onSelectRoom={setActiveCollabRoomId}
                       onCreateRoom={handleCreateCollabRoom}
                       onUpdateRoomPlan={handleUpdateCollabRoomPlan}
+                      onSaveVersionCheckpoint={handleSaveVersionCheckpoint}
+                      onRestoreVersion={handleRestoreCollabVersion}
+                      onAddSectionComment={handleAddSectionComment}
+                      onToggleResolveSectionComment={handleToggleResolveSectionComment}
+                      onDeleteSectionComment={handleDeleteSectionComment}
                       onToggleRoomMember={handleToggleCollabRoomMember}
                       onInviteToRoom={handleInviteToCollabRoom}
                       onRespondCollabInvite={handleRespondCollabInvite}
@@ -2901,6 +3334,9 @@ export default function App() {
                   <PlansLibraryView
                     plans={state.plans}
                     collabRooms={state.collabRooms}
+                    collections={collections}
+                    activeCollectionId={activeCollectionId}
+                    friends={state.friends}
                     currentUserId={authUser?.id}
                     courses={state.courses}
                     institutionalBranding={institutionalBranding}
@@ -2910,9 +3346,16 @@ export default function App() {
                       navigateToTab('collaborate');
                     }}
                     onCopyCollabToPersonal={handleSaveCollabCopy}
+                    onSelectCollection={setActiveCollectionId}
+                    onCreateCollection={handleCreateCollection}
+                    onUpdateCollection={handleUpdateCollection}
+                    onDeleteCollection={handleDeleteCollection}
+                    onCloneCollection={handleCloneCollection}
                     onStartNewPlan={() => handleStartNewPlan()}
                     onDuplicatePlan={handleDuplicatePlan}
                     onDeletePlan={handleDeletePlan}
+                    canUseLiveCourtMode={caps.canUseLiveCourtMode || authUser?.systemRole === 'admin'}
+                    onLaunchLiveCourtMode={handleLaunchLiveCourtMode}
                   />
                 }
               />
@@ -2929,35 +3372,20 @@ export default function App() {
               <Route
                 path="cursos"
                 element={
-                  canAccessTab(state.subscriptionTier, 'courses') ? (
-                    <CoursesView
-                      courses={state.courses}
-                      events={state.events}
-                      selectedCourseId={selectedCourseId}
-                      roleMode={state.roleMode}
-                      subscriptionTier={state.subscriptionTier}
-                      institutionalBranding={institutionalBranding}
-                      onSelectCourse={setSelectedCourseId}
-                      onAddCourse={handleAddCourse}
-                      onUpdateCourse={handleUpdateCourse}
-                      onDeleteCourse={handleDeleteCourse}
-                      onScheduleExam={handleAddEvent}
-                    />
-                  ) : (
-                    <UpgradeGate
-                      featureTitle="Cursos, registro de notas e indicadores"
-                      description="Lleva tu libro de notas 1,0 a 7,0, asistencia y genera indicadores automáticos de logro por curso o plantel."
-                      requiredTier="plus"
-                      highlights={[
-                        'Registro de estudiantes, asistencia y notas 1,0 a 7,0',
-                        'Indicadores automáticos de aprobación, logro destacado y alertas',
-                        'Exportación de promedios y evaluaciones a PDF y Excel',
-                      ]}
-                      isAdmin={authUser?.systemRole === 'admin'}
-                      onOpenPricing={() => navigateToTab('pricing')}
-                      onOpenAdminPanel={() => navigateToTab('admin')}
-                    />
-                  )
+                  <CoursesView
+                    courses={state.courses}
+                    events={state.events}
+                    selectedCourseId={selectedCourseId}
+                    roleMode={state.roleMode}
+                    subscriptionTier={state.subscriptionTier}
+                    institutionalBranding={institutionalBranding}
+                    onSelectCourse={setSelectedCourseId}
+                    onAddCourse={handleAddCourse}
+                    onUpdateCourse={handleUpdateCourse}
+                    onDeleteCourse={handleDeleteCourse}
+                    onScheduleExam={handleAddEvent}
+                    onOpenPricing={() => navigateToTab('pricing')}
+                  />
                 }
               />
               <Route
@@ -3085,7 +3513,7 @@ export default function App() {
           {dockItems.map((item) => {
             const Icon = item.icon;
             const active = activeDockId === item.id;
-            const locked = !canAccessTab(state.subscriptionTier, item.id);
+            const locked = item.id !== 'courses' && !canAccessTab(state.subscriptionTier, item.id);
             const style = DOCK_SECTION_STYLES[item.id];
             return (
               <button
@@ -3194,9 +3622,48 @@ export default function App() {
             onClose={() => setShowTutorialsHub(false)}
           />
         )}
+
+        {courtModePlan !== null && (
+          <LiveCourtModeModal
+            open={true}
+            plan={courtModePlan}
+            courses={state.courses}
+            onClose={() => setCourtModePlan(null)}
+            onUpdateCourse={handleUpdateCourse}
+          />
+        )}
       </Suspense>
 
-      <OfflineIndicator />
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        plans={state.plans}
+        collabRooms={state.collabRooms}
+        collections={collections}
+        courses={state.courses}
+        friends={state.friends}
+        onSelectPlan={(planId) => handleOpenPlan(planId)}
+        onSelectCollabRoom={(roomId) => {
+          setActiveCollabRoomId(roomId);
+          navigateToTab('collaborate');
+        }}
+        onSelectCollection={(collectionId) => {
+          setActiveCollectionId(collectionId);
+          navigateToTab('plans');
+        }}
+        onSelectCourse={(courseId) => {
+          setSelectedCourseId(courseId);
+          navigateToTab('courses');
+        }}
+        onSelectFriend={() => navigateToTab('feed')}
+        onSelectOA={() => navigateToTab('curriculum')}
+      />
+
+      <OfflineIndicator
+        pendingMutations={offlineQueue}
+        isSyncing={syncingQueue}
+        onSyncNow={() => void replayOfflineQueue()}
+      />
     </div>
   );
 

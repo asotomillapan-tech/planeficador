@@ -12,12 +12,12 @@ const SECTIONS = [
   {
     num: '01',
     title: 'Sincronización en la nube y modo offline en cancha',
-    text: 'Tu cuenta, foto de perfil, plantilla institucional, planificaciones, planificación anual, cursos, notas, calendario, salas colaborativas, amistades y feed público se sincronizan de forma segura en la nube (Turso). Además se conserva una copia local para trabajar sin señal en cancha o gimnasio y sincronizar al reconectar.',
+    text: 'Tu cuenta, foto de perfil, plantilla institucional, planificaciones, planificación anual, cursos, notas, calendario, salas colaborativas, amistades y feed público se sincronizan de forma segura en la nube. Además se conserva una copia local para trabajar sin señal en cancha o gimnasio y sincronizar al reconectar.',
   },
   {
     num: '02',
-    title: 'Uso autorizado de Google Gemini',
-    text: 'La revisión, sugerencias, corrección y autocompletado con Google Gemini solo se ejecutan cuando activas la autorización explícita en el Planificador. Únicamente se envía el texto de la planificación activa para ese análisis.',
+    title: 'Uso autorizado del Asistente Pedagógico IA',
+    text: 'La revisión, sugerencias, corrección y asistencia inteligente solo se ejecutan cuando activas la autorización explícita en el Planificador. Únicamente se analiza el contenido de la planificación activa.',
   },
   {
     num: '03',

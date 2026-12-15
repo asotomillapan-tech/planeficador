@@ -4,9 +4,13 @@ import type {
   CalendarEvent,
   CatalogPlanItem,
   CollabChatMessage,
+  CollabPlanVersion,
   CollabRoom,
+  CollabSectionComment,
+  CollabSectionKey,
   Course,
   LessonPlan,
+  PlanCollection,
   ReferralSummary,
 } from '../types';
 import { getAuthHeaders } from './authClient';
@@ -145,6 +149,8 @@ export async function updateCollabRoomInCloud(
     changedFields?: Partial<LessonPlan>;
     sectionChanged?: string;
     collaboratorIds?: string[];
+    createSnapshot?: boolean;
+    snapshotLabel?: string;
   }
 ): Promise<void> {
   const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}`, {
@@ -154,6 +160,182 @@ export async function updateCollabRoomInCloud(
     body: JSON.stringify(payload),
   });
   await parseJson(res);
+}
+
+// --- COLLABORATIVE VERSION HISTORY ---
+export async function fetchCollabVersionsFromCloud(roomId: string): Promise<CollabPlanVersion[]> {
+  const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}/versions`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  const data = await parseJson<{ versions: CollabPlanVersion[] }>(res);
+  return data.versions ?? [];
+}
+
+export async function createCollabVersionInCloud(
+  roomId: string,
+  payload: { label: string; sectionChanged?: string; plan?: LessonPlan }
+): Promise<CollabPlanVersion> {
+  const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}/versions`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJson<{ version: CollabPlanVersion }>(res);
+  return data.version;
+}
+
+export async function restoreCollabVersionInCloud(
+  roomId: string,
+  versionId: string
+): Promise<{ plan: LessonPlan; safetyVersion: CollabPlanVersion; updatedAt: string }> {
+  const res = await fetch(
+    `/api/collab/rooms/${encodeURIComponent(roomId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    }
+  );
+  return parseJson<{ plan: LessonPlan; safetyVersion: CollabPlanVersion; updatedAt: string }>(res);
+}
+
+// --- COLLABORATIVE INLINE SECTION COMMENTS ---
+export async function fetchCollabSectionCommentsFromCloud(
+  roomId: string
+): Promise<CollabSectionComment[]> {
+  const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}/comments`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  const data = await parseJson<{ comments: CollabSectionComment[] }>(res);
+  return data.comments ?? [];
+}
+
+export async function createCollabSectionCommentInCloud(
+  roomId: string,
+  sectionKey: CollabSectionKey,
+  text: string
+): Promise<CollabSectionComment> {
+  const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}/comments`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify({ sectionKey, text }),
+  });
+  const data = await parseJson<{ comment: CollabSectionComment }>(res);
+  return data.comment;
+}
+
+export async function toggleResolveCollabSectionCommentInCloud(
+  roomId: string,
+  commentId: string,
+  resolved: boolean
+): Promise<CollabSectionComment> {
+  const res = await fetch(
+    `/api/collab/rooms/${encodeURIComponent(roomId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ resolved }),
+    }
+  );
+  const data = await parseJson<{ comment: CollabSectionComment }>(res);
+  return data.comment;
+}
+
+export async function deleteCollabSectionCommentFromCloud(
+  roomId: string,
+  commentId: string
+): Promise<void> {
+  const res = await fetch(
+    `/api/collab/rooms/${encodeURIComponent(roomId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    }
+  );
+  await parseJson(res);
+}
+
+// --- SHARED DEPARTMENT COLLECTIONS ---
+export async function fetchCollectionsFromCloud(): Promise<PlanCollection[]> {
+  const res = await fetch('/api/collections', {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  const data = await parseJson<{ collections: PlanCollection[] }>(res);
+  return data.collections ?? [];
+}
+
+export async function createCollectionInCloud(payload: {
+  name: string;
+  description?: string;
+  department?: string;
+  levelScope?: string;
+  semester?: string;
+  color?: string;
+  planIds?: string[];
+  roomIds?: string[];
+  sharedWithIds?: string[];
+}): Promise<PlanCollection> {
+  const res = await fetch('/api/collections', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJson<{ collection: PlanCollection }>(res);
+  return data.collection;
+}
+
+export async function updateCollectionInCloud(
+  collectionId: string,
+  payload: Partial<{
+    name: string;
+    description: string;
+    department: string;
+    levelScope: string;
+    semester: string;
+    color: string;
+    planIds: string[];
+    roomIds: string[];
+    sharedWithIds: string[];
+  }>
+): Promise<PlanCollection> {
+  const res = await fetch(`/api/collections/${encodeURIComponent(collectionId)}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJson<{ collection: PlanCollection }>(res);
+  return data.collection;
+}
+
+export async function deleteCollectionFromCloud(collectionId: string): Promise<void> {
+  const res = await fetch(`/api/collections/${encodeURIComponent(collectionId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  await parseJson(res);
+}
+
+export async function cloneCollectionPlansFromCloud(collectionId: string): Promise<LessonPlan[]> {
+  const res = await fetch(`/api/collections/${encodeURIComponent(collectionId)}/clone`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  const data = await parseJson<{ clonedPlans: LessonPlan[] }>(res);
+  return data.clonedPlans ?? [];
 }
 
 export async function fetchCollabRoomByIdFromCloud(roomId: string): Promise<CollabRoom> {
