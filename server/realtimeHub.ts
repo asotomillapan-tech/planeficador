@@ -29,6 +29,11 @@ interface AuthedSocket extends WebSocket {
 const ALLOWED_PRESENCE_FIELDS = new Set<string>([
   'title',
   'unidad',
+  'studentCount',
+  'durationMinutes',
+  'inicioMinutes',
+  'desarrolloMinutes',
+  'cierreMinutes',
   'objetivoClase',
   'inicio',
   'desarrollo',

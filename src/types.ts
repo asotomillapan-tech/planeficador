@@ -404,6 +404,10 @@ export interface LessonPlan {
   oaText: string;
   date: string; // Optional: empty string when teacher/coach does not schedule by date
   durationMinutes: number;
+  studentCount?: number | null;
+  inicioMinutes?: number | null;
+  desarrolloMinutes?: number | null;
+  cierreMinutes?: number | null;
   objetivoClase: string;
   aptitudesHabilidades: string;
   actitudes: string;

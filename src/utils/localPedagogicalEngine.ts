@@ -35,6 +35,37 @@ export interface LocalCategoryScore {
   summary: string;
 }
 
+export interface ObjectiveStructureAnalysis {
+  score: number; // 0..100
+  hasObservableSkill: boolean;
+  hasActivityOnlyVerb: boolean;
+  hasSpecificContent: boolean;
+  hasDidacticContext: boolean;
+  hasFormativeAttitude: boolean;
+  isAlignedWithOA: boolean;
+  missingPillars: string[];
+  suggestedObjective: string;
+  breakdown: {
+    habilidad: string;
+    contenido: string;
+    contexto: string;
+    actitud: string;
+  };
+}
+
+export interface GroupContextProfile {
+  studentCount: number | null;
+  sizeBand: 'pequeno' | 'mediano' | 'numeroso' | 'sin_definir';
+  stageLabel: string;
+  organizationHint: string;
+  stationPlan: string;
+}
+
+export interface LocalPedagogicalContextMeta {
+  studentCount?: number | null;
+  courseName?: string;
+}
+
 export interface LocalPedagogicalAnalysis {
   overallScore: number; // 0..100
   coherenceLevel: 'alta' | 'media' | 'mejorable';
@@ -45,7 +76,10 @@ export interface LocalPedagogicalAnalysis {
     cierre: number | null;
     totalDetected: number | null;
     targetDuration: number;
+    fromExplicitBlocks: boolean;
   };
+  objectiveStructure: ObjectiveStructureAnalysis;
+  groupContext: GroupContextProfile;
   categories: LocalCategoryScore[];
   suggestions: LocalPedagogicalSuggestion[];
 }
@@ -55,7 +89,7 @@ const CATEGORY_LABELS: Record<LocalPedagogicalCategory, string> = {
   dua: 'Inclusión DUA',
   seguridad: 'Seguridad en cancha',
   evaluacion: 'Evaluación y OA',
-  bases: 'Bases MINEDUC',
+  bases: 'Objetivos y MBE',
 };
 
 const OBSERVABLE_VERBS = [
@@ -81,10 +115,127 @@ const OBSERVABLE_VERBS = [
   'ajustar',
   'mantener',
   'explorar',
+  'proponer',
+  'reconocer',
+  'valorar',
+  'planificar',
+  'seleccionar',
+  'integrar',
+  'fundamentar',
 ];
+
+// Activity-only verbs penalized in Evaluación Docente (Portafolio CPEIP) when used as the main learning verb
+const ACTIVITY_ONLY_PATTERNS = [
+  /^\s*(?:hacer|realizar\s+ejercicios|jugar\s+(?:a|al|futbol|basquet|voley|handbol|pelota)|correr\s+(?:un\s+poco|por\s+la\s+cancha)|trotar|saltar\s+libremente|ver\s+un\s+video|trabajar\s+en\s+cancha)\b/i,
+];
+
+const CONTEXT_KEYWORDS = [
+  'mediante',
+  'a traves',
+  'en circuito',
+  'en estacion',
+  'en juego',
+  'en situacion',
+  'en rutina',
+  'en pareja',
+  'en equipo',
+  'en grupo',
+  'en cancha',
+  'en espacio',
+  'en actividad',
+  'en tarea',
+  'en desafio',
+  'en secuencia',
+  'bajo presion',
+  'con oposicion',
+  'sin oposicion',
+];
+
+const ATTITUDE_KEYWORDS = [
+  'respeto',
+  'respetando',
+  'seguridad',
+  'seguro',
+  'autocuidado',
+  'cuidado',
+  'juego limpio',
+  'fair play',
+  'colabora',
+  'coopera',
+  'equipa',
+  'equitativ',
+  'inclusi',
+  'liderazgo',
+  'esfuerzo',
+  'responsab',
+  'empatia',
+  'compañer',
+  'companer',
+  'valorando',
+  'promoviendo',
+  'demostrando disposicion',
+  'trabajo en equipo',
+  'comunicacion',
+  'rpe',
+];
+
+const SPANISH_STOPWORDS = new Set([
+  'para',
+  'como',
+  'sobre',
+  'entre',
+  'hacia',
+  'desde',
+  'hasta',
+  'mediante',
+  'traves',
+  'durante',
+  'clase',
+  'clases',
+  'curso',
+  'nivel',
+  'basico',
+  'medio',
+  'educacion',
+  'fisica',
+  'salud',
+  'unidad',
+  'objetivo',
+  'estudiantes',
+  'alumnos',
+  'ninos',
+  'ninas',
+  'forma',
+  'manera',
+  'diferentes',
+  'diversos',
+  'diversas',
+  'distintos',
+  'distintas',
+  'propio',
+  'propia',
+  'otros',
+  'otras',
+  'todos',
+  'todas',
+  'cual',
+  'cuales',
+  'cuando',
+  'donde',
+]);
 
 function includesAny(normalizedText: string, keywords: string[]): boolean {
   return keywords.some((kw) => normalizedText.includes(normalizeSpanishText(kw)));
+}
+
+function extractDomainKeywords(text: string): string[] {
+  return Array.from(
+    new Set(
+      normalizeSpanishText(text)
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 5 && !SPANISH_STOPWORDS.has(w))
+    )
+  );
 }
 
 /**
@@ -123,12 +274,55 @@ export function parseMinutesFromText(text: string): number | null {
   return found ? total : null;
 }
 
-function getIdealMinuteSplits(durationMinutes: number, isCoachMode: boolean) {
-  const safeDur = Math.max(20, Math.min(240, durationMinutes || 90));
+export function getIdealMinuteSplits(durationMinutes: number, isCoachMode: boolean) {
+  const safeDur = Math.max(20, Math.min(240, Math.round(durationMinutes || 90)));
   const inicio = Math.max(5, Math.round(safeDur * (isCoachMode ? 0.18 : 0.15)));
   const cierre = Math.max(5, Math.round(safeDur * 0.15));
   const desarrollo = Math.max(10, safeDur - inicio - cierre);
   return { inicio, desarrollo, cierre, total: safeDur };
+}
+
+export function resolveEffectiveBlockMinutes(
+  plan: LessonPlan,
+  isCoachMode: boolean
+): {
+  inicio: number;
+  desarrollo: number;
+  cierre: number;
+  total: number;
+  hasExplicitBlocks: boolean;
+} {
+  const defaults = getIdealMinuteSplits(plan.durationMinutes, isCoachMode);
+  const explicitInicio =
+    typeof plan.inicioMinutes === 'number' && plan.inicioMinutes > 0
+      ? Math.round(plan.inicioMinutes)
+      : null;
+  const explicitDesarrollo =
+    typeof plan.desarrolloMinutes === 'number' && plan.desarrolloMinutes > 0
+      ? Math.round(plan.desarrolloMinutes)
+      : null;
+  const explicitCierre =
+    typeof plan.cierreMinutes === 'number' && plan.cierreMinutes > 0
+      ? Math.round(plan.cierreMinutes)
+      : null;
+
+  const hasExplicitBlocks =
+    explicitInicio !== null || explicitDesarrollo !== null || explicitCierre !== null;
+
+  const inicio = explicitInicio ?? parseMinutesFromText(plan.inicio) ?? defaults.inicio;
+  const cierre = explicitCierre ?? parseMinutesFromText(plan.cierre) ?? defaults.cierre;
+  const desarrollo =
+    explicitDesarrollo ??
+    parseMinutesFromText(plan.desarrollo) ??
+    Math.max(10, defaults.total - inicio - cierre);
+
+  return {
+    inicio,
+    desarrollo,
+    cierre,
+    total: inicio + desarrollo + cierre,
+    hasExplicitBlocks,
+  };
 }
 
 function isParvulariaLevel(level: string): boolean {
@@ -136,6 +330,24 @@ function isParvulariaLevel(level: string): boolean {
     level === 'Sala Cuna' ||
     level === 'Nivel Medio' ||
     level === 'Transición (NT1-NT2)'
+  );
+}
+
+function isLowerBasicaLevel(level: string): boolean {
+  return (
+    level === '1° Básico' ||
+    level === '2° Básico' ||
+    level === '3° Básico' ||
+    level === '4° Básico'
+  );
+}
+
+function isUpperBasicaLevel(level: string): boolean {
+  return (
+    level === '5° Básico' ||
+    level === '6° Básico' ||
+    level === '7° Básico' ||
+    level === '8° Básico'
   );
 }
 
@@ -150,20 +362,344 @@ function isMediaOrUpperLevel(level: string): boolean {
   );
 }
 
+function isMediaLevel(level: string): boolean {
+  return (
+    level === 'I° Medio' ||
+    level === 'II° Medio' ||
+    level === 'III° Medio' ||
+    level === 'IV° Medio'
+  );
+}
+
 /**
- * Pure local pedagogical engine ("Motor Pedagógico PlanEFIcador · 0 tokens").
- * Analyzes lesson plans deterministically across 5 core axes:
- * Tiempos, DUA, Seguridad en cancha, Evaluación alineada a OA, and Bases Curriculares MINEDUC.
+ * Builds an educational group profile from student count, level, and mode so all
+ * class suggestions reflect real space, stations, materials, and motor-engagement time.
+ */
+export function buildGroupContextProfile(
+  plan: LessonPlan,
+  roleMode: UserRoleMode,
+  studentCountInput?: number | null
+): GroupContextProfile {
+  const isCoach = roleMode === 'entrenador' || plan.context === 'academia';
+  const rawCount =
+    typeof studentCountInput === 'number' && studentCountInput > 0
+      ? Math.round(studentCountInput)
+      : typeof plan.studentCount === 'number' && plan.studentCount > 0
+      ? Math.round(plan.studentCount)
+      : null;
+
+  const stageLabel = isCoach
+    ? 'Entrenamiento deportivo'
+    : isParvulariaLevel(plan.level)
+    ? 'Educación Parvularia'
+    : isLowerBasicaLevel(plan.level)
+    ? 'Primer Ciclo Básico (1°–4°)'
+    : isUpperBasicaLevel(plan.level)
+    ? 'Segundo Ciclo Básico (5°–8°)'
+    : 'Enseñanza Media (I°–IV°)';
+
+  if (rawCount === null) {
+    return {
+      studentCount: null,
+      sizeBand: 'sin_definir',
+      stageLabel,
+      organizationHint: isCoach
+        ? 'Define la cantidad de deportistas para ajustar series, densidad trabajo-pausa y material.'
+        : 'Indica la cantidad aproximada de estudiantes o vincula un curso para ajustar estaciones y grupos sin filas.',
+      stationPlan: '4 estaciones simultáneas en grupos reducidos',
+    };
+  }
+
+  if (rawCount <= 15) {
+    const pairs = Math.max(2, Math.floor(rawCount / 2));
+    return {
+      studentCount: rawCount,
+      sizeBand: 'pequeno',
+      stageLabel,
+      organizationHint: `Grupo acotado (${rawCount} ${isCoach ? 'deportistas' : 'estudiantes'}): aprovecha trabajo en ${pairs} parejas o 3 estaciones breves con retroalimentación técnica individualizada y alta densidad motriz.`,
+      stationPlan: `parejas/tríos (${pairs} grupos) o 3 estaciones de ${Math.max(2, Math.ceil(rawCount / 3))} integrantes`,
+    };
+  }
+
+  if (rawCount <= 30) {
+    const stations = 4;
+    const perStation = Math.ceil(rawCount / stations);
+    return {
+      studentCount: rawCount,
+      sizeBand: 'mediano',
+      stageLabel,
+      organizationHint: `Grupo estándar (${rawCount} ${isCoach ? 'deportistas' : 'estudiantes'}): organiza ${stations} estaciones simultáneas (~${perStation} por estación) o 2–3 subcanchas de juegos reducidos para mantener alto tiempo de compromiso motor.`,
+      stationPlan: `${stations} estaciones rotativas (~${perStation} por estación) o juegos reducidos en subgrupos`,
+    };
+  }
+
+  const stations = rawCount >= 40 ? 6 : 5;
+  const perStation = Math.ceil(rawCount / stations);
+  return {
+    studentCount: rawCount,
+    sizeBand: 'numeroso',
+    stageLabel,
+    organizationHint: `Grupo numeroso (${rawCount} ${isCoach ? 'deportistas' : 'estudiantes'}): evita filas largas organizando ${stations} estaciones paralelas (~${perStation} por estación) o circuitos en espejo en 3–4 zonas demarcadas, con turnos de hidratación escalonados y roles de apoyo.`,
+    stationPlan: `${stations} estaciones paralelas (~${perStation} por estación) en zonas demarcadas sin filas de espera`,
+  };
+}
+
+/**
+ * Extracts a concise, clean disciplinary content phrase from the selected OA and plan fields,
+ * avoiding generic filler and preserving real curricular vocabulary (Evaluación Docente standard).
+ */
+function extractContentFocusFromOA(plan: LessonPlan, primaryOA: CurriculumOA | null): string {
+  const aptitudes = plan.aptitudesHabilidades.trim();
+  const unidadClean = plan.unidad
+    .replace(/^unidad\s*\d+\s*[:.-]?\s*/i, '')
+    .replace(/^microciclo\s*\d+\s*[:.-]?\s*/i, '')
+    .trim();
+
+  if (primaryOA) {
+    // Strip leading infinitive verb and trailing period from OA description to extract concrete content
+    const cleanedDesc = primaryOA.description
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\.$/, '');
+    const withoutVerb = cleanedDesc.replace(
+      /^(?:demostrar|aplicar|ejecutar|combinar|practicar|desarrollar|evaluar|disenar|diseñar|promover|manifestar|utilizar|mantener|controlar|identificar|describir|analizar|perfeccionar|explorar|proponer|planificar)\s+(?:la\s+aplicaci[oó]n\s+de\s+)?/i,
+      ''
+    );
+    // Keep up to the first major clause (max ~110 chars) so the class objective stays crisp and achievable in 1 lesson
+    const clause = withoutVerb.split(/[.;]/)[0].trim();
+    const compactClause =
+      clause.length > 105
+        ? clause.slice(0, 105).replace(/\s+\S*$/, '').replace(/[,;:]$/, '')
+        : clause;
+
+    if (compactClause.length >= 18) {
+      if (aptitudes.length >= 8 && aptitudes.length <= 55) {
+        const normClause = normalizeSpanishText(compactClause);
+        const normApt = normalizeSpanishText(aptitudes);
+        if (!normClause.includes(normApt.slice(0, 12))) {
+          return `${compactClause} (con foco en ${aptitudes.replace(/\.$/, '').toLowerCase()})`;
+        }
+      }
+      return compactClause;
+    }
+  }
+
+  if (aptitudes.length >= 8) {
+    return aptitudes.replace(/\.$/, '').toLowerCase();
+  }
+  if (unidadClean.length >= 6) {
+    return `los contenidos motrices de ${unidadClean.toLowerCase()}`;
+  }
+  if (plan.title.trim().length >= 8) {
+    return `las habilidades motrices de ${plan.title.trim().toLowerCase()}`;
+  }
+  return 'las habilidades motrices específicas del nivel';
+}
+
+function pickObservableVerbForOA(
+  plan: LessonPlan,
+  primaryOA: CurriculumOA | null,
+  isCoach: boolean
+): string {
+  if (primaryOA) {
+    const firstWordMatch = primaryOA.description.trim().match(/^([A-Za-zÁÉÍÓÚáéíóúñÑ]+)/);
+    if (firstWordMatch) {
+      const candidate = firstWordMatch[1];
+      const norm = normalizeSpanishText(candidate);
+      if (OBSERVABLE_VERBS.includes(norm)) {
+        return candidate.charAt(0).toUpperCase() + candidate.slice(1).toLowerCase();
+      }
+    }
+    const normEje = normalizeSpanishText(primaryOA.eje);
+    if (normEje.includes('vida activa') || normEje.includes('salud')) return 'Practicar y regular';
+    if (normEje.includes('seguridad') || normEje.includes('liderazgo')) return 'Aplicar y valorar';
+  }
+  if (isCoach) return 'Ejecutar y transferir';
+  if (isParvulariaLevel(plan.level)) return 'Explorar y coordinar';
+  if (isMediaLevel(plan.level)) return 'Aplicar y evaluar';
+  return 'Demostrar y aplicar';
+}
+
+function pickDidacticContextClause(
+  plan: LessonPlan,
+  groupContext: GroupContextProfile,
+  isCoach: boolean
+): string {
+  if (isCoach) {
+    return groupContext.studentCount
+      ? `mediante tareas técnico-tácticas progresivas organizadas en ${groupContext.stationPlan}`
+      : 'mediante tareas técnico-tácticas progresivas y juegos condicionados bajo presión';
+  }
+  if (isParvulariaLevel(plan.level)) {
+    return groupContext.studentCount
+      ? `a través de circuitos lúdicos de exploración organizados en ${groupContext.stationPlan}`
+      : 'a través de circuitos lúdicos y estaciones de exploración motriz';
+  }
+  if (isLowerBasicaLevel(plan.level)) {
+    return groupContext.studentCount
+      ? `mediante juegos cooperativos y ${groupContext.stationPlan}`
+      : 'mediante juegos cooperativos y circuitos progresivos de estaciones';
+  }
+  if (isMediaLevel(plan.level)) {
+    return groupContext.studentCount
+      ? `en situaciones de juego modificado y ${groupContext.stationPlan}`
+      : 'en situaciones tácticas de juego reducido y estaciones autorreguladas';
+  }
+  return groupContext.studentCount
+    ? `mediante progresiones motrices y juegos predeportivos organizados en ${groupContext.stationPlan}`
+    : 'mediante estaciones progresivas y juegos predeportivos colectivos';
+}
+
+function pickAttitudeClause(
+  plan: LessonPlan,
+  primaryOA: CurriculumOA | null,
+  isCoach: boolean
+): string {
+  if (plan.actitudes.trim().length >= 12) {
+    const clean = plan.actitudes
+      .trim()
+      .split(/[.\n]/)[0]
+      .replace(/^(?:demostrar|valorar|promover|fomentar)\s+/i, '')
+      .trim();
+    if (clean.length >= 10 && clean.length <= 95) {
+      return `demostrando ${clean.charAt(0).toLowerCase()}${clean.slice(1)}`;
+    }
+  }
+  if (primaryOA && primaryOA.actitudes.length > 0) {
+    const firstAct = primaryOA.actitudes[0]
+      .trim()
+      .replace(/\.$/, '')
+      .replace(/^(?:demostrar|valorar|promover)\s+/i, '');
+    if (firstAct.length >= 10) {
+      const shortened = firstAct.length > 90 ? firstAct.slice(0, 90).replace(/\s+\S*$/, '') : firstAct;
+      return `demostrando ${shortened.charAt(0).toLowerCase()}${shortened.slice(1)}`;
+    }
+  }
+  if (isCoach) {
+    return 'manteniendo control técnico, comunicación efectiva y resguardo de la seguridad en cancha';
+  }
+  return 'respetando normas de seguridad, juego limpio y participación equitativa';
+}
+
+/**
+ * Evaluates a class objective against Chilean Evaluación Docente (Portafolio CPEIP / MBE)
+ * 4-pillar structure: Habilidad (verbo observable) + Contenido disciplinar (OA) +
+ * Contexto/Medio motriz + Actitud formativa.
+ */
+export function analyzeObjectiveStructure(
+  plan: LessonPlan,
+  selectedOAs: CurriculumOA[],
+  levelOAs: CurriculumOA[],
+  roleMode: UserRoleMode,
+  groupContext: GroupContextProfile
+): ObjectiveStructureAnalysis {
+  const isCoach = roleMode === 'entrenador' || plan.context === 'academia';
+  const primaryOA = selectedOAs[0] ?? levelOAs[0] ?? null;
+  const rawObj = plan.objetivoClase.trim();
+  const normObj = normalizeSpanishText(rawObj);
+
+  const hasActivityOnlyVerb =
+    rawObj.length > 0 && ACTIVITY_ONLY_PATTERNS.some((re) => re.test(normObj));
+  const hasObservableSkill =
+    rawObj.length >= 10 && includesAny(normObj, OBSERVABLE_VERBS) && !hasActivityOnlyVerb;
+
+  // Content alignment: compare against selected OAs, oaText, unidad, and aptitudes
+  const oaTokens = selectedOAs.length > 0
+    ? extractDomainKeywords(
+        selectedOAs
+          .flatMap((oa) => [oa.description, ...oa.keywords, ...oa.indicadores])
+          .join(' ')
+      )
+    : extractDomainKeywords(`${plan.oaText} ${plan.unidad} ${plan.aptitudesHabilidades}`);
+
+  const objTokens = extractDomainKeywords(rawObj);
+  const overlapCount =
+    oaTokens.length > 0
+      ? oaTokens.filter((token) => normObj.includes(token.slice(0, Math.min(token.length, 6)))).length
+      : 0;
+
+  const isAlignedWithOA =
+    selectedOAs.length === 0 ? objTokens.length >= 2 : overlapCount >= 1;
+  const hasSpecificContent = objTokens.length >= 2 && (selectedOAs.length === 0 || isAlignedWithOA);
+  const hasDidacticContext = includesAny(normObj, CONTEXT_KEYWORDS);
+  const hasFormativeAttitude = includesAny(normObj, ATTITUDE_KEYWORDS);
+
+  const missingPillars: string[] = [];
+  if (!hasObservableSkill) {
+    missingPillars.push(
+      hasActivityOnlyVerb
+        ? 'habilidad observable (evita verbos de actividad como "hacer" o "jugar")'
+        : 'verbo de habilidad observable'
+    );
+  }
+  if (!hasSpecificContent) {
+    missingPillars.push(
+      primaryOA ? `contenido disciplinar conectado a ${primaryOA.code}` : 'contenido motriz específico'
+    );
+  }
+  if (!hasDidacticContext) {
+    missingPillars.push('contexto o medio motriz (ej. circuitos, estaciones, juego modificado)');
+  }
+  if (!hasFormativeAttitude) {
+    missingPillars.push('actitud formativa o criterio de seguridad (OAA/OAT)');
+  }
+
+  let score = 0;
+  if (hasObservableSkill) score += 30;
+  if (hasSpecificContent) score += 30;
+  if (hasDidacticContext) score += 20;
+  if (hasFormativeAttitude) score += 20;
+  if (hasActivityOnlyVerb) score = Math.min(score, 30);
+
+  const habilidad = pickObservableVerbForOA(plan, primaryOA, isCoach);
+  const contenido = extractContentFocusFromOA(plan, primaryOA);
+  const contexto = pickDidacticContextClause(plan, groupContext, isCoach);
+  const actitud = pickAttitudeClause(plan, primaryOA, isCoach);
+
+  const suggestedObjective = `${habilidad} ${contenido}, ${contexto}, ${actitud}.`;
+
+  return {
+    score,
+    hasObservableSkill,
+    hasActivityOnlyVerb,
+    hasSpecificContent,
+    hasDidacticContext,
+    hasFormativeAttitude,
+    isAlignedWithOA,
+    missingPillars,
+    suggestedObjective,
+    breakdown: {
+      habilidad,
+      contenido,
+      contexto,
+      actitud,
+    },
+  };
+}
+
+/**
+ * Deterministic pedagogical analysis engine aligned with Chilean MINEDUC Bases Curriculares
+ * and Evaluación Docente (Portafolio Docente CPEIP / Marco para la Buena Enseñanza).
+ * Evaluates 5 core axes: Tiempos, DUA, Seguridad en cancha, Evaluación y OA, and Objetivos y MBE.
  */
 export function analyzePlanLocally(
   plan: LessonPlan,
   levelOAs: CurriculumOA[],
-  roleMode: UserRoleMode = 'docente'
+  roleMode: UserRoleMode = 'docente',
+  contextMeta?: LocalPedagogicalContextMeta
 ): LocalPedagogicalAnalysis {
   const isCoach = roleMode === 'entrenador' || plan.context === 'academia';
   const selectedOAs = levelOAs.filter((oa) => plan.oaCodes.includes(oa.code));
   const primaryOA = selectedOAs[0] ?? levelOAs[0] ?? null;
   const splits = getIdealMinuteSplits(plan.durationMinutes, isCoach);
+  const groupContext = buildGroupContextProfile(plan, roleMode, contextMeta?.studentCount);
+  const objectiveStructure = analyzeObjectiveStructure(
+    plan,
+    selectedOAs,
+    levelOAs,
+    roleMode,
+    groupContext
+  );
 
   const normObjetivo = normalizeSpanishText(plan.objetivoClase);
   const normInicio = normalizeSpanishText(plan.inicio);
@@ -179,18 +715,37 @@ export function analyzePlanLocally(
   const suggestions: LocalPedagogicalSuggestion[] = [];
 
   // =========================================================================
-  // 1. TIEMPOS DE SESIÓN
+  // 1. TIEMPOS DE SESIÓN Y COMPROMISO MOTOR (MBE DOMINIO C)
   // =========================================================================
-  const minInicio = parseMinutesFromText(plan.inicio);
-  const minDesarrollo = parseMinutesFromText(plan.desarrollo);
-  const minCierre = parseMinutesFromText(plan.cierre);
+  const explicitInicio =
+    typeof plan.inicioMinutes === 'number' && plan.inicioMinutes > 0
+      ? Math.round(plan.inicioMinutes)
+      : null;
+  const explicitDesarrollo =
+    typeof plan.desarrolloMinutes === 'number' && plan.desarrolloMinutes > 0
+      ? Math.round(plan.desarrolloMinutes)
+      : null;
+  const explicitCierre =
+    typeof plan.cierreMinutes === 'number' && plan.cierreMinutes > 0
+      ? Math.round(plan.cierreMinutes)
+      : null;
+  const fromExplicitBlocks =
+    explicitInicio !== null || explicitDesarrollo !== null || explicitCierre !== null;
+
+  const minInicio = explicitInicio ?? parseMinutesFromText(plan.inicio);
+  const minDesarrollo = explicitDesarrollo ?? parseMinutesFromText(plan.desarrollo);
+  const minCierre = explicitCierre ?? parseMinutesFromText(plan.cierre);
   const anyMinutesFound = minInicio !== null || minDesarrollo !== null || minCierre !== null;
   const totalDetected = anyMinutesFound
     ? (minInicio ?? 0) + (minDesarrollo ?? 0) + (minCierre ?? 0)
     : null;
 
+  const targetInicio = minInicio ?? splits.inicio;
+  const targetDesarrollo = minDesarrollo ?? splits.desarrollo;
+  const targetCierre = minCierre ?? splits.cierre;
+
   let tiemposScore = 100;
-  let tiemposSummary = `Distribución coherente con ${splits.total} min totales.`;
+  let tiemposSummary = `Distribución coherente con ${splits.total} min totales (${targetInicio}/${targetDesarrollo}/${targetCierre} min).`;
 
   const hasAllThreePhases =
     plan.inicio.trim().length >= 15 &&
@@ -209,11 +764,27 @@ export function analyzePlanLocally(
         fieldLabel: isCoach ? 'Calentamiento / Activación' : 'Inicio / Activación',
         priority: 'alta',
         issue: 'El bloque de Inicio está vacío o muy breve.',
-        recommendation: `Define una activación de ~${splits.inicio} min con movilidad articular y socialización del objetivo.`,
+        recommendation: `Define una activación de ${targetInicio} min que presente el objetivo en lenguaje claro y conecte el calentamiento con ${objectiveStructure.breakdown.contenido}.`,
         suggestedPatch: isCoach
-          ? `(${splits.inicio} min) Activación neuromuscular progresiva: movilidad articular dinámica, desplazamientos suaves y ejercicios preventivos de core/estabilidad.`
-          : `(${splits.inicio} min) Saludo inicial, socialización del objetivo de la clase, movilidad articular guiada y juego lúdico de activación cardiovascular.`,
+          ? `(${targetInicio} min) Presentación del objetivo técnico-táctico de la sesión, movilidad articular dinámica y activación neuromuscular progresiva vinculada al bloque principal.`
+          : `(${targetInicio} min) Saludo inicial, presentación clara del objetivo de la clase (${objectiveStructure.breakdown.habilidad.toLowerCase()} ${objectiveStructure.breakdown.contenido}), indagación de saberes previos, movilidad articular guiada y juego lúdico de activación vinculado al contenido.`,
         applyMode: plan.inicio.trim() ? 'append' : 'replace',
+      });
+    }
+    if (plan.desarrollo.trim().length < 30) {
+      suggestions.push({
+        id: 'local-tiempos-desarrollo',
+        category: 'tiempos',
+        categoryLabel: CATEGORY_LABELS.tiempos,
+        field: 'desarrollo',
+        fieldLabel: isCoach ? 'Bloque Principal de Carga' : 'Desarrollo / Parte Principal',
+        priority: 'alta',
+        issue: 'El bloque de Desarrollo está vacío o sin progresión didáctica detallada.',
+        recommendation: `Diseña una progresión de ${targetDesarrollo} min de lo simple a lo complejo organizada en ${groupContext.stationPlan} para maximizar el tiempo de compromiso motor.`,
+        suggestedPatch: isCoach
+          ? `(${targetDesarrollo} min) Progresión de carga en ${groupContext.stationPlan}: 1) Tarea analítica de técnica base con feedback inmediato; 2) Situación condicionada con oposición progresiva; 3) Juego aplicado controlando densidad trabajo-pausa, hidratación y RPE.`
+          : `(${targetDesarrollo} min) Secuencia progresiva orientada a ${objectiveStructure.breakdown.contenido}, organizada en ${groupContext.stationPlan}: 1) Práctica guiada de lo simple a lo complejo con modelamiento docente; 2) Estaciones simultáneas con retroalimentación específica sobre la ejecución; 3) Aplicación en juego modificado cooperativo con pausas de hidratación.`,
+        applyMode: plan.desarrollo.trim() ? 'append' : 'replace',
       });
     }
     if (plan.cierre.trim().length < 15) {
@@ -224,17 +795,17 @@ export function analyzePlanLocally(
         field: 'cierre',
         fieldLabel: 'Cierre / Vuelta a la calma',
         priority: 'media',
-        issue: 'El bloque de Cierre no detalla vuelta a la calma ni tiempo estimado.',
-        recommendation: `Reserva ~${splits.cierre} min para elongación, respiración y cierre metacognitivo.`,
+        issue: 'El bloque de Cierre no detalla vuelta a la calma ni metacognición.',
+        recommendation: `Reserva ${targetCierre} min para elongación guiada, hidratación y preguntas de metacognición vinculadas al objetivo.`,
         suggestedPatch: isCoach
-          ? `(${splits.cierre} min) Trote regenerativo suave, elongación de grupos musculares solicitados, toma de RPE (1-10) y retroalimentación breve del bloque.`
-          : `(${splits.cierre} min) Vuelta a la calma con respiración consciente y elongación guiada, hidratación final y preguntas de metacognición sobre lo aprendido.`,
+          ? `(${targetCierre} min) Trote regenerativo suave, elongación de grupos musculares solicitados, registro de RPE (1-10) y retroalimentación grupal respecto al objetivo.`
+          : `(${targetCierre} min) Vuelta a la calma con respiración consciente y elongación guiada, hidratación/orden de materiales y preguntas de metacognición: "¿Qué estrategia nos ayudó a lograr el objetivo hoy y qué podemos mejorar la próxima clase?".`,
         applyMode: plan.cierre.trim() ? 'append' : 'replace',
       });
     }
   } else if (!anyMinutesFound) {
     tiemposScore -= 30;
-    tiemposSummary = `Sin minutos explícitos por bloque (sugerido: ${splits.inicio}/${splits.desarrollo}/${splits.cierre} min).`;
+    tiemposSummary = `Sin minutos asignados por bloque (sugerido: ${splits.inicio}/${splits.desarrollo}/${splits.cierre} min).`;
     suggestions.push({
       id: 'local-tiempos-expl',
       category: 'tiempos',
@@ -242,16 +813,16 @@ export function analyzePlanLocally(
       field: 'desarrollo',
       fieldLabel: 'Desarrollo / Parte Principal',
       priority: 'media',
-      issue: 'No se indican minutos explícitos dentro de Inicio, Desarrollo o Cierre.',
-      recommendation: `Explicita la distribución para ${splits.total} min: ~${splits.inicio} min Inicio, ~${splits.desarrollo} min Desarrollo y ~${splits.cierre} min Cierre.`,
-      suggestedPatch: `Distribución sugerida del bloque principal (${splits.desarrollo} min): progresión en estaciones/tareas con pausas breves de hidratación y transición ágil.`,
+      issue: 'No se indican minutos por bloque (Inicio, Desarrollo y Cierre).',
+      recommendation: `Ajusta los minutos de cada bloque para cuadrar ${splits.total} min: ~${splits.inicio} min Inicio, ~${splits.desarrollo} min Desarrollo y ~${splits.cierre} min Cierre.`,
+      suggestedPatch: `Distribución del bloque principal (${splits.desarrollo} min): progresión en ${groupContext.stationPlan} con pausas breves de hidratación y transición ágil sin tiempos muertos.`,
       applyMode: 'append',
     });
   } else if (totalDetected !== null) {
     const diff = Math.abs(totalDetected - splits.total);
-    if (diff > 10) {
+    if (diff > 5) {
       tiemposScore -= 35;
-      tiemposSummary = `Los minutos escritos suman ${totalDetected} min, pero la sesión dura ${splits.total} min.`;
+      tiemposSummary = `Los bloques suman ${totalDetected} min, pero la duración total es ${splits.total} min.`;
       suggestions.push({
         id: 'local-tiempos-desfase',
         category: 'tiempos',
@@ -259,14 +830,14 @@ export function analyzePlanLocally(
         field: 'desarrollo',
         fieldLabel: 'Desarrollo / Parte Principal',
         priority: 'alta',
-        issue: `Desfase de ${diff} min entre la duración declarada (${splits.total} min) y los tiempos escritos (${totalDetected} min).`,
-        recommendation: `Ajusta las duraciones para cuadrar con ${splits.total} min (referencia: ${splits.inicio} min inicio, ${splits.desarrollo} min desarrollo, ${splits.cierre} min cierre).`,
+        issue: `Desfase de ${diff} min entre la duración total (${splits.total} min) y la suma de bloques (${totalDetected} min).`,
+        recommendation: `Ajusta los tiempos de Inicio, Desarrollo y Cierre para sumar exactamente ${splits.total} min (referencia: ${splits.inicio} / ${splits.desarrollo} / ${splits.cierre} min).`,
         suggestedPatch: `Ajuste horario para cumplir ${splits.total} min totales: bloque principal de ${splits.desarrollo} min (manteniendo ${splits.inicio} min de activación y ${splits.cierre} min de vuelta a la calma).`,
         applyMode: 'append',
       });
-    } else if (minDesarrollo !== null && minDesarrollo < Math.round(splits.total * 0.45)) {
+    } else if (minDesarrollo !== null && minDesarrollo < Math.round(splits.total * 0.5)) {
       tiemposScore -= 20;
-      tiemposSummary = 'El Desarrollo ocupa menos del 45% de la clase; conviene ampliar tiempo motor útil.';
+      tiemposSummary = 'El Desarrollo ocupa menos del 50% de la clase; conviene ampliar tiempo de compromiso motor.';
       suggestions.push({
         id: 'local-tiempos-proporcion',
         category: 'tiempos',
@@ -275,13 +846,49 @@ export function analyzePlanLocally(
         fieldLabel: 'Desarrollo / Parte Principal',
         priority: 'media',
         issue: `El Desarrollo tiene ${minDesarrollo} min (menos del 50% de la sesión).`,
-        recommendation: `Amplía la parte principal hacia ~${splits.desarrollo} min para maximizar el tiempo de compromiso motor.`,
-        suggestedPatch: `Ampliación de tiempo motor útil (~${splits.desarrollo} min): reduce filas de espera usando estaciones simultáneas en grupos reducidos.`,
+        recommendation: `Para cumplir criterios de compromiso motor (MBE Dominio C), amplía el Desarrollo hacia ~${splits.desarrollo} min usando ${groupContext.stationPlan}.`,
+        suggestedPatch: `Ampliación de tiempo de compromiso motor (~${splits.desarrollo} min): reduce filas de espera organizando ${groupContext.stationPlan}.`,
         applyMode: 'append',
       });
     } else {
-      tiemposSummary = `Minutos cuadrados (${totalDetected}/${splits.total} min detectados).`;
+      tiemposSummary = `Tiempos cuadrados (${totalDetected}/${splits.total} min · ${minInicio ?? '—'}/${minDesarrollo ?? '—'}/${minCierre ?? '—'} min).`;
     }
+  }
+
+  // Group-size specific motor engagement check (Evaluación Docente MBE Dominio C)
+  const hasGroupOrganization = includesAny(normDesarrollo, [
+    'estacion',
+    'circuito',
+    'subgrupo',
+    'pareja',
+    'trio',
+    'cuarteto',
+    'equipo',
+    'zona',
+    'cancha',
+    'rotativ',
+    'simultane',
+    'espejo',
+    'grupo',
+  ]);
+  if (
+    groupContext.sizeBand === 'numeroso' &&
+    plan.desarrollo.trim().length >= 25 &&
+    !hasGroupOrganization
+  ) {
+    tiemposScore = Math.max(40, tiemposScore - 15);
+    suggestions.push({
+      id: 'local-contexto-grupo-numeroso',
+      category: 'tiempos',
+      categoryLabel: CATEGORY_LABELS.tiempos,
+      field: 'desarrollo',
+      fieldLabel: 'Desarrollo / Parte Principal',
+      priority: 'alta',
+      issue: `Para un grupo numeroso (${groupContext.studentCount} estudiantes) no se detalla organización en estaciones o subgrupos.`,
+      recommendation: `${groupContext.organizationHint}`,
+      suggestedPatch: `Organización para ${groupContext.studentCount} estudiantes (MBE): dividir el curso en ${groupContext.stationPlan}, evitando filas de espera y asegurando rotación fluida cada 6–8 min con turnos breves de hidratación.`,
+      applyMode: 'append',
+    });
   }
 
   if (isParvulariaLevel(plan.level) && splits.total > 60) {
@@ -294,7 +901,7 @@ export function analyzePlanLocally(
       fieldLabel: 'Desarrollo / Parte Principal',
       priority: 'baja',
       issue: `Duración de ${splits.total} min es extensa para ${plan.level}.`,
-      recommendation: 'Divide la experiencia en micro-bloques lúdicos de 10-12 min con transiciones de descanso e hidratación.',
+      recommendation: 'Divide la experiencia en micro-bloques lúdicos de 10-12 min con pausas de descanso e hidratación.',
       suggestedPatch: 'Organizar en bloques lúdicos breves de 10-12 min con pausas de descanso, agua y exploración libre respetuosa.',
       applyMode: 'append',
     });
@@ -323,6 +930,7 @@ export function analyzePlanLocally(
     'cooperativ',
     'sobrecarga',
     'lesion',
+    'nivel de exigencia',
   ];
   let duaScore = 100;
   let duaSummary = 'Adaptaciones inclusivas (DUA) presentes y concretas.';
@@ -330,13 +938,16 @@ export function analyzePlanLocally(
   if (plan.adaptacionesDUA.trim().length < 18) {
     duaScore = 25;
     duaSummary = 'Falta definir adaptaciones DUA concretas para la diversidad del grupo.';
+    const groupSuffix = groupContext.studentCount
+      ? ` Pensado para ${groupContext.studentCount} ${isCoach ? 'deportistas' : 'estudiantes'} organizados en ${groupContext.stationPlan}.`
+      : '';
     const duaPatch = isCoach
-      ? 'Regresiones y progresiones por nivel/fatiga: reducir volumen o impacto en deportistas con sobrecarga, ofrecer variantes de menor distancia y apoyo técnico individualizado.'
+      ? `Regresiones y progresiones por nivel/fatiga: reducir volumen o impacto en deportistas con sobrecarga, ofrecer variantes de menor distancia y apoyo técnico individualizado.${groupSuffix}`
       : isParvulariaLevel(plan.level)
-      ? 'DUA (Decreto 83): apoyos visuales y modelamiento corporal previo, implementos blandos de distinto tamaño/peso, circuitos sin eliminación y respeto por el ritmo motriz de cada párvulo.'
+      ? `DUA (Decreto 83): apoyos visuales y modelamiento corporal previo, implementos blandos de distinto tamaño/peso, circuitos sin eliminación y respeto por el ritmo motriz de cada párvulo.${groupSuffix}`
       : isMediaOrUpperLevel(plan.level)
-      ? 'DUA (Decreto 83): múltiples niveles de exigencia por estación (básico/intermedio/desafío), demostración visual + consigna breve, ajuste de reglas/espacios y roles rotativos (arbitraje, registro o apoyo táctico) para garantizar participación plena.'
-      : 'DUA (Decreto 83): modelamiento visual de cada ejercicio, balones e implementos livianos alternativos, distancias graduables en 2 niveles de dificultad y actividades cooperativas sin eliminación.';
+      ? `DUA (Decreto 83): múltiples niveles de exigencia por estación (básico/intermedio/desafío), demostración visual + consigna breve, ajuste de reglas/espacios y roles rotativos (arbitraje, registro o apoyo táctico) para garantizar participación plena.${groupSuffix}`
+      : `DUA (Decreto 83): modelamiento visual de cada ejercicio, balones e implementos livianos alternativos, distancias graduables en 2 niveles de dificultad y actividades cooperativas sin eliminación.${groupSuffix}`;
 
     suggestions.push({
       id: 'local-dua-missing',
@@ -350,7 +961,7 @@ export function analyzePlanLocally(
         : 'El campo de Adaptaciones / DUA está vacío o demasiado breve.',
       recommendation: isCoach
         ? 'Agrega variantes de intensidad/volumen y regresiones seguras para cubrir distintos niveles físicos.'
-        : 'Incorpora estrategias DUA concretas (apoyo visual, ajuste de implementos/distancias y niveles de desafío).',
+        : `Incorpora estrategias DUA concretas para ${groupContext.stageLabel} (apoyo visual, ajuste de implementos/distancias y niveles de desafío).`,
       suggestedPatch: duaPatch,
       applyMode: plan.adaptacionesDUA.trim() ? 'append' : 'replace',
     });
@@ -372,7 +983,7 @@ export function analyzePlanLocally(
   }
 
   // =========================================================================
-  // 3. SEGURIDAD EN CANCHA / GIMNASIO
+  // 3. SEGURIDAD EN CANCHA / GIMNASIO (MBE DOMINIO B)
   // =========================================================================
   const hasWarmup = includesAny(normInicio, [
     'calentamiento',
@@ -426,7 +1037,7 @@ export function analyzePlanLocally(
       fieldLabel: 'Inicio / Activación',
       priority: 'alta',
       issue: 'No se identifica movilidad articular o activación preventiva en el Inicio.',
-      recommendation: 'Incorpora movilidad articular progresiva y activación cardiovascular suave antes de la carga principal.',
+      recommendation: 'Incorpora movilidad articular progresiva y activación cardiovascular vinculada al objetivo antes de la carga principal.',
       suggestedPatch: 'Movilidad articular céfalo-caudal (5 min) y activación cardiovascular progresiva en zona demarcada para prevenir lesiones.',
       applyMode: 'append',
     });
@@ -443,9 +1054,14 @@ export function analyzePlanLocally(
       fieldLabel: 'Desarrollo / Parte Principal',
       priority: 'media',
       issue: 'Faltan resguardos explícitos de seguridad en cancha (hidratación, pausas o delimitación espacial).',
-      recommendation: 'Explicita demarcación con conos, manejo seguro de implementos y pausas breves de hidratación.',
+      recommendation:
+        groupContext.sizeBand === 'numeroso'
+          ? `Con ${groupContext.studentCount} estudiantes es clave delimitar subzonas con conos, ordenar el material y definir turnos de hidratación.`
+          : 'Explicita demarcación con conos, manejo seguro de implementos y pausas breves de hidratación.',
       suggestedPatch: isCoach
         ? 'Resguardos de seguridad: delimitar zonas con conos, supervisar alineación articular en frenados/cambios de dirección y asegurar pausas de hidratación y control RPE cada 15 min.'
+        : groupContext.sizeBand === 'numeroso'
+        ? `Seguridad en cancha (${groupContext.studentCount} estudiantes): delimitar zonas independientes con conos para evitar cruces, revisar superficie libre de obstáculos, asignar responsables de orden de materiales y realizar pausas escalonadas de hidratación.`
         : 'Seguridad en cancha: delimitar zonas de trabajo con conos, verificar superficie libre de obstáculos, reforzar manejo seguro de materiales y realizar pausas breves de hidratación.',
       applyMode: 'append',
     });
@@ -474,10 +1090,10 @@ export function analyzePlanLocally(
       : `Reforzar: ${safetyGaps.join(', ')}.`;
 
   // =========================================================================
-  // 4. EVALUACIÓN ALINEADA A LOS OA
+  // 4. EVALUACIÓN ALINEADA A LOS OA Y METACOGNICIÓN (PORTAFOLIO CPEIP)
   // =========================================================================
   let evaluacionScore = 100;
-  let evaluacionSummary = 'Evaluación formativa conectada con instrumento e indicadores.';
+  let evaluacionSummary = 'Evaluación formativa conectada con instrumento, indicadores y metacognición.';
 
   const hasEvalContent = plan.evaluacion.trim().length >= 20;
   const hasInstrumentMention =
@@ -495,23 +1111,31 @@ export function analyzePlanLocally(
       'borg',
     ]);
 
+  const hasMetacognitionInCierre = includesAny(normCierre, [
+    'metacognici',
+    'pregunta',
+    'reflexion',
+    'sintesis',
+    'aprendido',
+    'aprendimos',
+    'logro',
+    'retroalimentacion',
+    'autoevaluacion',
+    'ticket de salida',
+    'rpe',
+  ]);
+
   // Check semantic overlap with official OA indicators if OAs are selected
   let matchesOAIndicator = true;
   if (selectedOAs.length > 0 && hasEvalContent) {
     const indicatorTokens = selectedOAs
       .flatMap((oa) => [...oa.indicadores, ...oa.keywords])
       .join(' ');
-    const significantWords = Array.from(
-      new Set(
-        normalizeSpanishText(indicatorTokens)
-          .split(/[^a-z0-9]+/)
-          .filter((w) => w.length >= 5)
-      )
-    );
+    const significantWords = extractDomainKeywords(indicatorTokens);
     const evalHaystack = `${normEvaluacion} ${normObjetivo}`;
     matchesOAIndicator =
       significantWords.length === 0 ||
-      significantWords.some((w) => evalHaystack.includes(w));
+      significantWords.some((w) => evalHaystack.includes(w.slice(0, Math.min(w.length, 6))));
   }
 
   if (!hasEvalContent) {
@@ -532,14 +1156,14 @@ export function analyzePlanLocally(
       priority: 'alta',
       issue: 'No hay indicadores observables de evaluación registrados.',
       recommendation: primaryOA
-        ? `Alinea la evaluación con los indicadores oficiales de ${primaryOA.code} usando ${plan.instrumentoEvaluacion || 'lista de cotejo'}.`
+        ? `Alinea la evaluación con los indicadores oficiales de ${primaryOA.code} usando ${plan.instrumentoEvaluacion || 'lista de cotejo'} y retroalimentación oportuna.`
         : 'Agrega 2 o 3 indicadores observables vinculados directamente al objetivo de la clase.',
-      suggestedPatch: `Evaluación formativa mediante ${plan.instrumentoEvaluacion || 'Lista de cotejo formativa'}:\n${indicatorSeed}`,
+      suggestedPatch: `Evaluación formativa mediante ${plan.instrumentoEvaluacion || 'Lista de cotejo formativa'} (con retroalimentación específica durante el desarrollo):\n${indicatorSeed}`,
       applyMode: plan.evaluacion.trim() ? 'append' : 'replace',
     });
   } else {
     if (!hasInstrumentMention) {
-      evaluacionScore -= 25;
+      evaluacionScore -= 20;
       evaluacionSummary = 'Conviene explicitar el instrumento y el momento de retroalimentación.';
     }
     if (selectedOAs.length > 0 && !matchesOAIndicator) {
@@ -561,14 +1185,30 @@ export function analyzePlanLocally(
     }
   }
 
+  if (plan.cierre.trim().length >= 15 && !hasMetacognitionInCierre) {
+    evaluacionScore -= 15;
+    suggestions.push({
+      id: 'local-eval-metacognicion',
+      category: 'evaluacion',
+      categoryLabel: CATEGORY_LABELS.evaluacion,
+      field: 'cierre',
+      fieldLabel: 'Cierre / Vuelta a la calma',
+      priority: 'media',
+      issue: 'El Cierre no incluye instancia de metacognición o verificación del objetivo (criterio clave en Evaluación Docente).',
+      recommendation: 'Agrega 1 o 2 preguntas guiadas para que los estudiantes evalúen qué aprendieron respecto al objetivo.',
+      suggestedPatch: `Cierre metacognitivo: preguntas abiertas vinculadas a ${objectiveStructure.breakdown.contenido} ("¿Qué estrategia funcionó mejor hoy y cómo cuidamos la seguridad del grupo?") y síntesis docente del objetivo.`,
+      applyMode: 'append',
+    });
+  }
+
   // =========================================================================
-  // 5. BASES CURRICULARES MINEDUC
+  // 5. OBJETIVOS Y BASES CURRICULARES (ESTRUCTURA EVALUACIÓN DOCENTE / MBE)
   // =========================================================================
   let basesScore = 100;
   const basesIssues: string[] = [];
 
   if (plan.oaCodes.length === 0 && plan.oaText.trim().length < 15) {
-    basesScore -= 40;
+    basesScore -= 35;
     basesIssues.push('sin OA vinculado');
     if (primaryOA) {
       suggestions.push({
@@ -576,41 +1216,74 @@ export function analyzePlanLocally(
         category: 'bases',
         categoryLabel: CATEGORY_LABELS.bases,
         field: 'objetivoClase',
-        fieldLabel: 'Objetivo de la Clase',
+        fieldLabel: isCoach ? 'Objetivo de la Sesión' : 'Objetivo de la Clase',
         priority: 'alta',
         issue: `Aún no vinculas un OA oficial de ${plan.level}.`,
-        recommendation: `Selecciona arriba un OA del nivel (ej. ${primaryOA.code}) y formula el objetivo de clase con verbo observable.`,
-        suggestedPatch: `${primaryOA.code}: Demostrar y aplicar ${primaryOA.eje.toLowerCase()} en actividades progresivas acordes a ${plan.level}, valorando el autocuidado y el respeto.`,
-        applyMode: plan.objetivoClase.trim() ? 'append' : 'replace',
+        recommendation: `Selecciona arriba un OA del nivel (ej. ${primaryOA.code}) y formula el objetivo de clase articulando Habilidad + Contenido + Contexto + Actitud.`,
+        suggestedPatch: objectiveStructure.suggestedObjective,
+        applyMode: 'replace',
       });
     }
   } else {
-    // Check if any selected OA belongs to a different level
     const levelCodeSet = new Set(levelOAs.map((oa) => oa.code));
     const mismatchedCodes = plan.oaCodes.filter((code) => !levelCodeSet.has(code));
     if (mismatchedCodes.length > 0) {
-      basesScore -= 35;
+      basesScore -= 30;
       basesIssues.push(`OA fuera de nivel (${mismatchedCodes.join(', ')})`);
     }
   }
 
-  const hasObservableVerb = includesAny(normObjetivo, OBSERVABLE_VERBS);
-  if (plan.objetivoClase.trim().length < 18 || !hasObservableVerb) {
-    basesScore -= 25;
-    basesIssues.push('objetivo sin verbo observable claro');
+  if (objectiveStructure.score < 80) {
+    const penalty = objectiveStructure.hasActivityOnlyVerb
+      ? 35
+      : objectiveStructure.score < 40
+      ? 30
+      : 20;
+    basesScore -= penalty;
+    basesIssues.push(
+      objectiveStructure.hasActivityOnlyVerb
+        ? 'objetivo redactado como actividad (no como aprendizaje)'
+        : `objetivo incompleto (falta: ${objectiveStructure.missingPillars.slice(0, 2).join(', ')})`
+    );
     suggestions.push({
       id: 'local-bases-objetivo',
       category: 'bases',
       categoryLabel: CATEGORY_LABELS.bases,
       field: 'objetivoClase',
       fieldLabel: isCoach ? 'Objetivo de la Sesión' : 'Objetivo de la Clase',
-      priority: 'media',
-      issue: 'El Objetivo de la Clase es breve o no inicia con un verbo observable MINEDUC.',
-      recommendation: 'Usa estructura: Verbo observable + habilidad/contenido motriz + contexto + actitud.',
-      suggestedPatch: primaryOA
-        ? `Aplicar ${primaryOA.eje.toLowerCase()} (${primaryOA.code}) mediante circuitos y juegos progresivos en ${plan.level}, demostrando trabajo colaborativo y autocuidado.`
-        : `Demostrar habilidades motrices acordes a ${plan.level} mediante juegos progresivos en cancha, promoviendo respeto y autocuidado.`,
-      applyMode: plan.objetivoClase.trim() ? 'append' : 'replace',
+      priority: objectiveStructure.score < 50 ? 'alta' : 'media',
+      issue: objectiveStructure.hasActivityOnlyVerb
+        ? 'El objetivo describe solo una actividad ("hacer/jugar") en vez de un aprendizaje observable (criterio clave en Evaluación Docente).'
+        : `Al Objetivo de la Clase le falta explicitar: ${objectiveStructure.missingPillars.join(', ')}.`,
+      recommendation:
+        'Estructura Portafolio Docente: Habilidad observable + Contenido específico del OA + Contexto motriz + Actitud/Seguridad.',
+      suggestedPatch: objectiveStructure.suggestedObjective,
+      applyMode: 'replace',
+    });
+  }
+
+  // Check if Inicio communicates the learning objective (MBE Dominio C / Portafolio Módulo 1 & 2)
+  const hasObjectiveCommunicationInInicio = includesAny(normInicio, [
+    'objetivo',
+    'proposito',
+    'meta de la clase',
+    'saberes previos',
+    'socializa',
+    'presentacion de la clase',
+  ]);
+  if (plan.inicio.trim().length >= 15 && !hasObjectiveCommunicationInInicio && !isCoach) {
+    basesScore -= 10;
+    suggestions.push({
+      id: 'local-bases-inicio-objetivo',
+      category: 'bases',
+      categoryLabel: CATEGORY_LABELS.bases,
+      field: 'inicio',
+      fieldLabel: 'Inicio / Activación',
+      priority: 'baja',
+      issue: 'En el Inicio no se explicita la presentación del objetivo ni la activación de conocimientos previos.',
+      recommendation: 'Comunicar el objetivo en lenguaje cercano al iniciar la clase es un indicador directo del Marco para la Buena Enseñanza.',
+      suggestedPatch: 'Socialización del objetivo de la clase en lenguaje cercano y breve activación de conocimientos previos antes de iniciar la movilidad articular.',
+      applyMode: 'append',
     });
   }
 
@@ -625,7 +1298,7 @@ export function analyzePlanLocally(
       fieldLabel: isCoach ? 'Enfoque Mental y Comunicación' : 'Actitudes (OAA / OAT)',
       priority: 'baja',
       issue: 'Las actitudes transversales (OAA/OAT) están vacías.',
-      recommendation: 'Las Bases Curriculares exigen articular habilidades motrices con actitudes de respeto, equidad y esfuerzo.',
+      recommendation: 'Las Bases Curriculares articulan habilidades motrices con actitudes de respeto, equidad, autocuidado y esfuerzo.',
       suggestedPatch:
         primaryOA?.actitudes.join(' ') ||
         'Demostrar disposición al esfuerzo personal, respeto por las normas de seguridad y participación equitativa en equipo.',
@@ -640,7 +1313,7 @@ export function analyzePlanLocally(
 
   const basesSummary =
     basesIssues.length === 0
-      ? `Alineada a Bases Curriculares de ${plan.level}${selectedOAs.length ? ` (${selectedOAs.map((o) => o.code).join(', ')})` : ''}.`
+      ? `Estructura alineada a ${plan.level}${selectedOAs.length ? ` (${selectedOAs.map((o) => o.code).join(', ')})` : ''} y criterios de Evaluación Docente.`
       : `Revisar: ${basesIssues.join(' · ')}.`;
 
   // =========================================================================
@@ -700,10 +1373,14 @@ export function analyzePlanLocally(
     (a, b) => priorityRank[a.priority] - priorityRank[b.priority]
   );
 
+  const contextTag = groupContext.studentCount
+    ? ` (${plan.level} · ${groupContext.studentCount} ${isCoach ? 'deportistas' : 'estudiantes'})`
+    : ` (${plan.level})`;
+
   const pulseSummary =
     sortedSuggestions.length === 0
-      ? `Excelente estructura para ${plan.level}: tiempos, DUA, seguridad en cancha, evaluación y Bases MINEDUC están cubiertos.`
-      : `Motor local detectó ${sortedSuggestions.length} mejora${sortedSuggestions.length === 1 ? '' : 's'} accionable${sortedSuggestions.length === 1 ? '' : 's'} sin gastar tokens.`;
+      ? `Excelente estructura para${contextTag}: objetivo en 4 pilares, tiempos, DUA, seguridad en cancha y evaluación alineada al OA están cubiertos.`
+      : `Se detectaron ${sortedSuggestions.length} mejora${sortedSuggestions.length === 1 ? '' : 's'} accionable${sortedSuggestions.length === 1 ? '' : 's'} para${contextTag} según criterios MINEDUC y Evaluación Docente.`;
 
   return {
     overallScore,
@@ -715,14 +1392,17 @@ export function analyzePlanLocally(
       cierre: minCierre,
       totalDetected,
       targetDuration: splits.total,
+      fromExplicitBlocks,
     },
+    objectiveStructure,
+    groupContext,
     categories,
     suggestions: sortedSuggestions,
   };
 }
 
 /**
- * Applies a 1-click suggestion from the local pedagogical engine to a lesson plan,
+ * Applies a 1-click suggestion from the pedagogical engine to a lesson plan,
  * cleanly appending or replacing the target field without losing existing content.
  */
 export function applyLocalSuggestionToPlan(
@@ -748,7 +1428,7 @@ export function applyLocalSuggestionToPlan(
 }
 
 // =============================================================================
-// 100% LOCAL INLINE AUTOCOMPLETE ENGINE (0 TOKENS, INSTANT RESPONSE)
+// CONTEXT-AWARE INLINE AUTOCOMPLETE ENGINE
 // =============================================================================
 
 interface PhraseRule {
@@ -761,7 +1441,9 @@ interface LocalAutocompleteContext {
   levelOAs: CurriculumOA[];
   primaryOA: CurriculumOA | null;
   roleMode: UserRoleMode;
-  splits: ReturnType<typeof getIdealMinuteSplits>;
+  splits: ReturnType<typeof resolveEffectiveBlockMinutes>;
+  groupContext: GroupContextProfile;
+  objectiveBreakdown: ObjectiveStructureAnalysis['breakdown'];
 }
 
 const FIELD_PHRASE_RULES: Record<string, PhraseRule[]> = {
@@ -769,35 +1451,33 @@ const FIELD_PHRASE_RULES: Record<string, PhraseRule[]> = {
     {
       pattern: /(?:demostrar|aplicar|ejecutar|combinar|coordinar)\s+\S+(?:\s+\S+){0,4}$/i,
       completion: (ctx) =>
-        ctx.roleMode === 'entrenador'
-          ? ' bajo presión espacial y temporal, manteniendo calidad técnica y comunicación en cancha.'
-          : ` en circuitos y juegos progresivos acordes a ${ctx.plan.level}, promoviendo respeto y autocuidado.`,
+        `, ${ctx.objectiveBreakdown.contexto}, ${ctx.objectiveBreakdown.actitud}.`,
     },
     {
-      pattern: /(?:desarrollar|mejorar|fortalecer)\s+\S+(?:\s+\S+){0,4}$/i,
+      pattern: /(?:desarrollar|mejorar|fortalecer|practicar)\s+\S+(?:\s+\S+){0,4}$/i,
       completion: (ctx) =>
         ctx.roleMode === 'entrenador'
-          ? ' respetando la densidad trabajo-pausa planificada y el control de carga RPE.'
-          : ' mediante estaciones inclusivas y metas personales de superación en un entorno seguro.',
+          ? ` en ${ctx.groupContext.stationPlan}, respetando la densidad trabajo-pausa y el control de carga RPE.`
+          : `, ${ctx.objectiveBreakdown.contexto}, ${ctx.objectiveBreakdown.actitud}.`,
     },
     {
       pattern: /evaluar\s+\S+(?:\s+\S+){0,4}$/i,
       completion: (ctx) =>
-        ` aplicando ${ctx.plan.instrumentoEvaluacion.toLowerCase() || 'lista de cotejo formativa'} con foco en el progreso individual.`,
+        ` aplicando ${ctx.plan.instrumentoEvaluacion.toLowerCase() || 'lista de cotejo formativa'} con foco en el progreso individual y el autocuidado.`,
     },
   ],
   inicio: [
     {
       pattern: /saludo(?:\s+inicial)?(?:\s+y)?$/i,
       completion: (ctx) =>
-        ` socialización del objetivo de la clase (${ctx.splits.inicio} min), seguido de movilidad articular y juego de activación.`,
+        ` presentación clara del objetivo de la clase (${ctx.splits.inicio} min), indagación de saberes previos, movilidad articular y juego de activación.`,
     },
     {
       pattern: /calentamiento(?:\s+con|\s+de|\s+progresivo)?$/i,
       completion: (ctx) =>
         ctx.roleMode === 'entrenador'
           ? ` con movilidad dinámica, activación neuromuscular preventiva y desplazamientos progresivos (${ctx.splits.inicio} min).`
-          : ` con movilidad articular céfalo-caudal y juego lúdico de activación cardiovascular (${ctx.splits.inicio} min).`,
+          : ` con movilidad articular céfalo-caudal y juego lúdico de activación vinculado al objetivo (${ctx.splits.inicio} min).`,
     },
     {
       pattern: /movilidad\s+articular(?:\s+de|\s+y|\s+general)?$/i,
@@ -814,12 +1494,12 @@ const FIELD_PHRASE_RULES: Record<string, PhraseRule[]> = {
     {
       pattern: /(?:circuito|estaciones)(?:\s+de)?(?:\s+\S+){0,3}$/i,
       completion: (ctx) =>
-        ` organizadas en 4 estaciones rotativas con progresión de lo simple a lo complejo, pausa de hidratación y retroalimentación continua (${ctx.splits.desarrollo} min).`,
+        ` organizadas en ${ctx.groupContext.stationPlan} con progresión de lo simple a lo complejo, pausa de hidratación y retroalimentación continua (${ctx.splits.desarrollo} min).`,
     },
     {
       pattern: /juego(?:s)?\s+(?:reducido|modificado|predeportivo|colectivo|cooperativo)s?(?:\s+de|\s+en)?$/i,
-      completion: () =>
-        ' 3 vs 3 o 4 vs 4 en cancha demarcada con conos, rotando roles para maximizar la participación y toma de decisiones.',
+      completion: (ctx) =>
+        ` en cancha demarcada con conos (${ctx.groupContext.stationPlan}), rotando roles para maximizar el tiempo de compromiso motor y toma de decisiones.`,
     },
     {
       pattern: /progresi[oó]n(?:\s+de|\s+en)?$/i,
@@ -836,7 +1516,7 @@ const FIELD_PHRASE_RULES: Record<string, PhraseRule[]> = {
     {
       pattern: /vuelta\s+a\s+la\s+calma(?:\s+con|\s+y)?$/i,
       completion: (ctx) =>
-        ` con respiración consciente, elongación guiada de grupos musculares trabajados e hidratación (${ctx.splits.cierre} min).`,
+        ` con respiración consciente, elongación guiada de grupos musculares trabajados, hidratación y preguntas de metacognición (${ctx.splits.cierre} min).`,
     },
     {
       pattern: /elongaci[oó]n(?:\s+de|\s+guiada|\s+y)?$/i,
@@ -932,8 +1612,8 @@ function dedupeLeadingOverlap(currentText: string, candidate: string): string {
 }
 
 /**
- * Generates an instant, context-aware inline autocomplete suggestion 100% locally
- * (0 tokens, 0 network requests) tailored to the active field, level, selected OAs, and role mode.
+ * Generates an instant, context-aware inline autocomplete suggestion tailored
+ * to the active field, level, selected OAs, group size, block durations, and role mode.
  */
 export function generateLocalAutocomplete(params: {
   fieldName: string;
@@ -941,12 +1621,12 @@ export function generateLocalAutocomplete(params: {
   plan: LessonPlan;
   levelOAs: CurriculumOA[];
   roleMode: UserRoleMode;
+  studentCount?: number | null;
 }): string {
   const text = params.currentText;
   const trimmed = text.trim();
   if (trimmed.length < 8) return '';
 
-  // Avoid suggesting right after a completed sentence unless user started typing a new clause
   if (/[.!?]\s*$/.test(trimmed) && trimmed.length > 60) {
     return '';
   }
@@ -954,7 +1634,19 @@ export function generateLocalAutocomplete(params: {
   const selectedOAs = params.levelOAs.filter((oa) => params.plan.oaCodes.includes(oa.code));
   const primaryOA = selectedOAs[0] ?? params.levelOAs[0] ?? null;
   const isCoach = params.roleMode === 'entrenador' || params.plan.context === 'academia';
-  const splits = getIdealMinuteSplits(params.plan.durationMinutes, isCoach);
+  const splits = resolveEffectiveBlockMinutes(params.plan, isCoach);
+  const groupContext = buildGroupContextProfile(
+    params.plan,
+    params.roleMode,
+    params.studentCount
+  );
+  const objStruct = analyzeObjectiveStructure(
+    params.plan,
+    selectedOAs,
+    params.levelOAs,
+    params.roleMode,
+    groupContext
+  );
 
   const ctx: LocalAutocompleteContext = {
     plan: params.plan,
@@ -962,6 +1654,8 @@ export function generateLocalAutocomplete(params: {
     primaryOA,
     roleMode: params.roleMode,
     splits,
+    groupContext,
+    objectiveBreakdown: objStruct.breakdown,
   };
 
   // 1. Check specific phrase triggers at the end of the current text
@@ -974,26 +1668,23 @@ export function generateLocalAutocomplete(params: {
     }
   }
 
-  // 2. Fallback contextual continuation when text is short/mid-sentence (< 95 chars)
-  // so teachers always get helpful, zero-token ghost completions while drafting
+  // 2. Fallback contextual continuation when text is short/mid-sentence (< 120 chars)
   if (trimmed.length >= 10 && trimmed.length <= 120 && !/[.!?]$/.test(trimmed)) {
     const norm = normalizeSpanishText(trimmed);
     let fallback = '';
 
     switch (params.fieldName) {
       case 'objetivoClase':
-        fallback = primaryOA
-          ? ` vinculados a ${primaryOA.code} en situaciones progresivas y seguras de ${params.plan.level}.`
-          : ` mediante actividades progresivas e inclusivas acordes a ${params.plan.level}.`;
+        fallback = `, ${objStruct.breakdown.contexto}, ${objStruct.breakdown.actitud}.`;
         break;
       case 'inicio':
         if (!norm.includes('min')) {
-          fallback = ` con movilidad articular y activación lúdica segura (${splits.inicio} min).`;
+          fallback = ` con presentación del objetivo, movilidad articular y activación lúdica (${splits.inicio} min).`;
         }
         break;
       case 'desarrollo':
         if (!norm.includes('estacion') && !norm.includes('juego')) {
-          fallback = ` en estaciones progresivas con pausas de hidratación y retroalimentación constante (${splits.desarrollo} min).`;
+          fallback = ` organizado en ${groupContext.stationPlan} con pausas de hidratación y retroalimentación constante (${splits.desarrollo} min).`;
         } else if (!norm.includes('hidratacion')) {
           fallback = ' incorporando pausas breves de hidratación y demarcación clara con conos.';
         }

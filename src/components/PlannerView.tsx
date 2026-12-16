@@ -16,11 +16,13 @@ import {
   Lock,
   Plus,
   Radio,
+  RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
   Timer,
   Trash2,
+  Users,
   Wand2,
   X,
   Zap,
@@ -68,8 +70,10 @@ import {
   analyzePlanLocally,
   applyLocalSuggestionToPlan,
   generateLocalAutocomplete,
+  getIdealMinuteSplits,
   LocalPedagogicalCategory,
   LocalPedagogicalSuggestion,
+  resolveEffectiveBlockMinutes,
 } from '../utils/localPedagogicalEngine';
 import { formatTokenCount } from '../utils/aiTokenBudget';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
@@ -223,12 +227,49 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     return availableUnitsForLevel.some((u) => normalizeSpanishText(u) === norm);
   }, [draft.unidad, availableUnitsForLevel]);
 
+  const selectedCourse = useMemo(
+    () => courses.find((c) => c.id === draft.courseId) ?? null,
+    [courses, draft.courseId]
+  );
+
+  const effectiveStudentCount = useMemo(() => {
+    if (selectedCourse && selectedCourse.students.length > 0) {
+      return selectedCourse.students.length;
+    }
+    return typeof draft.studentCount === 'number' && draft.studentCount > 0
+      ? draft.studentCount
+      : null;
+  }, [selectedCourse, draft.studentCount]);
+
+  const effectiveStudentCountRef = useRef<number | null>(effectiveStudentCount);
+  effectiveStudentCountRef.current = effectiveStudentCount;
+
+  const effectiveBlocks = useMemo(
+    () => resolveEffectiveBlockMinutes(draft, isCoachMode || draft.context === 'academia'),
+    [
+      draft.inicioMinutes,
+      draft.desarrolloMinutes,
+      draft.cierreMinutes,
+      draft.durationMinutes,
+      draft.context,
+      isCoachMode,
+    ]
+  );
+
+  const blockMinutesSum =
+    effectiveBlocks.inicio + effectiveBlocks.desarrollo + effectiveBlocks.cierre;
+  const blocksMatchTotal = blockMinutesSum === draft.durationMinutes;
+
   const checklist = useMemo(() => evaluatePlanChecklist(draft), [draft]);
 
-  // Live 100% Local Pedagogical Engine Analysis (0 tokens, instant)
+  // Live Pedagogical Engine Analysis (Evaluación Docente + MINEDUC + Contexto)
   const localAnalysis = useMemo(
-    () => analyzePlanLocally(draft, matchingOAs, roleMode),
-    [draft, matchingOAs, roleMode]
+    () =>
+      analyzePlanLocally(draft, matchingOAs, roleMode, {
+        studentCount: effectiveStudentCount,
+        courseName: selectedCourse?.name,
+      }),
+    [draft, matchingOAs, roleMode, effectiveStudentCount, selectedCourse?.name]
   );
 
   const visibleLocalSuggestions = useMemo(
@@ -268,6 +309,55 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setSaveMessage(`Mejora aplicada en "${suggestion.fieldLabel}".`);
     onNotify?.('success', `Sugerencia aplicada en ${suggestion.fieldLabel}.`);
     window.setTimeout(() => setSaveMessage(''), 2400);
+  };
+
+  const handleApplySuggestedObjective = () => {
+    const suggested = localAnalysis.objectiveStructure.suggestedObjective;
+    if (!suggested) return;
+    updateField('objetivoClase', suggested);
+    setSaveMessage('Objetivo estructurado (Evaluación Docente) aplicado.');
+    onNotify?.('success', 'Objetivo de la clase estructurado según OA y contexto.');
+    window.setTimeout(() => setSaveMessage(''), 2400);
+  };
+
+  const handleBlockMinuteChange = (
+    block: 'inicioMinutes' | 'desarrolloMinutes' | 'cierreMinutes',
+    rawValue: string
+  ) => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      updateField(block, null);
+      return;
+    }
+    const parsed = Math.round(Number(trimmed));
+    if (!Number.isFinite(parsed)) return;
+    const clamped = Math.max(1, Math.min(180, parsed));
+    updateField(block, clamped);
+  };
+
+  const handleAutoDistributeBlocks = () => {
+    const ideal = getIdealMinuteSplits(draft.durationMinutes, isCoachMode || draft.context === 'academia');
+    setDraft((prev) => ({
+      ...prev,
+      inicioMinutes: ideal.inicio,
+      desarrolloMinutes: ideal.desarrollo,
+      cierreMinutes: ideal.cierre,
+    }));
+    setSaveMessage(`Bloques ajustados automáticamente (${ideal.inicio} / ${ideal.desarrollo} / ${ideal.cierre} min).`);
+    window.setTimeout(() => setSaveMessage(''), 2200);
+  };
+
+  const handleSyncTotalToBlocks = () => {
+    const clampedTotal = Math.max(15, Math.min(240, blockMinutesSum));
+    setDraft((prev) => ({
+      ...prev,
+      durationMinutes: clampedTotal,
+      inicioMinutes: effectiveBlocks.inicio,
+      desarrolloMinutes: effectiveBlocks.desarrollo,
+      cierreMinutes: effectiveBlocks.cierre,
+    }));
+    setSaveMessage(`Duración total sincronizada a ${clampedTotal} min.`);
+    window.setTimeout(() => setSaveMessage(''), 2200);
   };
 
   const triggerRealtimeAssist = useCallback(
@@ -338,6 +428,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         },
         levelOAs: matchingOAs,
         roleMode,
+        studentCount: effectiveStudentCountRef.current,
       });
     },
     [roleMode, matchingOAs]
@@ -404,6 +495,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         ...reconciled,
         courseId,
         context: course.context,
+        studentCount: course.students.length > 0 ? null : prev.studentCount ?? null,
       };
     });
   };
@@ -687,7 +779,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              exportPlanToPDF(draft, selectedCourseName, institutionalBranding);
+              exportPlanToPDF(
+                {
+                  ...draft,
+                  studentCount: effectiveStudentCount,
+                },
+                selectedCourseName,
+                institutionalBranding
+              );
               trackProductEvent('plan_export_pdf', { level: draft.level });
               onNotify?.('info', 'PDF generado con tu plantilla institucional.');
             }}
@@ -869,7 +968,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
               </div>
 
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label htmlFor="plan-subject" className="block text-[11px] font-medium text-[#8E929B]">
                     Asignatura de {draft.level}
@@ -933,6 +1032,54 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       }
                       className="mt-2 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs text-[#111214] focus:outline-2 focus:outline-[#111214]"
                     />
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="plan-student-count" className="block text-[11px] font-medium text-[#8E929B]">
+                    {isCoachMode ? 'N° de deportistas' : 'N° de estudiantes'}
+                  </label>
+                  {selectedCourse && selectedCourse.students.length > 0 ? (
+                    <div
+                      data-testid="plan-course-student-count"
+                      className="mt-1 flex min-h-[38px] items-center justify-between gap-2 rounded-2xl bg-[#EEF8F1] px-3 py-2 text-xs font-semibold text-[#14532D]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{selectedCourse.students.length} en nómina</span>
+                      </span>
+                      <span className="truncate text-[10px] font-medium text-[#1A6B40]">
+                        {selectedCourse.name}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mt-1 relative">
+                      <Users
+                        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="plan-student-count"
+                        data-testid="plan-student-count"
+                        type="number"
+                        min={1}
+                        max={100}
+                        step={1}
+                        value={draft.studentCount ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          if (!raw) {
+                            updateField('studentCount', null);
+                            return;
+                          }
+                          const parsed = Math.round(Number(raw));
+                          if (!Number.isFinite(parsed)) return;
+                          updateField('studentCount', Math.max(1, Math.min(100, parsed)));
+                        }}
+                        placeholder="Ej. 35 alumnos"
+                        className="w-full rounded-2xl bg-[#F6F7F9] pl-8 pr-3 py-2.5 font-mono text-xs text-[#111214] tabular-nums focus:outline-2 focus:outline-[#111214]"
+                      />
+                    </div>
                   )}
                 </div>
               </div>
@@ -999,10 +1146,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 />
               </div>
 
-              <div>
-                <label htmlFor="plan-objetivo-clase" className="block text-xs font-semibold text-[#111214]">
-                  {isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}
-                </label>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="plan-objetivo-clase" className="block text-xs font-semibold text-[#111214]">
+                    {isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="suggest-structured-objective-btn"
+                    onClick={handleApplySuggestedObjective}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F1FE] px-3 py-1 text-[11px] font-semibold text-[#503BB0] hover:bg-[#EAE3FD] transition-colors"
+                    title="Genera un objetivo alineado al OA, contenido, contexto motriz y actitud (Evaluación Docente)"
+                  >
+                    <Wand2 className="h-3 w-3" aria-hidden="true" />
+                    <span>Sugerir objetivo estructurado</span>
+                  </button>
+                </div>
                 <SmartAutocompleteTextarea
                   id="plan-objetivo-clase"
                   fieldName="objetivoClase"
@@ -1012,8 +1171,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onChange={(val) => updateField('objetivoClase', val)}
                   placeholder={
                     isCoachMode
-                      ? 'Qué gesto técnico, decisión táctica o capacidad física entrenarás hoy...'
-                      : 'Verbo observable + contenido motriz + contexto + actitud...'
+                      ? 'Verbo observable + gesto técnico/capacidad + situación de juego + foco actitudinal...'
+                      : 'Habilidad observable + contenido del OA + contexto motriz + actitud formativa...'
                   }
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
@@ -1021,6 +1180,63 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
+                {/* Evaluación Docente 4-pillar live checklist */}
+                <div
+                  data-testid="objective-pillars-bar"
+                  className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]"
+                >
+                  <span className="font-semibold text-[#6B7280] mr-0.5">
+                    Estructura Evaluación Docente:
+                  </span>
+                  {[
+                    {
+                      key: 'habilidad',
+                      label: 'Habilidad observable',
+                      ok: localAnalysis.objectiveStructure.hasObservableSkill && !localAnalysis.objectiveStructure.hasActivityOnlyVerb,
+                      warn: localAnalysis.objectiveStructure.hasActivityOnlyVerb,
+                    },
+                    {
+                      key: 'contenido',
+                      label: 'Contenido OA',
+                      ok: localAnalysis.objectiveStructure.hasSpecificContent && localAnalysis.objectiveStructure.isAlignedWithOA,
+                      warn: false,
+                    },
+                    {
+                      key: 'contexto',
+                      label: 'Contexto motriz',
+                      ok: localAnalysis.objectiveStructure.hasDidacticContext,
+                      warn: false,
+                    },
+                    {
+                      key: 'actitud',
+                      label: 'Actitud (OAA)',
+                      ok: localAnalysis.objectiveStructure.hasFormativeAttitude,
+                      warn: false,
+                    },
+                  ].map((pillar) => (
+                    <span
+                      key={pillar.key}
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
+                        pillar.warn
+                          ? 'bg-[#FCEEEC] text-[#B84A47]'
+                          : pillar.ok
+                          ? 'bg-[#D7F5E3] text-[#14532D]'
+                          : 'bg-[#F4F5F7] text-[#6B7280]'
+                      }`}
+                    >
+                      {pillar.ok ? (
+                        <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                      ) : (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            pillar.warn ? 'bg-[#B84A47]' : 'bg-[#9CA3AF]'
+                          }`}
+                        />
+                      )}
+                      {pillar.warn ? 'Evitar verbo de actividad' : pillar.label}
+                    </span>
+                  ))}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -1087,18 +1303,61 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <Zap className="h-3 w-3" aria-hidden="true" />
                     Asistente de escritura: {localAutocompleteEnabled ? 'Activo' : 'Inactivo'}
                   </button>
-                  <span className="rounded-full bg-[#F4F5F7] px-3 py-1 font-mono text-[11px] font-semibold text-[#111214] tabular-nums">
-                    {draft.durationMinutes} min
+                  <button
+                    type="button"
+                    data-testid="auto-distribute-blocks-btn"
+                    onClick={handleAutoDistributeBlocks}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                    title="Repartir los minutos de Inicio, Desarrollo y Cierre según la duración total"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    Auto-distribuir
+                  </button>
+                  <span
+                    data-testid="block-duration-summary"
+                    className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold tabular-nums ${
+                      blocksMatchTotal
+                        ? 'bg-[#D7F5E3] text-[#14532D]'
+                        : 'bg-[#F4F1D6] text-[#5C4D0F]'
+                    }`}
+                  >
+                    {effectiveBlocks.inicio} + {effectiveBlocks.desarrollo} + {effectiveBlocks.cierre} = {blockMinutesSum} / {draft.durationMinutes} min
                   </span>
+                  {!blocksMatchTotal && (
+                    <button
+                      type="button"
+                      data-testid="sync-total-duration-btn"
+                      onClick={handleSyncTotalToBlocks}
+                      className="rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                    >
+                      Ajustar total a {blockMinutesSum} min
+                    </button>
+                  )}
                 </div>
               </div>
 
               <div>
-                <label htmlFor="plan-inicio" className="block text-xs font-semibold text-[#111214]">
-                  {isCoachMode
-                    ? `Calentamiento / Activación Neuromuscular (~${Math.round(draft.durationMinutes * 0.18)} min)`
-                    : `Inicio / Activación (~${Math.round(draft.durationMinutes * 0.15)} min)`}
-                </label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="plan-inicio" className="block text-xs font-semibold text-[#111214]">
+                    {isCoachMode
+                      ? 'Calentamiento / Activación Neuromuscular'
+                      : 'Inicio / Activación'}
+                  </label>
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
+                    <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                    <input
+                      type="number"
+                      aria-label="Duración en minutos de Inicio"
+                      data-testid="block-minutes-inicio"
+                      min={1}
+                      max={180}
+                      value={draft.inicioMinutes ?? effectiveBlocks.inicio}
+                      onChange={(e) => handleBlockMinuteChange('inicioMinutes', e.target.value)}
+                      className="w-12 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                    />
+                    <span className="font-mono text-[10px] font-semibold text-[#6B7280]">min</span>
+                  </div>
+                </div>
                 <SmartAutocompleteTextarea
                   id="plan-inicio"
                   fieldName="inicio"
@@ -1109,7 +1368,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   placeholder={
                     isCoachMode
                       ? 'Movilidad dinámica, prevención (ej. FIFA 11+), activación neuromuscular...'
-                      : 'Saludo, socialización del objetivo, movilidad articular y juego de activación...'
+                      : 'Saludo, socialización del objetivo, activación de conocimientos previos y movilidad...'
                   }
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
@@ -1120,11 +1379,27 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               <div>
-                <label htmlFor="plan-desarrollo" className="block text-xs font-semibold text-[#111214]">
-                  {isCoachMode
-                    ? `Bloque Principal de Carga y Tareas (~${Math.round(draft.durationMinutes * 0.67)} min)`
-                    : `Desarrollo / Parte Principal (~${Math.round(draft.durationMinutes * 0.7)} min)`}
-                </label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="plan-desarrollo" className="block text-xs font-semibold text-[#111214]">
+                    {isCoachMode
+                      ? 'Bloque Principal de Carga y Tareas'
+                      : 'Desarrollo / Parte Principal'}
+                  </label>
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
+                    <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                    <input
+                      type="number"
+                      aria-label="Duración en minutos de Desarrollo"
+                      data-testid="block-minutes-desarrollo"
+                      min={1}
+                      max={180}
+                      value={draft.desarrolloMinutes ?? effectiveBlocks.desarrollo}
+                      onChange={(e) => handleBlockMinuteChange('desarrolloMinutes', e.target.value)}
+                      className="w-12 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                    />
+                    <span className="font-mono text-[10px] font-semibold text-[#6B7280]">min</span>
+                  </div>
+                </div>
                 <SmartAutocompleteTextarea
                   id="plan-desarrollo"
                   fieldName="desarrollo"
@@ -1135,7 +1410,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   placeholder={
                     isCoachMode
                       ? 'Series, repeticiones, tiempos de trabajo/pausa, juegos condicionados...'
-                      : 'Progresión de actividades, estaciones, consignas técnicas/tácticas, pausas de hidratación...'
+                      : 'Progresión de actividades, estaciones simultáneas, consignas técnicas/tácticas, pausas de hidratación...'
                   }
                   autocompleteEnabled={inlineAutocompleteActive}
                   geminiAuthorized={true}
@@ -1146,11 +1421,27 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               <div>
-                <label htmlFor="plan-cierre" className="block text-xs font-semibold text-[#111214]">
-                  {isCoachMode
-                    ? `Regenerativo / Vuelta a la Calma (~${Math.round(draft.durationMinutes * 0.15)} min)`
-                    : `Cierre / Vuelta a la Calma (~${Math.round(draft.durationMinutes * 0.15)} min)`}
-                </label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="plan-cierre" className="block text-xs font-semibold text-[#111214]">
+                    {isCoachMode
+                      ? 'Regenerativo / Vuelta a la Calma'
+                      : 'Cierre / Vuelta a la Calma'}
+                  </label>
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
+                    <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                    <input
+                      type="number"
+                      aria-label="Duración en minutos de Cierre"
+                      data-testid="block-minutes-cierre"
+                      min={1}
+                      max={180}
+                      value={draft.cierreMinutes ?? effectiveBlocks.cierre}
+                      onChange={(e) => handleBlockMinuteChange('cierreMinutes', e.target.value)}
+                      className="w-12 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                    />
+                    <span className="font-mono text-[10px] font-semibold text-[#6B7280]">min</span>
+                  </div>
+                </div>
                 <SmartAutocompleteTextarea
                   id="plan-cierre"
                   fieldName="cierre"
@@ -1397,14 +1688,40 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </p>
 
             {/* Detected Minutes Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
-                <Clock className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
-                Tiempos detectados
-              </span>
-              <span className="font-mono text-[11px] font-semibold text-[#4B5563] tabular-nums">
-                {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
-              </span>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
+                  <Clock className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
+                  {localAnalysis.detectedMinutes.fromExplicitBlocks
+                    ? 'Tiempos por bloque'
+                    : 'Tiempos detectados'}
+                </span>
+                <span className="font-mono text-[11px] font-semibold text-[#4B5563] tabular-nums">
+                  {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
+                </span>
+              </div>
+
+              {/* Educational Group Context Strip */}
+              <div
+                data-testid="educational-context-summary"
+                className="rounded-2xl bg-[#F8F9FB] border border-[#ECEEF2] px-3.5 py-2.5 text-[11px] space-y-1"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
+                    <Users className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+                    Contexto del grupo
+                  </span>
+                  <span className="font-mono text-[10px] font-bold text-[#503BB0] tabular-nums">
+                    {effectiveStudentCount
+                      ? `${effectiveStudentCount} ${isCoachMode ? 'deportistas' : 'estudiantes'}`
+                      : 'Sin n° definido'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#525866] leading-snug">
+                  <strong className="text-[#111214]">{localAnalysis.groupContext.stageLabel}:</strong>{' '}
+                  {localAnalysis.groupContext.organizationHint}
+                </p>
+              </div>
             </div>
 
             {/* 5 Axis Scores & Interactive Filters */}

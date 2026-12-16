@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Clock,
   Download,
   FolderPlus,
   History,
@@ -16,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import { CURRICULUM_OAS } from '../data/curriculum';
@@ -40,6 +42,8 @@ import { exportPlanToPDF } from '../utils/exporters';
 import {
   analyzePlanLocally,
   generateLocalAutocomplete,
+  getIdealMinuteSplits,
+  resolveEffectiveBlockMinutes,
 } from '../utils/localPedagogicalEngine';
 import {
   countOpenCommentsBySection,
@@ -263,10 +267,22 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     return byLevel.length > 0 ? byLevel : CURRICULUM_OAS.slice(0, 6);
   }, [activeRoom?.plan.level]);
 
-  const activeRoomLocalScore = useMemo(() => {
+  const activeRoomAnalysis = useMemo(() => {
     if (!activeRoom) return null;
-    return analyzePlanLocally(activeRoom.plan, activeRoomMatchingOAs, roleMode).overallScore;
+    return analyzePlanLocally(activeRoom.plan, activeRoomMatchingOAs, roleMode, {
+      studentCount: activeRoom.plan.studentCount ?? null,
+    });
   }, [activeRoom, activeRoomMatchingOAs, roleMode]);
+
+  const activeRoomLocalScore = activeRoomAnalysis?.overallScore ?? null;
+
+  const activeRoomBlocks = useMemo(() => {
+    if (!activeRoom) return null;
+    return resolveEffectiveBlockMinutes(
+      activeRoom.plan,
+      roleMode === 'entrenador' || activeRoom.plan.context === 'academia'
+    );
+  }, [activeRoom, roleMode]);
 
   const requestLocalAutocomplete = async (params: {
     fieldName: string;
@@ -281,6 +297,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
       plan: activeRoom.plan,
       levelOAs: activeRoomMatchingOAs,
       roleMode,
+      studentCount: activeRoom.plan.studentCount ?? null,
     });
   };
 
@@ -576,13 +593,51 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     );
   };
 
-  const handlePlanChange = (field: keyof LessonPlan, value: string, label: string) => {
+  const handlePlanChange = <K extends keyof LessonPlan>(
+    field: K,
+    value: LessonPlan[K],
+    label: string
+  ) => {
     if (!activeRoom) return;
     onUpdateRoomPlan(
       activeRoom.id,
       { ...activeRoom.plan, [field]: value },
       label,
       { [field]: value } as Partial<LessonPlan>
+    );
+  };
+
+  const handleCollabBlockMinuteChange = (
+    block: 'inicioMinutes' | 'desarrolloMinutes' | 'cierreMinutes',
+    rawVal: string,
+    label: string
+  ) => {
+    const trimmed = rawVal.trim();
+    if (!trimmed) {
+      handlePlanChange(block, null, label);
+      return;
+    }
+    const parsed = Math.round(Number(trimmed));
+    if (!Number.isFinite(parsed)) return;
+    handlePlanChange(block, Math.max(1, Math.min(180, parsed)), label);
+  };
+
+  const handleCollabAutoDistribute = () => {
+    if (!activeRoom) return;
+    const ideal = getIdealMinuteSplits(
+      activeRoom.plan.durationMinutes,
+      roleMode === 'entrenador' || activeRoom.plan.context === 'academia'
+    );
+    const patch: Partial<LessonPlan> = {
+      inicioMinutes: ideal.inicio,
+      desarrolloMinutes: ideal.desarrollo,
+      cierreMinutes: ideal.cierre,
+    };
+    onUpdateRoomPlan(
+      activeRoom.id,
+      { ...activeRoom.plan, ...patch },
+      'Tiempos por bloque',
+      patch
     );
   };
 
@@ -1032,6 +1087,88 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 </div>
               </div>
 
+              {/* Educational Context & Editable Block Timing Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#4B5563]">
+                    <Users className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+                    <span>Estudiantes:</span>
+                    <input
+                      type="number"
+                      aria-label="Cantidad de estudiantes en sala colaborativa"
+                      data-testid="collab-student-count"
+                      min={1}
+                      max={100}
+                      value={activeRoom.plan.studentCount ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        if (!raw) {
+                          handlePlanChange('studentCount', null, 'Estudiantes');
+                          return;
+                        }
+                        const parsed = Math.round(Number(raw));
+                        if (!Number.isFinite(parsed)) return;
+                        handlePlanChange(
+                          'studentCount',
+                          Math.max(1, Math.min(100, parsed)),
+                          'Estudiantes'
+                        );
+                      }}
+                      placeholder="Ej. 35"
+                      className="w-16 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#4B5563]">
+                    <Clock className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
+                    <span>Total:</span>
+                    <input
+                      type="number"
+                      aria-label="Duración total en minutos"
+                      min={15}
+                      max={240}
+                      step={5}
+                      value={activeRoom.plan.durationMinutes}
+                      onChange={(e) => {
+                        const parsed = Math.round(Number(e.target.value));
+                        if (!Number.isFinite(parsed)) return;
+                        handlePlanChange(
+                          'durationMinutes',
+                          Math.max(15, Math.min(240, parsed)),
+                          'Duración'
+                        );
+                      }}
+                      className="w-14 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                    />
+                    <span className="font-mono text-[10px] text-[#6B7280]">min</span>
+                  </label>
+                </div>
+                {activeRoomBlocks && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                        activeRoomBlocks.inicio +
+                          activeRoomBlocks.desarrollo +
+                          activeRoomBlocks.cierre ===
+                        activeRoom.plan.durationMinutes
+                          ? 'bg-[#D7F5E3] text-[#14532D]'
+                          : 'bg-[#F4F1D6] text-[#5C4D0F]'
+                      }`}
+                    >
+                      {activeRoomBlocks.inicio}+{activeRoomBlocks.desarrollo}+
+                      {activeRoomBlocks.cierre} min
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCollabAutoDistribute}
+                      className="inline-flex items-center gap-1 rounded-full bg-white border border-[#E5E7EB] px-2.5 py-0.5 text-[10px] font-semibold text-[#4B5563] hover:text-[#111214]"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                      Auto-repartir
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div
                 onFocusCapture={() => handleFieldFocus('objetivoClase')}
                 onBlurCapture={handleFieldBlur}
@@ -1043,11 +1180,27 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     : ''
                 }
               >
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <label htmlFor="collab-obj" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
                     <span>Objetivo de la clase</span>
                     {renderFieldPeerHint('objetivoClase')}
                   </label>
+                  {activeRoomAnalysis && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handlePlanChange(
+                          'objetivoClase',
+                          activeRoomAnalysis.objectiveStructure.suggestedObjective,
+                          'Objetivo estructurado'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-full bg-[#F4F1FE] px-2.5 py-0.5 text-[10px] font-semibold text-[#503BB0] hover:bg-[#EAE3FD]"
+                    >
+                      <Wand2 className="h-2.5 w-2.5" aria-hidden="true" />
+                      Sugerir estructurado
+                    </button>
+                  )}
                   {renderSectionCommentButton('objetivoClase')}
                 </div>
                 <SmartAutocompleteTextarea
@@ -1058,7 +1211,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   surfaceVariant="soft"
                   value={activeRoom.plan.objetivoClase}
                   onChange={(val) => handlePlanChange('objetivoClase', val, 'Objetivo')}
-                  placeholder="Verbo observable + habilidad motriz + contexto..."
+                  placeholder="Habilidad observable + contenido del OA + contexto motriz + actitud..."
                   autocompleteEnabled={autocompleteEnabled}
                   geminiAuthorized={true}
                   requestSuggestion={requestLocalAutocomplete}
@@ -1099,11 +1252,23 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                       : ''
                   }
                 >
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <label htmlFor="collab-inicio" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
                       <span>Inicio</span>
                       {renderFieldPeerHint('inicio')}
                     </label>
+                    <input
+                      type="number"
+                      aria-label="Minutos de Inicio"
+                      min={1}
+                      max={180}
+                      value={activeRoom.plan.inicioMinutes ?? activeRoomBlocks?.inicio ?? 15}
+                      onChange={(e) =>
+                        handleCollabBlockMinuteChange('inicioMinutes', e.target.value, 'Tiempo Inicio')
+                      }
+                      className="w-12 rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] px-1.5 py-0.5 text-center font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+                    />
+                    <span className="font-mono text-[10px] text-[#6B7280]">min</span>
                     {renderSectionCommentButton('inicio')}
                   </div>
                   <SmartAutocompleteTextarea
@@ -1153,11 +1318,23 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                       : ''
                   }
                 >
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <label htmlFor="collab-cierre" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
                       <span>Cierre</span>
                       {renderFieldPeerHint('cierre')}
                     </label>
+                    <input
+                      type="number"
+                      aria-label="Minutos de Cierre"
+                      min={1}
+                      max={180}
+                      value={activeRoom.plan.cierreMinutes ?? activeRoomBlocks?.cierre ?? 15}
+                      onChange={(e) =>
+                        handleCollabBlockMinuteChange('cierreMinutes', e.target.value, 'Tiempo Cierre')
+                      }
+                      className="w-12 rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] px-1.5 py-0.5 text-center font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+                    />
+                    <span className="font-mono text-[10px] text-[#6B7280]">min</span>
                     {renderSectionCommentButton('cierre')}
                   </div>
                   <SmartAutocompleteTextarea
@@ -1209,11 +1386,23 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     : ''
                 }
               >
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <label htmlFor="collab-desarrollo" className="flex items-center gap-1 text-xs font-semibold text-[#4B5563]">
                     <span>Desarrollo</span>
                     {renderFieldPeerHint('desarrollo')}
                   </label>
+                  <input
+                    type="number"
+                    aria-label="Minutos de Desarrollo"
+                    min={1}
+                    max={180}
+                    value={activeRoom.plan.desarrolloMinutes ?? activeRoomBlocks?.desarrollo ?? 60}
+                    onChange={(e) =>
+                      handleCollabBlockMinuteChange('desarrolloMinutes', e.target.value, 'Tiempo Desarrollo')
+                    }
+                    className="w-12 rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] px-1.5 py-0.5 text-center font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+                  />
+                  <span className="font-mono text-[10px] text-[#6B7280]">min</span>
                   {renderSectionCommentButton('desarrollo')}
                 </div>
                 <SmartAutocompleteTextarea

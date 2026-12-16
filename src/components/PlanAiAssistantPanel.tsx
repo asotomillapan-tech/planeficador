@@ -12,6 +12,7 @@ import {
   Radio,
   ShieldCheck,
   Sparkles,
+  Users,
   Wand2,
 } from 'lucide-react';
 import { CURRICULUM_OAS } from '../data/curriculum';
@@ -113,7 +114,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
   }, [plan.level]);
 
   const localAnalysis = useMemo(
-    () => analyzePlanLocally(plan, matchingOAs, roleMode),
+    () =>
+      analyzePlanLocally(plan, matchingOAs, roleMode, {
+        studentCount: plan.studentCount ?? null,
+      }),
     [plan, matchingOAs, roleMode]
   );
 
@@ -298,15 +302,34 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           </span>
         </div>
 
-        {/* Detected Minutes Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F7F9] px-3 py-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
-            <Clock className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
-            Tiempos detectados
-          </span>
-          <span className="font-mono text-[11px] font-semibold text-[#4B5563] tabular-nums">
-            {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
-          </span>
+        {/* Detected Minutes & Context Bar */}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F7F9] px-3 py-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
+              <Clock className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
+              {localAnalysis.detectedMinutes.fromExplicitBlocks
+                ? 'Tiempos por bloque'
+                : 'Tiempos detectados'}
+            </span>
+            <span className="font-mono text-[11px] font-semibold text-[#4B5563] tabular-nums">
+              {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-[#F8F9FB] border border-[#ECEEF2] px-3 py-2 text-[11px] space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 font-semibold text-[#111214]">
+                <Users className="h-3 w-3 text-[#503BB0]" aria-hidden="true" />
+                {localAnalysis.groupContext.stageLabel}
+              </span>
+              <span className="font-mono text-[10px] font-bold text-[#503BB0] tabular-nums">
+                {plan.studentCount ? `${plan.studentCount} est.` : 'Sin n° alumnos'}
+              </span>
+            </div>
+            <p className="text-[10px] text-[#525866] leading-snug">
+              {localAnalysis.groupContext.organizationHint}
+            </p>
+          </div>
         </div>
 
         {/* Category Filter Pills */}

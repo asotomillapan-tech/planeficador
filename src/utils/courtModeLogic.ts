@@ -23,9 +23,18 @@ function extractMinutesFromText(text: string): number | null {
  */
 export function computeCourtBlocks(plan: LessonPlan): CourtBlockItem[] {
   const total = Math.max(20, Number(plan.durationMinutes) || 90);
-  const parsedInicio = extractMinutesFromText(plan.inicio);
-  const parsedDesarrollo = extractMinutesFromText(plan.desarrollo);
-  const parsedCierre = extractMinutesFromText(plan.cierre);
+  const explicitInicio =
+    typeof plan.inicioMinutes === 'number' && plan.inicioMinutes > 0 ? plan.inicioMinutes : null;
+  const explicitDesarrollo =
+    typeof plan.desarrolloMinutes === 'number' && plan.desarrolloMinutes > 0
+      ? plan.desarrolloMinutes
+      : null;
+  const explicitCierre =
+    typeof plan.cierreMinutes === 'number' && plan.cierreMinutes > 0 ? plan.cierreMinutes : null;
+
+  const parsedInicio = explicitInicio ?? extractMinutesFromText(plan.inicio);
+  const parsedDesarrollo = explicitDesarrollo ?? extractMinutesFromText(plan.desarrollo);
+  const parsedCierre = explicitCierre ?? extractMinutesFromText(plan.cierre);
 
   const defaultInicio = Math.max(5, Math.round(total * 0.17));
   const defaultCierre = Math.max(5, Math.round(total * 0.15));

@@ -59,10 +59,23 @@ export function formatActivitiesColumn(plan: LessonPlan): string {
   const desarrollo = cleanText(plan.desarrollo) || 'Sin actividades de desarrollo registradas.';
   const cierre = cleanText(plan.cierre) || 'Sin actividades de cierre registradas.';
 
+  const inicioLabel =
+    typeof plan.inicioMinutes === 'number' && plan.inicioMinutes > 0
+      ? `INICIO (${plan.inicioMinutes} min)`
+      : 'INICIO';
+  const desarrolloLabel =
+    typeof plan.desarrolloMinutes === 'number' && plan.desarrolloMinutes > 0
+      ? `DESARROLLO (${plan.desarrolloMinutes} min)`
+      : 'DESARROLLO';
+  const cierreLabel =
+    typeof plan.cierreMinutes === 'number' && plan.cierreMinutes > 0
+      ? `FINAL (${plan.cierreMinutes} min)`
+      : 'FINAL';
+
   return [
-    `INICIO\n${inicio}`,
-    `DESARROLLO\n${desarrollo}`,
-    `FINAL\n${cierre}`,
+    `${inicioLabel}\n${inicio}`,
+    `${desarrolloLabel}\n${desarrollo}`,
+    `${cierreLabel}\n${cierre}`,
   ].join('\n\n');
 }
 
@@ -88,9 +101,17 @@ export function buildHorizontalPlanPdfModel(
   const title = cleanText(plan.title) || 'Planificación sin título';
   const subtitle = `${plan.level}  ·  ${plan.durationMinutes} min  ·  ${plan.date || 'Sin fecha fija'}`;
 
+  const courseLabel = cleanText(courseName)
+    ? typeof plan.studentCount === 'number' && plan.studentCount > 0
+      ? `${cleanText(courseName)} (${plan.studentCount} est.)`
+      : cleanText(courseName)
+    : typeof plan.studentCount === 'number' && plan.studentCount > 0
+    ? `Grupo de ${plan.studentCount} estudiantes`
+    : 'Sin curso asignado';
+
   const headerMeta: HorizontalPdfHeaderItem[] = [
     { label: 'Nivel / Categoría', value: cleanText(plan.level) || '—' },
-    { label: 'Curso / Grupo', value: cleanText(courseName) || 'Sin curso asignado' },
+    { label: 'Curso / Grupo', value: courseLabel },
     { label: 'Asignatura / Área', value: cleanText(plan.subject) || 'Educación Física y Salud' },
     { label: 'Unidad / Microciclo', value: cleanText(plan.unidad) || '—' },
     { label: 'Fecha', value: cleanText(plan.date) || 'Sin fecha fija' },

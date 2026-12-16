@@ -1276,12 +1276,20 @@ function sanitizePlanPayload(raw: Partial<LessonPlan>, fallbackId?: string): Les
   const today = new Date().toISOString().slice(0, 10);
   const id = (raw.id || fallbackId || `plan-${crypto.randomUUID()}`).toString().slice(0, 120);
   const duration = Number(raw.durationMinutes);
+  const parseOptionalInt = (val: unknown, min: number, max: number): number | null => {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    if (!Number.isFinite(n)) return null;
+    const r = Math.round(n);
+    return r >= min && r <= max ? r : null;
+  };
   return {
     id,
     title: String(raw.title ?? '').slice(0, 200),
     context: raw.context === 'academia' ? 'academia' : 'escolar',
     templateId: String(raw.templateId ?? 'tpl-escolar-mineduc').slice(0, 80),
     courseId: String(raw.courseId ?? '').slice(0, 80),
+    studentCount: parseOptionalInt(raw.studentCount, 1, 150),
     level: (raw.level ?? '5° Básico') as LessonPlan['level'],
     subject: (raw.subject ?? 'Educación Física y Salud') as LessonPlan['subject'],
     unidad: String(raw.unidad ?? '').slice(0, 200),
@@ -1289,6 +1297,9 @@ function sanitizePlanPayload(raw: Partial<LessonPlan>, fallbackId?: string): Les
     oaText: String(raw.oaText ?? '').slice(0, 4000),
     date: String(raw.date ?? '').slice(0, 30),
     durationMinutes: Number.isFinite(duration) && duration > 0 && duration <= 600 ? Math.round(duration) : 90,
+    inicioMinutes: parseOptionalInt(raw.inicioMinutes, 1, 240),
+    desarrolloMinutes: parseOptionalInt(raw.desarrolloMinutes, 1, 360),
+    cierreMinutes: parseOptionalInt(raw.cierreMinutes, 1, 240),
     objetivoClase: String(raw.objetivoClase ?? '').slice(0, 2000),
     aptitudesHabilidades: String(raw.aptitudesHabilidades ?? '').slice(0, 2000),
     actitudes: String(raw.actitudes ?? '').slice(0, 2000),
@@ -1432,7 +1443,11 @@ interface PlanPromptPayload {
   unidad?: string;
   oaCodes?: string[];
   oaText?: string;
+  studentCount?: number | null;
   durationMinutes?: number;
+  inicioMinutes?: number | null;
+  desarrolloMinutes?: number | null;
+  cierreMinutes?: number | null;
   objetivoClase?: string;
   aptitudesHabilidades?: string;
   actitudes?: string;
@@ -1487,10 +1502,15 @@ Título: ${plan.title || '(sin título)'}
 Nivel / Categoría: ${plan.level || '(no especificado)'}
 Asignatura / Área: ${plan.subject || '(no especificada)'}
 Unidad / Microciclo: ${plan.unidad || '(no especificada)'}
-Duración: ${plan.durationMinutes ?? 90} minutos
+Cantidad de estudiantes: ${plan.studentCount ? `${plan.studentCount} estudiantes` : '(no especificada)'}
+Duración total: ${plan.durationMinutes ?? 90} minutos${
+    plan.inicioMinutes || plan.desarrolloMinutes || plan.cierreMinutes
+      ? ` (Inicio: ${plan.inicioMinutes ?? 'auto'} min · Desarrollo: ${plan.desarrolloMinutes ?? 'auto'} min · Cierre: ${plan.cierreMinutes ?? 'auto'} min)`
+      : ''
+  }
 OA declarados: ${(plan.oaCodes || []).join(', ') || '(ninguno)'}
 Texto OA: ${plan.oaText || '(vacío)'}
-Objetivo de la clase: ${plan.objetivoClase || '(vacío)'}
+Objetivo de la clase (criterio Evaluación Docente: Habilidad observable + Contenido OA + Contexto motriz + Actitud): ${plan.objetivoClase || '(vacío)'}
 Aptitudes / Habilidades motrices: ${plan.aptitudesHabilidades || '(vacío)'}
 Actitudes (OAA/OAT): ${plan.actitudes || '(vacío)'}
 Inicio / Activación: ${plan.inicio || '(vacío)'}
