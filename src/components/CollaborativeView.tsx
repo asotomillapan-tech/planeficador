@@ -207,6 +207,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   const [newRoomError, setNewRoomError] = useState('');
 
   const [rightPaneTab, setRightPaneTab] = useState<'chat' | 'ai' | 'history'>('chat');
+  const [mobileCollabPane, setMobileCollabPane] = useState<'plan' | 'panel'>('plan');
   const [openCommentSection, setOpenCommentSection] = useState<CollabSectionKey | null>(null);
   const [autocompleteEnabled, setAutocompleteEnabled] = useState(true);
   const [chatText, setChatText] = useState('');
@@ -435,14 +436,17 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   const handleJumpToSection = (sectionTag: string) => {
     const fieldId = SECTION_TO_FIELD_ID[sectionTag.toLowerCase()];
     if (!fieldId) return;
-    const el = document.getElementById(fieldId);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.focus();
-    setHighlightedField(fieldId);
+    setMobileCollabPane('plan');
     window.setTimeout(() => {
-      setHighlightedField((curr) => (curr === fieldId ? null : curr));
-    }, 1800);
+      const el = document.getElementById(fieldId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+      setHighlightedField(fieldId);
+      window.setTimeout(() => {
+        setHighlightedField((curr) => (curr === fieldId ? null : curr));
+      }, 1800);
+    }, 60);
   };
 
   const handleCreateRoom = (e: React.FormEvent) => {
@@ -733,9 +737,9 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
         </section>
       )}
 
-      {/* Top Room Selector Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Top Room Selector Strip (Horizontally scrollable on mobile) */}
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 min-w-0 flex-1">
           {rooms.map((room) => {
             const active = activeRoom?.id === room.id;
             return (
@@ -743,13 +747,13 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                 key={room.id}
                 type="button"
                 onClick={() => onSelectRoom(room.id)}
-                className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-[#111214] text-white'
                     : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
                 }`}
               >
-                <span className="truncate max-w-[200px]">{room.title}</span>
+                <span className="truncate max-w-[160px] sm:max-w-[200px]">{room.title}</span>
                 <span
                   className={`font-mono text-[10px] tabular-nums ${
                     active ? 'text-[#E8EE63]' : 'text-[#8E929B]'
@@ -765,7 +769,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
         <button
           type="button"
           onClick={() => setShowNewRoom((prev) => !prev)}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#E8EE63] px-4 py-2 text-xs font-bold text-[#111214] hover:bg-[#dfe651] transition-colors"
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full bg-[#E8EE63] px-3.5 sm:px-4 py-2 text-xs font-bold text-[#111214] hover:bg-[#dfe651] transition-colors whitespace-nowrap"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Nueva sala</span>
@@ -866,9 +870,57 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
 
       {/* Main Split Workspace: Collaborative Plan Editor (7 cols) + Upgraded Team Chat (5 cols) */}
       {activeRoom && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-          {/* LEFT: Collaborative Plan Editor */}
-          <section className="lg:col-span-7 rounded-[30px] border border-[#ECEEF2] bg-white p-5 sm:p-6 space-y-5">
+        <div className="space-y-4">
+          {/* Mobile Segmented Switcher (Planificación vs Chat e IA) */}
+          <div
+            role="tablist"
+            aria-label="Cambiar entre planificación compartida y chat"
+            className="lg:hidden grid grid-cols-2 gap-1 rounded-full bg-[#F1F2F6] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileCollabPane === 'plan'}
+              onClick={() => setMobileCollabPane('plan')}
+              className={`min-h-[42px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                mobileCollabPane === 'plan'
+                  ? 'bg-[#111214] text-white shadow-sm'
+                  : 'text-[#6B7280] hover:text-[#111214]'
+              }`}
+            >
+              Planificación
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileCollabPane === 'panel'}
+              onClick={() => setMobileCollabPane('panel')}
+              className={`min-h-[42px] rounded-full px-3 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                mobileCollabPane === 'panel'
+                  ? 'bg-[#111214] text-white shadow-sm'
+                  : 'text-[#6B7280] hover:text-[#111214]'
+              }`}
+            >
+              <span>Chat e IA</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                  mobileCollabPane === 'panel'
+                    ? 'bg-[#E8EE63] text-[#111214]'
+                    : 'bg-white text-[#111214]'
+                }`}
+              >
+                {activeRoom.messages.length}
+              </span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            {/* LEFT: Collaborative Plan Editor */}
+            <section
+              className={`lg:col-span-7 rounded-[24px] sm:rounded-[30px] border border-[#ECEEF2] bg-white p-4 sm:p-6 space-y-5 ${
+                mobileCollabPane === 'plan' ? 'block' : 'hidden lg:block'
+              }`}
+            >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] pb-4">
               <div className="space-y-1 min-w-0">
                 <h2 className="font-display text-lg font-bold text-[#111214] truncate">
@@ -1556,7 +1608,11 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
           </section>
 
           {/* RIGHT: Team Chat + Collaborative AI Assistant Pane */}
-          <aside className="lg:col-span-5 flex flex-col rounded-[30px] bg-[#F6F7F9] border border-[#ECEEF2] overflow-hidden lg:sticky lg:top-20">
+          <aside
+            className={`lg:col-span-5 flex-col rounded-[24px] sm:rounded-[30px] bg-[#F6F7F9] border border-[#ECEEF2] overflow-hidden lg:sticky lg:top-20 ${
+              mobileCollabPane === 'panel' ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
             {/* Top Mode Switcher: Chat vs Asistente IA vs Historial */}
             <div className="border-b border-[#E6E8EE] bg-white px-3 pt-3 pb-2.5">
               <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
@@ -2118,6 +2174,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
               </>
             )}
           </aside>
+          </div>
         </div>
       )}
     </div>

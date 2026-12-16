@@ -19,11 +19,13 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Menu,
   MessageSquare,
   MessageSquarePlus,
   RefreshCw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   User,
@@ -116,6 +118,11 @@ import {
   removeCollabInvitation,
   removePendingFriendRequest,
 } from './utils/notificationLogic';
+import {
+  QuickAccessItemPref,
+  loadQuickAccessPrefs,
+  saveQuickAccessPrefs,
+} from './utils/quickAccessLogic';
 import {
   RealtimeConnectionHandle,
   connectRealtimeNotifications,
@@ -269,6 +276,16 @@ const LiveCourtModeModal = lazy(() =>
 const FeedbackModal = lazy(() =>
   import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal }))
 );
+const QuickAccessEditorModal = lazy(() =>
+  import('./components/QuickAccessEditorModal').then((m) => ({
+    default: m.QuickAccessEditorModal,
+  }))
+);
+const MobileMoreSheet = lazy(() =>
+  import('./components/MobileMoreSheet').then((m) => ({
+    default: m.MobileMoreSheet,
+  }))
+);
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="min-h-[260px] flex items-center justify-center py-12">
@@ -400,6 +417,11 @@ export default function App() {
   const [onboardingDismissedThisSession, setOnboardingDismissedThisSession] = useState(false);
   const [showTutorialsHub, setShowTutorialsHub] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showQuickAccessEditor, setShowQuickAccessEditor] = useState(false);
+  const [showMobileMoreSheet, setShowMobileMoreSheet] = useState(false);
+  const [quickAccessPrefs, setQuickAccessPrefs] = useState<QuickAccessItemPref[]>(() =>
+    loadQuickAccessPrefs(null, state.subscriptionTier, state.roleMode)
+  );
   const [activeFeatureGuide, setActiveFeatureGuide] = useState<{
     tab: AppTab;
     isFirstVisit: boolean;
@@ -418,6 +440,21 @@ export default function App() {
   });
   const latestStateRef = useRef<AppState>(state);
   latestStateRef.current = state;
+
+  useEffect(() => {
+    setQuickAccessPrefs(
+      loadQuickAccessPrefs(authUser?.id ?? null, state.subscriptionTier, state.roleMode)
+    );
+  }, [authUser?.id, state.subscriptionTier, state.roleMode]);
+
+  const handleSaveQuickAccessPrefs = useCallback(
+    (nextItems: QuickAccessItemPref[]) => {
+      setQuickAccessPrefs(nextItems);
+      saveQuickAccessPrefs(authUser?.id ?? null, nextItems);
+      pushToast('success', 'Accesos rápidos actualizados.');
+    },
+    [authUser?.id]
+  );
   const offlineQueueRef = useRef<OfflineMutation[]>(offlineQueue);
   offlineQueueRef.current = offlineQueue;
 
@@ -2754,16 +2791,16 @@ export default function App() {
 
   const renderAppWorkspace = () => (
     <div className="min-h-screen bg-[#FAFBFD] text-[#111214]">
-      {/* Minimal Top Header */}
-      <header className="sticky top-0 z-30 border-b border-black/[0.04] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 sm:h-16 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-8">
-          <div className="flex items-baseline gap-3 min-w-0">
+      {/* Minimal Top Header (Compact 52px on Android/Mobile, 64px on Desktop) */}
+      <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-[52px] sm:h-16 max-w-[1320px] items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-8">
+          <div className="flex items-baseline gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => navigateToTab('home')}
-              className="flex items-center gap-2 text-left focus-visible:outline-2 rounded-lg"
+              className="flex items-center gap-2 text-left focus-visible:outline-2 rounded-lg min-w-0"
             >
-              <h1 className="font-display text-xl sm:text-[26px] font-semibold tracking-tight text-[#111214] whitespace-nowrap">
+              <h1 className="font-display text-lg sm:text-[26px] font-bold sm:font-semibold tracking-tight text-[#111214] truncate">
                 {state.roleMode === 'entrenador' && activeTab === 'courses'
                   ? 'Planteles'
                   : TAB_TITLES[activeTab]}
@@ -2784,7 +2821,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {(!isOnline || offlineQueue.length > 0) && (
               <button
                 type="button"
@@ -2795,7 +2832,7 @@ export default function App() {
                     ? 'Trabajando sin conexión en cancha'
                     : 'Sincronizar cambios pendientes ahora'
                 }
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-full px-2.5 sm:px-3 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   !isOnline
                     ? 'bg-[#FFF9E6] text-[#7A5200]'
                     : 'bg-[#EEF9FF] text-[#0E5B7D] hover:bg-[#DFF3FF]'
@@ -2822,9 +2859,9 @@ export default function App() {
               aria-label="Búsqueda rápida (Ctrl+K)"
               title="Búsqueda global rápida (Ctrl+K)"
               onClick={() => setGlobalSearchOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 text-xs font-medium text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors whitespace-nowrap"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-auto items-center justify-center sm:gap-1.5 rounded-full bg-[#F4F5F7] sm:px-3 text-xs font-medium text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors whitespace-nowrap"
             >
-              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden md:inline">Buscar</span>
               <kbd className="hidden lg:inline rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#6B7280] border border-[#E5E7EB]">
                 ⌘K
@@ -2837,7 +2874,7 @@ export default function App() {
               aria-label="Explicación de esta sección"
               title="Cómo funciona esta sección"
               onClick={() => setActiveFeatureGuide({ tab: activeTab, isFirstVisit: false })}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors"
+              className="hidden sm:flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors"
             >
               <HelpCircle className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -2846,7 +2883,7 @@ export default function App() {
               type="button"
               data-testid="header-plan-badge"
               onClick={() => navigateToTab('pricing')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 state.subscriptionTier === 'pro'
                   ? 'bg-[#111214] text-[#E8EE63] hover:bg-black'
                   : state.subscriptionTier === 'plus'
@@ -2875,7 +2912,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Quick Suggestions & Bug Report Trigger */}
+            {/* Quick Suggestions & Bug Report Trigger (Desktop/Tablet; lives in More Sheet & Profile Menu on Mobile) */}
             <button
               type="button"
               data-testid="header-feedback-btn"
@@ -2886,7 +2923,7 @@ export default function App() {
               }}
               aria-label="Enviar sugerencia o notificar error"
               title="Enviar sugerencia o notificar un error"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F5F7] text-[#525866] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors shrink-0"
+              className="hidden sm:inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F5F7] text-[#525866] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors shrink-0"
             >
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -3128,6 +3165,17 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setShowProfileMenu(false);
+                          setShowQuickAccessEditor(true);
+                        }}
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                      >
+                        <SlidersHorizontal className="h-4 w-4 text-[#503BB0]" aria-hidden="true" />
+                        Editar accesos rápidos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProfileMenu(false);
                           setShowFeedbackModal(true);
                         }}
                         className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
@@ -3172,34 +3220,36 @@ export default function App() {
       </header>
 
       {/* Main Content Container */}
-      <main className="mx-auto w-full max-w-[1320px] px-4 pt-3 pb-28 sm:px-8 sm:pt-4 sm:pb-32">
-        {/* Clean Contextual Sub-Bar for Planning Suite (Editor · Biblioteca · Plan Anual · Buscador OA) */}
+      <main className="mx-auto w-full max-w-[1320px] px-3.5 pt-3 pb-24 sm:px-8 sm:pt-4 sm:pb-32">
+        {/* Clean Contextual Sub-Bar for Planning Suite (Single-line scrollable on Mobile) */}
         {isPlanningSubRoute && (
-          <div className="mb-5 flex flex-wrap items-center gap-1.5 rounded-full bg-[#F4F5F7] p-1 w-fit">
-            {(
-              [
-                { id: 'planner', label: 'Editor' },
-                { id: 'plans', label: `Biblioteca (${state.plans.length + state.collabRooms.length})` },
-                { id: 'annual', label: `Plan Anual (${state.annualUnits.length})` },
-                { id: 'curriculum', label: 'Buscador OA' },
-              ] as const
-            ).map((sub) => {
-              const active = activeTab === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => navigateToTab(sub.id)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-[#9884F4] text-white'
-                      : 'text-[#525866] hover:text-[#111214]'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              );
-            })}
+          <div className="mb-4 sm:mb-5 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar">
+            <div className="inline-flex flex-nowrap items-center gap-1 rounded-full bg-[#F4F5F7] p-1">
+              {(
+                [
+                  { id: 'planner', label: 'Editor' },
+                  { id: 'plans', label: `Biblioteca (${state.plans.length + state.collabRooms.length})` },
+                  { id: 'annual', label: `Plan Anual (${state.annualUnits.length})` },
+                  { id: 'curriculum', label: 'Buscador OA' },
+                ] as const
+              ).map((sub) => {
+                const active = activeTab === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => navigateToTab(sub.id)}
+                    className={`min-h-[36px] rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#9884F4] text-white'
+                        : 'text-[#525866] hover:text-[#111214]'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -3223,7 +3273,10 @@ export default function App() {
                     templates={state.templates}
                     roleMode={state.roleMode}
                     subscriptionTier={state.subscriptionTier}
+                    isAdmin={authUser?.systemRole === 'admin'}
                     useCalendarDates={state.useCalendarDates}
+                    quickAccessPrefs={quickAccessPrefs}
+                    onOpenQuickAccessEditor={() => setShowQuickAccessEditor(true)}
                     onNavigate={navigateToTab}
                     onStartNewPlan={handleStartNewPlan}
                     onOpenPlan={handleOpenPlan}
@@ -3536,12 +3589,12 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* Color-Coded Floating Centered Bottom Pill Dock */}
+      {/* Desktop Color-Coded Floating Centered Bottom Pill Dock (lg+) */}
       <nav
         aria-label="Navegación principal"
-        className="fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-12px)] pb-safe"
+        className="hidden lg:block fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-16px)] pb-safe"
       >
-        <div className="flex items-center gap-0.5 sm:gap-1 rounded-full border border-black/[0.06] bg-[#F2F3F6]/95 p-1.5 shadow-[0_12px_36px_rgba(17,18,20,0.12)] backdrop-blur-md">
+        <div className="flex items-center gap-1 rounded-full border border-black/[0.06] bg-[#F2F3F6]/95 p-1.5 shadow-[0_12px_36px_rgba(17,18,20,0.12)] backdrop-blur-md">
           {dockItems.map((item) => {
             const Icon = item.icon;
             const active = activeDockId === item.id;
@@ -3554,7 +3607,7 @@ export default function App() {
                 aria-label={locked ? `${item.label} (requiere Plan Plus)` : item.label}
                 onClick={() => navigateToTab(item.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative inline-flex min-h-[42px] sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-4 py-2 text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                className={`relative inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap ${
                   active
                     ? style.activeText
                     : locked
@@ -3575,14 +3628,7 @@ export default function App() {
                   }`}
                   aria-hidden="true"
                 />
-                <span className="relative z-10 hidden lg:inline">{item.label}</span>
-                <span
-                  className={`relative z-10 lg:hidden text-[11px] ${
-                    active ? 'inline' : 'hidden'
-                  }`}
-                >
-                  {item.mobileLabel}
-                </span>
+                <span className="relative z-10">{item.label}</span>
                 {item.id === 'profile' && pendingIncomingFriendsCount > 0 && (
                   <span
                     data-testid="dock-friend-requests-badge"
@@ -3602,6 +3648,99 @@ export default function App() {
               </button>
             );
           })}
+        </div>
+      </nav>
+
+      {/* Native Android / Mobile 5-Slot Bottom Navigation Bar (< lg) */}
+      <nav
+        aria-label="Navegación móvil"
+        data-testid="mobile-bottom-nav"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-black/[0.07] bg-white/95 backdrop-blur-md pb-safe shadow-[0_-4px_20px_rgba(17,18,20,0.06)]"
+      >
+        <div className="mx-auto grid h-[60px] max-w-lg grid-cols-5 items-center px-1">
+          {(
+            [
+              { id: 'home' as const, label: 'Inicio', icon: LayoutGrid },
+              { id: 'planner' as const, label: 'Plan', icon: FilePenLine },
+              {
+                id: 'courses' as const,
+                label: state.roleMode === 'entrenador' ? 'Equipos' : 'Cursos',
+                icon: state.roleMode === 'entrenador' ? Dumbbell : Users,
+              },
+              { id: 'feed' as const, label: 'Feed', icon: Sparkles },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeDockId === tab.id && !showMobileMoreSheet;
+            const style = DOCK_SECTION_STYLES[tab.id];
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  navigateToTab(tab.id);
+                }}
+                className="flex h-full min-w-[44px] flex-col items-center justify-center gap-0.5 text-center transition-colors"
+              >
+                <span
+                  className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                    active ? `${style.activeBg} ${style.activeText}` : 'text-[#525866]'
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+                <span
+                  className={`text-[10px] leading-tight tracking-tight whitespace-nowrap ${
+                    active ? 'font-bold text-[#111214]' : 'font-medium text-[#6B7280]'
+                  }`}
+                >
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* 5th Tab: Más (Secondary sections, role switcher, quick access editor & tools) */}
+          {(() => {
+            const onSecondaryTab =
+              activeTab === 'collaborate' ||
+              activeTab === 'calendar' ||
+              activeTab === 'profile' ||
+              activeTab === 'pricing' ||
+              activeTab === 'admin';
+            const active = showMobileMoreSheet || onSecondaryTab;
+            return (
+              <button
+                type="button"
+                data-testid="mobile-more-trigger"
+                aria-expanded={showMobileMoreSheet}
+                onClick={() => setShowMobileMoreSheet((prev) => !prev)}
+                className="relative flex h-full min-w-[44px] flex-col items-center justify-center gap-0.5 text-center transition-colors"
+              >
+                <span
+                  className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                    active ? 'bg-[#111214] text-[#E8EE63]' : 'text-[#525866]'
+                  }`}
+                >
+                  <Menu className="h-[18px] w-[18px]" aria-hidden="true" />
+                  {pendingIncomingFriendsCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[9px] font-bold text-[#111214] tabular-nums">
+                      {pendingIncomingFriendsCount}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={`text-[10px] leading-tight tracking-tight whitespace-nowrap ${
+                    active ? 'font-bold text-[#111214]' : 'font-medium text-[#6B7280]'
+                  }`}
+                >
+                  Más
+                </span>
+              </button>
+            );
+          })()}
         </div>
       </nav>
 
@@ -3679,6 +3818,40 @@ export default function App() {
                   : 'Sugerencia enviada correctamente. ¡Gracias por ayudarnos a mejorar!'
               )
             }
+          />
+        )}
+
+        {showQuickAccessEditor && (
+          <QuickAccessEditorModal
+            isOpen={showQuickAccessEditor}
+            items={quickAccessPrefs}
+            roleMode={state.roleMode}
+            subscriptionTier={state.subscriptionTier}
+            isAdmin={authUser?.systemRole === 'admin'}
+            onClose={() => setShowQuickAccessEditor(false)}
+            onSave={handleSaveQuickAccessPrefs}
+          />
+        )}
+
+        {showMobileMoreSheet && (
+          <MobileMoreSheet
+            isOpen={showMobileMoreSheet}
+            activeTab={activeTab}
+            roleMode={state.roleMode}
+            subscriptionTier={state.subscriptionTier}
+            isAdmin={authUser?.systemRole === 'admin'}
+            plansCount={state.plans.length + state.collabRooms.length}
+            annualUnitsCount={state.annualUnits.length}
+            pendingFriendRequestsCount={pendingIncomingFriendsCount}
+            onClose={() => setShowMobileMoreSheet(false)}
+            onNavigate={navigateToTab}
+            onSetRoleMode={handleSetRoleMode}
+            onOpenQuickAccessEditor={() => setShowQuickAccessEditor(true)}
+            onOpenSectionGuide={() =>
+              setActiveFeatureGuide({ tab: activeTab, isFirstVisit: false })
+            }
+            onOpenFeedback={() => setShowFeedbackModal(true)}
+            onOpenTutorials={() => setShowTutorialsHub(true)}
           />
         )}
       </Suspense>

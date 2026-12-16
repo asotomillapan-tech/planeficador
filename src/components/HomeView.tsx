@@ -5,7 +5,9 @@ import {
   Asterisk,
   BookOpen,
   FilePlus2,
+  Lock,
   Plus,
+  SlidersHorizontal,
   Timer,
   TrendingUp,
 } from 'lucide-react';
@@ -33,6 +35,15 @@ import {
   getCourseTheme,
   getGradeChipClasses,
 } from '../utils/themeTokens';
+import {
+  QUICK_ACCESS_TONES,
+  QuickAccessId,
+  QuickAccessItemPref,
+  getDefaultQuickAccessPrefs,
+  getQuickAccessEntry,
+  isQuickAccessItemLocked,
+} from '../utils/quickAccessLogic';
+import { renderQuickAccessIcon } from './QuickAccessEditorModal';
 
 interface HomeViewProps {
   plans: LessonPlan[];
@@ -41,7 +52,10 @@ interface HomeViewProps {
   templates: PlanTemplate[];
   roleMode: UserRoleMode;
   subscriptionTier: SubscriptionTier;
+  isAdmin?: boolean;
   useCalendarDates: boolean;
+  quickAccessPrefs?: QuickAccessItemPref[];
+  onOpenQuickAccessEditor?: () => void;
   onNavigate: (tab: AppTab) => void;
   onStartNewPlan: (templateId?: string) => void;
   onOpenPlan: (planId: string) => void;
@@ -85,7 +99,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   templates,
   roleMode,
   subscriptionTier,
+  isAdmin = false,
   useCalendarDates,
+  quickAccessPrefs,
+  onOpenQuickAccessEditor,
   onNavigate,
   onStartNewPlan,
   onOpenPlan,
@@ -96,6 +113,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const caps = useMemo(() => getPlanCapabilities(subscriptionTier), [subscriptionTier]);
   const isCoachMode = roleMode === 'entrenador' && caps.canUseCoachMode;
+  const [mobileSection, setMobileSection] = useState<'hoy' | 'cursos' | 'recientes'>('hoy');
   const todayISO = getTodayISO();
   const now = new Date();
   const todayDow = now.getDay() === 0 ? 7 : now.getDay();
@@ -339,36 +357,150 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return tiles.slice(0, 5);
   }, [courses, coverage, todayDow, roleMode, onSelectCourse, onStartNewPlan, onNavigate]);
 
+  const effectiveQuickAccess = useMemo(
+    () =>
+      quickAccessPrefs && quickAccessPrefs.length > 0
+        ? quickAccessPrefs
+        : getDefaultQuickAccessPrefs(subscriptionTier, roleMode),
+    [quickAccessPrefs, subscriptionTier, roleMode]
+  );
+
+  const handleQuickAccessAction = (id: QuickAccessId) => {
+    const entry = getQuickAccessEntry(id);
+    if (!entry) return;
+    if (isQuickAccessItemLocked(entry, subscriptionTier, isAdmin)) {
+      onOpenPricing();
+      return;
+    }
+    if (id === 'new_plan') {
+      onStartNewPlan();
+      return;
+    }
+    if (id === 'live_court') {
+      if (onLaunchLiveCourtMode && recentPlans[0]) {
+        onLaunchLiveCourtMode(recentPlans[0]);
+      } else {
+        onStartNewPlan();
+      }
+      return;
+    }
+    if (entry.targetTab) {
+      onNavigate(entry.targetTab);
+    }
+  };
+
+  const renderQuickAccessSection = (variant: 'free' | 'dashboard') => (
+    <section aria-label="Accesos rápidos editables" data-testid="quick-access-section">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="font-display text-sm sm:text-base font-semibold text-[#111214] truncate">
+            Accesos rápidos
+          </h2>
+          <span className="hidden sm:inline text-xs text-[#8E929B]">
+            Personalizables
+          </span>
+        </div>
+        {onOpenQuickAccessEditor && (
+          <button
+            type="button"
+            data-testid="edit-quick-access-btn"
+            onClick={onOpenQuickAccessEditor}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] transition-colors shrink-0"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Editar</span>
+          </button>
+        )}
+      </div>
+
+      <div
+        className={
+          variant === 'free'
+            ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 sm:gap-3'
+            : 'grid grid-cols-2 gap-2.5 sm:grid-cols-4'
+        }
+      >
+        {effectiveQuickAccess.map((item) => {
+          const entry = getQuickAccessEntry(item.id);
+          if (!entry) return null;
+          const toneStyle = QUICK_ACCESS_TONES[item.tone] ?? QUICK_ACCESS_TONES[entry.defaultTone];
+          const locked = isQuickAccessItemLocked(entry, subscriptionTier, isAdmin);
+          const title = isCoachMode && entry.coachLabel ? entry.coachLabel : entry.label;
+          const subtitle = isCoachMode && entry.coachSubtitle ? entry.coachSubtitle : entry.subtitle;
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              data-testid={`quick-access-tile-${item.id}`}
+              onClick={() => handleQuickAccessAction(item.id)}
+              className={`group relative flex min-h-[86px] sm:min-h-[92px] flex-col justify-between rounded-[22px] p-3.5 text-left transition-transform active:scale-[0.98] hover:-translate-y-0.5 ${toneStyle.bg} ${toneStyle.text} ${
+                locked ? 'opacity-80' : ''
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-xl shrink-0 ${toneStyle.iconBg}`}
+                >
+                  {renderQuickAccessIcon(item.id, roleMode, 'h-4 w-4')}
+                </span>
+                {locked ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                    <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                    {entry.requiresTier === 'pro' ? 'Pro' : 'Plus'}
+                  </span>
+                ) : (
+                  <ArrowRight
+                    className="h-3.5 w-3.5 opacity-50 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <div className="mt-2.5 min-w-0">
+                <p className="font-display text-sm font-bold leading-tight truncate">
+                  {title}
+                </p>
+                <p className={`mt-0.5 text-[11px] leading-snug truncate ${toneStyle.subtext}`}>
+                  {subtitle}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+
   if (subscriptionTier === 'free') {
     return (
-      <div className="space-y-6" data-testid="free-tier-home">
-        {/* Clean Base Gratis Focus Banner */}
+      <div className="space-y-5 sm:space-y-6" data-testid="free-tier-home">
+        {/* Clean Base Gratis Focus Banner (Upgrade card moves below plans on mobile for immediate utility) */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="rounded-[30px] bg-[#E8EE63] p-6 sm:p-7 text-[#111214] lg:col-span-7 flex flex-col justify-between">
-            <div className="space-y-2">
-              <p className="font-mono text-xs font-semibold text-[#111214]/70">
+          <div className="rounded-[26px] sm:rounded-[30px] bg-[#E8EE63] p-5 sm:p-7 text-[#111214] lg:col-span-7 flex flex-col justify-between">
+            <div className="space-y-1.5 sm:space-y-2">
+              <p className="font-mono text-[11px] sm:text-xs font-semibold text-[#111214]/70">
                 Cuenta Base Gratis · {roleMode === 'estudiante' ? 'Estudiante' : 'Profesor'}
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
-                Tu espacio base para planificar y compartir
+              <h2 className="font-display text-xl sm:text-3xl font-bold tracking-tight">
+                Tu espacio para planificar y compartir
               </h2>
-              <p className="text-sm text-[#111214]/80 max-w-lg">
-                Crea planificaciones guardadas en la nube con PDF orgánico y explora clases reales en el Feed público.
+              <p className="hidden sm:block text-sm text-[#111214]/80 max-w-lg">
+                Crea planificaciones guardadas en la nube con PDF horizontal MINEDUC y explora clases reales en el Feed público.
               </p>
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            <div className="mt-4 sm:mt-5 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => onStartNewPlan()}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-white hover:bg-[#26282E]"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-none justify-center items-center gap-2 rounded-full bg-[#111214] px-4 sm:px-5 py-2 text-xs font-bold text-white hover:bg-[#26282E]"
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-                Nueva planificación
+                Nueva clase
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('feed')}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#111214] hover:bg-[#F4F5F7]"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-none justify-center items-center gap-2 rounded-full bg-white px-4 sm:px-5 py-2 text-xs font-bold text-[#111214] hover:bg-[#F4F5F7]"
               >
                 Explorar Feed
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -376,7 +508,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[30px] bg-[#111214] p-6 sm:p-7 text-white lg:col-span-5 flex flex-col justify-between">
+          <div className="hidden lg:flex rounded-[30px] bg-[#111214] p-6 sm:p-7 text-white lg:col-span-5 flex-col justify-between">
             <div className="space-y-2">
               <p className="font-mono text-[11px] font-semibold text-[#E8EE63]">
                 Lanzamiento · Plus $1.990/mes · Pro $2.990/mes
@@ -400,65 +532,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </section>
 
-        {/* Core Free Quick Access Grid */}
-        <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          <button
-            type="button"
-            onClick={() => onNavigate('feed')}
-            className="rounded-[26px] bg-[#F26666] p-5 text-left text-white hover:opacity-95 transition-opacity"
-          >
-            <p className="text-xs text-white/80">Comunidad</p>
-            <h3 className="mt-1 font-display text-xl font-bold">Feed público</h3>
-            <p className="mt-2 text-xs text-white/90">Publica, comenta y clona clases reales.</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('planner')}
-            className="rounded-[26px] bg-[#9884F4] p-5 text-left text-white hover:opacity-95 transition-opacity"
-          >
-            <p className="text-xs text-white/80">Espacio en la nube</p>
-            <h3 className="mt-1 font-display text-xl font-bold">Planificador</h3>
-            <p className="mt-2 text-xs text-white/90">PDF horizontal MINEDUC y Excel incluidos.</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('courses')}
-            className="rounded-[26px] bg-[#7CD4FA] p-5 text-left text-[#111214] hover:opacity-95 transition-opacity"
-          >
-            <p className="text-xs text-[#111214]/70">Todos los planes</p>
-            <h3 className="mt-1 font-display text-xl font-bold">Mis Cursos</h3>
-            <p className="mt-2 text-xs text-[#111214]/80">Importa Excel/CSV y descarga informes PDF.</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('curriculum')}
-            className="rounded-[26px] bg-[#85E8A8] p-5 text-left text-[#111214] hover:opacity-95 transition-opacity"
-          >
-            <p className="text-xs text-[#111214]/70">MINEDUC</p>
-            <h3 className="mt-1 font-display text-xl font-bold">Buscador OA</h3>
-            <p className="mt-2 text-xs text-[#111214]/80">Bases de Sala Cuna a IV° Medio.</p>
-          </button>
-        </section>
+        {/* Editable Quick Access Grid */}
+        {renderQuickAccessSection('free')}
 
         {/* Recent Saved Plans */}
         <section aria-label="Tus planificaciones guardadas">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold text-[#111214]">
+            <h2 className="font-display text-base sm:text-lg font-semibold text-[#111214]">
               Planificaciones guardadas ({plans.length})
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('plans')}
-              className="text-xs font-medium text-[#6B7280] hover:text-[#111214]"
+              className="min-h-[36px] inline-flex items-center text-xs font-medium text-[#6B7280] hover:text-[#111214]"
             >
               Ver biblioteca
             </button>
           </div>
           {recentPlans.length === 0 ? (
-            <div className="rounded-[26px] border border-dashed border-[#DCDFE6] bg-[#F9FAFB] p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="rounded-[24px] border border-dashed border-[#DCDFE6] bg-[#F9FAFB] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="space-y-1">
                 <p className="font-display text-sm font-bold text-[#111214]">
                   Aún no tienes planificaciones guardadas
@@ -471,7 +563,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onStartNewPlan()}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
                 >
                   <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Crear primera clase</span>
@@ -479,7 +571,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('curriculum')}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7]"
                 >
                   <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Explorar OA</span>
@@ -487,13 +579,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-3">
               {recentPlans.map((plan) => (
                 <button
                   key={plan.id}
                   type="button"
                   onClick={() => onOpenPlan(plan.id)}
-                  className="flex min-h-[136px] flex-col justify-between rounded-[22px] border border-[#ECEEF2] bg-white p-4 text-left hover:border-[#111214]/30 transition-colors"
+                  className="flex min-h-[104px] sm:min-h-[136px] flex-col justify-between rounded-[22px] border border-[#ECEEF2] bg-white p-4 text-left hover:border-[#111214]/30 transition-colors"
                 >
                   <div>
                     <p className="text-[11px] text-[#6B7280]">{plan.level}</p>
@@ -501,7 +593,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {plan.title || 'Planificación sin título'}
                     </p>
                   </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-[#F3F4F6] pt-2 text-[11px] text-[#6B7280]">
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#F3F4F6] pt-2 text-[11px] text-[#6B7280]">
                     <span className="font-mono truncate">{plan.oaCodes.join(', ') || 'Sin OA'}</span>
                     <span className="font-mono font-semibold text-[#111214]">{plan.durationMinutes}m</span>
                   </div>
@@ -510,16 +602,89 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           )}
         </section>
+
+        {/* Compact Mobile Upgrade Banner at bottom so actions stay above the fold */}
+        <section className="lg:hidden rounded-[24px] bg-[#111214] p-4 text-white flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] font-semibold text-[#E8EE63]">
+              Plus $1.990 · Pro $2.990/mes
+            </p>
+            <p className="mt-0.5 font-display text-sm font-bold truncate">
+              Desbloquea notas, cancha e IA
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenPricing}
+            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-[#E8EE63] px-4 py-1.5 text-xs font-bold text-[#111214]"
+          >
+            Ver planes
+          </button>
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
+      {/* MOBILE-FIRST TOP BLOCK: Editable Quick Access + Compact Segmented Tab Switcher */}
+      <div className="lg:hidden space-y-4">
+        {renderQuickAccessSection('dashboard')}
+
+        <div
+          role="tablist"
+          aria-label="Secciones del inicio"
+          className="grid grid-cols-3 gap-1 rounded-full bg-[#F1F2F6] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileSection === 'hoy'}
+            onClick={() => setMobileSection('hoy')}
+            className={`min-h-[40px] rounded-full px-2 text-xs font-semibold transition-colors ${
+              mobileSection === 'hoy'
+                ? 'bg-[#111214] text-white shadow-sm'
+                : 'text-[#6B7280] hover:text-[#111214]'
+            }`}
+          >
+            Hoy ({timelineItems.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileSection === 'cursos'}
+            onClick={() => setMobileSection('cursos')}
+            className={`min-h-[40px] rounded-full px-2 text-xs font-semibold transition-colors ${
+              mobileSection === 'cursos'
+                ? 'bg-[#111214] text-white shadow-sm'
+                : 'text-[#6B7280] hover:text-[#111214]'
+            }`}
+          >
+            {isCoachMode ? 'Planteles' : 'Cursos'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileSection === 'recientes'}
+            onClick={() => setMobileSection('recientes')}
+            className={`min-h-[40px] rounded-full px-2 text-xs font-semibold transition-colors ${
+              mobileSection === 'recientes'
+                ? 'bg-[#111214] text-white shadow-sm'
+                : 'text-[#6B7280] hover:text-[#111214]'
+            }`}
+          >
+            Recientes ({plans.length})
+          </button>
+        </div>
+      </div>
+
       {/* Main Reference-Inspired 2-Column Split (Overview) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* LEFT COLUMN (5 cols): Vertical Hourly Schedule Timeline (Image 1 Left) */}
-        <section aria-label="Agenda del día" className="lg:col-span-5">
+        <section
+          aria-label="Agenda del día"
+          className={`lg:col-span-5 ${mobileSection === 'hoy' ? 'block' : 'hidden lg:block'}`}
+        >
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="font-display text-sm font-semibold text-[#111214]">
@@ -727,8 +892,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </React.Fragment>
             ))}
 
-            {/* Diagonal-hatched Reminder / Prep Slot Card (Modeled after "Book return" in Image 1) */}
-            <div className="flex items-stretch gap-3 pt-1">
+            {/* Diagonal-hatched Reminder / Prep Slot Card (Hidden on small mobile since Quick Access is at top) */}
+            <div className="hidden sm:flex items-stretch gap-3 pt-1">
               <div className="w-11 pt-2.5 text-right font-mono text-[11px] text-[#9CA3AF] tabular-nums shrink-0">
                 17:00
               </div>
@@ -774,10 +939,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </section>
 
-        {/* RIGHT COLUMN (7 cols): Colorful 3x2 Bento Grid + Exam/Progress + Grades + Quick Notes */}
+        {/* RIGHT COLUMN (7 cols): Editable Quick Access (Desktop) + Colorful 3x2 Bento Grid + Exam/Progress + Grades + Quick Notes */}
         <div className="space-y-5 lg:col-span-7">
-          {/* 1. Vibrant 3x2 Bento Tiles (Direct match to Image 1 right top) */}
-          <section aria-label="Cursos y accesos principales">
+          {/* Desktop Editable Quick Access strip */}
+          <div className="hidden lg:block">{renderQuickAccessSection('dashboard')}</div>
+
+          {/* Courses + OA Coverage + Grades group (Controlled by "Cursos" tab on mobile) */}
+          <div className={`space-y-5 ${mobileSection === 'cursos' ? 'block' : 'hidden lg:block'}`}>
+            {/* 1. Vibrant 3x2 Bento Tiles (Direct match to Image 1 right top) */}
+            <section aria-label="Cursos y accesos principales">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-3.5">
               {bentoTiles.map((tile, idx) => {
                 const theme = getCourseTheme(tile.themeIdx);
@@ -951,14 +1121,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   Registra calificaciones en Mis Cursos para ver el resumen aquí.
                 </div>
               ) : (
-                <div className="mt-4 grid grid-cols-5 gap-2">
+                <div className="mt-4 grid grid-cols-4 sm:grid-cols-5 gap-2">
                   {allGradeScores.slice(0, 15).map((g) => (
                     <button
                       key={g.id}
                       type="button"
                       title={g.title}
                       onClick={() => onSelectCourse(g.courseId)}
-                      className={`flex h-9 items-center justify-center rounded-xl font-mono text-xs font-semibold tabular-nums transition-transform hover:scale-105 ${getGradeChipClasses(
+                      className={`flex h-10 sm:h-9 items-center justify-center rounded-xl font-mono text-xs font-semibold tabular-nums transition-transform hover:scale-105 ${getGradeChipClasses(
                         g.score
                       )}`}
                     >
@@ -969,8 +1139,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               )}
             </section>
           </div>
+          </div>
 
-          {/* 3. Bottom Row: Quick Notes / Planificaciones Recientes (Image 1 Bottom) */}
+          {/* 3. Bottom Row: Quick Notes / Planificaciones Recientes (Controlled by "Recientes" tab on mobile) */}
+          <div className={`space-y-4 ${mobileSection === 'recientes' ? 'block' : 'hidden lg:block'}`}>
           <section aria-label="Planificaciones recientes">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3">
@@ -1102,6 +1274,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>

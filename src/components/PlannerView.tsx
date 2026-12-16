@@ -140,6 +140,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [localAutocompleteEnabled, setLocalAutocompleteEnabled] = useState(true);
   const [localCategoryFilter, setLocalCategoryFilter] = useState<LocalPedagogicalCategory | 'all'>('all');
   const [customUnitMode, setCustomUnitMode] = useState(false);
+  const [mobilePlannerPane, setMobilePlannerPane] = useState<'editor' | 'asistente'>('editor');
 
   // Per-user AI monthly token usage ledger
   const [aiTokenUsage, setAiTokenUsage] = useState<AiTokenUsageSummary | null>(null);
@@ -682,16 +683,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Minimal Top Action Strip */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-2xl bg-[#F4F5F7] p-1">
+      {/* Minimal Top Action Strip (Single-line scrollable rows on mobile, wrapped on desktop) */}
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+          <div className="inline-flex shrink-0 rounded-2xl bg-[#F4F5F7] p-1">
             {(['escolar', 'academia'] as AppContextMode[]).map((ctx) => (
               <button
                 key={ctx}
                 type="button"
                 onClick={() => updateField('context', ctx)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                className={`min-h-[34px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
                   draft.context === ctx
                     ? 'bg-[#111214] text-white shadow-xs'
                     : 'text-[#6B7280] hover:text-[#111214]'
@@ -709,7 +710,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             id="plan-template-select"
             value={draft.templateId}
             onChange={(e) => handleApplyTemplate(e.target.value)}
-            className="max-w-[240px] truncate rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] focus:outline-2 focus:outline-[#111214]"
+            className="min-h-[40px] max-w-[210px] sm:max-w-[240px] shrink-0 truncate rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] focus:outline-2 focus:outline-[#111214]"
           >
             {templates.map((tpl) => (
               <option key={tpl.id} value={tpl.id}>
@@ -725,7 +726,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             id="plan-status-select"
             value={draft.status}
             onChange={(e) => updateField('status', e.target.value as PlanStatus)}
-            className="rounded-2xl bg-[#F4F5F7] px-3 py-2 text-xs font-medium text-[#111214]"
+            className="min-h-[40px] shrink-0 rounded-2xl bg-[#F4F5F7] px-3 py-2 text-xs font-medium text-[#111214]"
           >
             <option value="borrador">Borrador</option>
             <option value="revisada">Revisada</option>
@@ -733,11 +734,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+          <button
+            type="button"
+            onClick={handleSave}
+            title="Guardar planificación (Ctrl + S)"
+            className="inline-flex sm:hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+          >
+            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Guardar</span>
+          </button>
           <button
             type="button"
             onClick={() => onCreateNewPlan(draft.templateId)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Nueva
@@ -811,7 +821,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             type="button"
             onClick={handleSave}
             title="Guardar planificación (Ctrl + S)"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+            className="hidden sm:inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Guardar</span>
@@ -869,10 +879,57 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
+      {/* Mobile/Tablet Segmented Switcher (Planificación vs Diagnóstico e IA) */}
+      <div
+        role="tablist"
+        aria-label="Cambiar entre planificación y asistente pedagógico"
+        className="xl:hidden grid grid-cols-2 gap-1 rounded-full bg-[#F1F2F6] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePlannerPane === 'editor'}
+          onClick={() => setMobilePlannerPane('editor')}
+          className={`min-h-[42px] rounded-full px-3 text-xs font-semibold transition-colors ${
+            mobilePlannerPane === 'editor'
+              ? 'bg-[#111214] text-white shadow-sm'
+              : 'text-[#6B7280] hover:text-[#111214]'
+          }`}
+        >
+          Planificación
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePlannerPane === 'asistente'}
+          onClick={() => setMobilePlannerPane('asistente')}
+          className={`min-h-[42px] rounded-full px-3 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+            mobilePlannerPane === 'asistente'
+              ? 'bg-[#111214] text-white shadow-sm'
+              : 'text-[#6B7280] hover:text-[#111214]'
+          }`}
+        >
+          <span>Diagnóstico e IA</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+              mobilePlannerPane === 'asistente'
+                ? 'bg-[#E8EE63] text-[#111214]'
+                : 'bg-white text-[#111214]'
+            }`}
+          >
+            {localAnalysis.overallScore}%
+          </span>
+        </button>
+      </div>
+
       {/* Main Split: Minimalist Notebook Canvas (Left 8 cols) + Gemini & Student Guide Rail (Right 4 cols) */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
         {/* Clean White Notebook Paper Sheet (Inspired by Image 5 writing canvas) */}
-        <div className="rounded-[28px] border border-[#ECEEF2] bg-white p-5 sm:p-7 xl:col-span-8 shadow-[0_2px_16px_rgba(17,18,20,0.03)]">
+        <div
+          className={`rounded-[24px] sm:rounded-[28px] border border-[#ECEEF2] bg-white p-4 sm:p-7 xl:col-span-8 shadow-[0_2px_16px_rgba(17,18,20,0.03)] ${
+            mobilePlannerPane === 'editor' ? 'block' : 'hidden xl:block'
+          }`}
+        >
           <div className="divide-y divide-[#F1F2F5]">
             {/* Title & Core Metadata */}
             <div className="pb-6">
@@ -1645,7 +1702,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
 
         {/* Right Rail: 1) Local Pedagogical Engine (0 tokens) + 2) On-Demand Gemini with User Token Balance */}
-        <aside className="space-y-5 xl:col-span-4 xl:sticky xl:top-20">
+        <aside
+          className={`space-y-5 xl:col-span-4 xl:sticky xl:top-20 ${
+            mobilePlannerPane === 'asistente' ? 'block' : 'hidden xl:block'
+          }`}
+        >
           {/* 1. MOTOR PEDAGÓGICO LOCAL PLANEFICADOR (0 TOKENS · TODOS LOS PLANES) */}
           <section
             aria-label="Diagnóstico curricular instantáneo"
