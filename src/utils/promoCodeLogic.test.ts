@@ -26,13 +26,16 @@ test('normalizePromoCode and isValidPromoCodeFormat enforce clean uppercase keys
 test('formatRandomKeyFromBytes generates prefixed keys using unambiguous alphabet', () => {
   const bytes = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]);
   const proKey = formatRandomKeyFromBytes('activate_plan', 'pro', bytes);
+  const coachKey = formatRandomKeyFromBytes('activate_plan', 'coach', bytes);
   const plusKey = formatRandomKeyFromBytes('activate_plan', 'plus', bytes);
   const descKey = formatRandomKeyFromBytes('discount', 'plus', bytes);
 
   assert.ok(proKey.startsWith('PE-PRO-'));
+  assert.ok(coachKey.startsWith('PE-COACH-'));
   assert.ok(plusKey.startsWith('PE-PLUS-'));
   assert.ok(descKey.startsWith('PE-DESC-'));
   assert.equal(isValidPromoCodeFormat(proKey), true);
+  assert.equal(isValidPromoCodeFormat(coachKey), true);
   assert.equal(isValidPromoCodeFormat(descKey), true);
 });
 
@@ -154,14 +157,19 @@ test('expiration, upgrade rank, and CLP discount math work accurately', () => {
   assert.equal(isPromoCodeExpired('2026-12-11', '2026-12-12'), true);
 
   assert.equal(canTierUpgradeTo('free', 'plus'), true);
+  assert.equal(canTierUpgradeTo('free', 'coach'), true);
   assert.equal(canTierUpgradeTo('free', 'pro'), true);
+  assert.equal(canTierUpgradeTo('plus', 'coach'), true);
   assert.equal(canTierUpgradeTo('plus', 'pro'), true);
+  assert.equal(canTierUpgradeTo('coach', 'pro'), true);
   assert.equal(canTierUpgradeTo('pro', 'plus'), false);
+  assert.equal(canTierUpgradeTo('pro', 'coach'), false);
   assert.equal(canTierUpgradeTo('pro', 'pro'), false);
 
-  assert.equal(calculateDiscountedCLP('plus', 50), 995);
-  assert.equal(calculateDiscountedCLP('pro', 20), 2392);
-  assert.ok(formatCLP(995).includes('995'));
+  assert.equal(calculateDiscountedCLP('plus', 50), 1245);
+  assert.equal(calculateDiscountedCLP('coach', 50), 1495);
+  assert.equal(calculateDiscountedCLP('pro', 20), 3992);
+  assert.ok(formatCLP(1245).includes('1'));
 
   const best = getBestActiveDiscountForTier(
     [

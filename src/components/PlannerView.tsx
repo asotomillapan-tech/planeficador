@@ -1909,7 +1909,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               <p className="text-xs leading-relaxed text-[#525866]">
-                Ya cuentas gratis con el <strong>Diagnóstico Curricular Instantáneo</strong> y sugerencias al escribir. Activa <strong>Plus ($1.990/mes)</strong> o <strong>Pro ($2.990/mes)</strong> para sumar corrección de estilo natural y revisión profunda con inteligencia artificial.
+                Ya cuentas gratis con el <strong>Diagnóstico Curricular Instantáneo</strong> y sugerencias al escribir. Activa <strong>Plus ($2.490/mes)</strong> o <strong>Pro ($4.990/mes)</strong> para sumar corrección de estilo natural y revisión profunda con inteligencia artificial.
               </p>
 
               <div

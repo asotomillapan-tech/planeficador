@@ -4,7 +4,7 @@ import { Check, Lock, ShieldCheck } from 'lucide-react';
 interface UpgradeGateProps {
   featureTitle: string;
   description: string;
-  requiredTier: 'plus' | 'pro';
+  requiredTier: 'plus' | 'coach' | 'pro';
   highlights: string[];
   isAdmin?: boolean;
   onOpenPricing: () => void;
@@ -21,23 +21,29 @@ export const UpgradeGate: React.FC<UpgradeGateProps> = ({
   onOpenAdminPanel,
 }) => {
   const isPro = requiredTier === 'pro';
+  const isCoach = requiredTier === 'coach';
+  const tierLabel = isPro ? 'PRO' : isCoach ? 'ENTRENADOR o PRO' : 'PLUS';
 
   return (
     <section
-      aria-label={`${featureTitle} requiere plan ${isPro ? 'Pro' : 'Plus'}`}
+      aria-label={`${featureTitle} requiere plan ${tierLabel}`}
       className="mx-auto max-w-2xl rounded-[32px] border border-[#ECEEF2] bg-white p-7 sm:p-10 shadow-[0_6px_30px_rgba(17,18,20,0.04)]"
     >
       <div className="flex items-center gap-3">
         <span
           className={`flex h-11 w-11 items-center justify-center rounded-2xl ${
-            isPro ? 'bg-[#111214] text-[#E8EE63]' : 'bg-[#9884F4] text-white'
+            isPro
+              ? 'bg-[#111214] text-[#E8EE63]'
+              : isCoach
+              ? 'bg-[#E8EE63] text-[#111214]'
+              : 'bg-[#9884F4] text-white'
           }`}
         >
           <Lock className="h-5 w-5" aria-hidden="true" />
         </span>
         <div>
           <p className="font-mono text-[11px] font-semibold text-[#6B7280]">
-            Disponible desde Plan {isPro ? 'PRO' : 'PLUS'}
+            Disponible en Plan {tierLabel}
           </p>
           <h2 className="font-display text-2xl font-bold tracking-tight text-[#111214]">
             {featureTitle}
@@ -81,7 +87,7 @@ export const UpgradeGate: React.FC<UpgradeGateProps> = ({
       </div>
 
       <p className="mt-4 text-[11px] text-[#8E929B]">
-        Valor de lanzamiento mensual: Plus $1.990/mes y Pro $2.990/mes vía Mercado Pago, transferencia o código promocional.
+        Beta cerrada · Plus $2.490/mes · Entrenador $2.990/mes (3 meses) · Pro $4.990/mes vía Mercado Pago, transferencia o código promocional.
       </p>
     </section>
   );

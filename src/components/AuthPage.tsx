@@ -65,8 +65,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   // Login / Register fields
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [name, setName] = useState('');
-  const [roleMode, setRoleMode] = useState<'docente' | 'estudiante'>('docente');
   const [showPassword, setShowPassword] = useState(false);
 
   // Optional referral code from invite link
@@ -163,6 +163,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setError(passCheck.reason || 'Contraseña inválida.');
       return;
     }
+    if (password !== regConfirmPassword) {
+      setError('Las contraseñas no coinciden. Verifica ambos campos antes de continuar.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -170,7 +174,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         name: name.trim(),
         email: email.trim(),
         password,
-        roleMode,
+        confirmPassword: regConfirmPassword,
         referralCode: referralCode.trim() ? normalizeReferralCode(referralCode) : undefined,
       });
       onAuthSuccess(user);
@@ -407,18 +411,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           {/* Left Editorial Summary Card */}
           <section className="lg:col-span-5 flex flex-col justify-between rounded-[32px] bg-[#E8EE63] p-7 sm:p-9 text-[#111214]">
             <div>
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#E8EE63]">
-                  PE
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#E8EE63]">
+                    PE
+                  </span>
+                  <span className="font-display text-xl font-bold tracking-tight">PlanEFIcador</span>
+                </div>
+                <span className="font-mono text-[11px] font-bold tracking-wider uppercase text-[#111214]/75">
+                  BETA CERRADA
                 </span>
-                <span className="font-display text-xl font-bold tracking-tight">PlanEFIcador</span>
               </div>
 
               <h1 className="mt-7 font-display text-3xl sm:text-4xl font-bold leading-[1.08] tracking-tight">
-                Tus clases sincronizadas en la nube.
+                Tus clases y entrenamientos en la nube.
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#111214]/80">
-                Guarda tus planificaciones, cursos, notas, calendario y Carta Gantt anual en la nube y úsalos incluso sin conexión en cancha.
+                Estás accediendo a la versión <strong>BETA</strong> de PlanEFIcador: planificaciones MINEDUC, gestión de cursos o planteles y soporte offline en cancha.
               </p>
 
               <ul className="mt-6 space-y-3 text-xs font-medium text-[#111214]/85">
@@ -629,7 +638,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </form>
             )}
 
-            {/* REGISTER FORM (@ufromail.cl INSTITUTIONAL REGISTRATION) */}
+            {/* REGISTER FORM (Step 1: Name -> Email -> Password -> Confirm Password -> Referral) */}
             {mode === 'register' && (
               <form
                 onSubmit={handleRegisterSubmit}
@@ -637,15 +646,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 data-testid="register-form"
               >
                 <div>
-                  <h2 className="font-display text-2xl font-bold text-[#111214]">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                    Paso 1 de 2 · Acceso Beta cerrada
+                  </p>
+                  <h2 className="mt-1 font-display text-2xl font-bold text-[#111214]">
                     Crea tu cuenta gratuita
                   </h2>
                   <p className="mt-1 text-xs text-[#6B7280]">
                     Registro directo para correos institucionales{' '}
-                    <strong className="font-mono text-[#111214]">@{ALLOWED_REGISTRATION_DOMAIN}</strong>.
+                    <strong className="font-mono text-[#111214]">@{ALLOWED_REGISTRATION_DOMAIN}</strong>. Luego podrás personalizar tu perfil.
                   </p>
                 </div>
 
+                {/* 1. Nombre completo */}
                 <div>
                   <label
                     htmlFor="reg-name"
@@ -671,6 +684,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </div>
                 </div>
 
+                {/* 2. Correo electrónico */}
                 <div>
                   <label
                     htmlFor="reg-email"
@@ -703,33 +717,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   )}
                 </div>
 
-                <div>
-                  <span className="mb-1.5 block text-xs font-semibold text-[#374151]">
-                    Perfil inicial
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        { id: 'docente', label: 'Docente EF' },
-                        { id: 'estudiante', label: 'Estudiante Pedagogía' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setRoleMode(opt.id)}
-                        className={`rounded-2xl border px-3.5 py-2.5 text-xs font-semibold transition-colors ${
-                          roleMode === opt.id
-                            ? 'border-[#111214] bg-[#111214] text-white'
-                            : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#525866] hover:text-[#111214]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
+                {/* 3. Contraseña */}
                 <div>
                   <label
                     htmlFor="reg-password"
@@ -764,6 +752,49 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </div>
                 </div>
 
+                {/* 4. Verificar contraseña */}
+                <div>
+                  <label
+                    htmlFor="reg-confirm-password"
+                    className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                  >
+                    Verificar contraseña
+                  </label>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E929B]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="reg-confirm-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Repite exactamente tu contraseña"
+                      value={regConfirmPassword}
+                      onChange={(e) => setRegConfirmPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      className={`w-full rounded-2xl border bg-[#F9FAFB] py-3 pl-10 pr-4 text-sm text-[#111214] placeholder:text-[#9CA3AF] focus:bg-white focus:outline-none ${
+                        regConfirmPassword.length > 0 && regConfirmPassword !== password
+                          ? 'border-[#F26666] focus:border-[#B84A47]'
+                          : 'border-[#E5E7EB] focus:border-[#111214]'
+                      }`}
+                    />
+                  </div>
+                  {regConfirmPassword.length > 0 && regConfirmPassword !== password && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#B84A47]">
+                      Las contraseñas no coinciden.
+                    </p>
+                  )}
+                  {regConfirmPassword.length >= 8 && regConfirmPassword === password && (
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1A6B40]">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Las contraseñas coinciden</span>
+                    </p>
+                  )}
+                </div>
+
+                {/* 5. Código de referido */}
                 <div>
                   <label
                     htmlFor="reg-referral"
@@ -808,7 +839,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
                     <>
-                      <span>Crear cuenta gratuita</span>
+                      <span>Continuar y completar perfil</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </>
                   )}

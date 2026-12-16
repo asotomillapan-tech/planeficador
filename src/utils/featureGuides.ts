@@ -274,19 +274,19 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
   pricing: {
     tab: 'pricing',
     title: 'Planes, Pagos y Canje de Códigos',
-    subtitle: 'Aprovecha el valor especial de lanzamiento ($1.990 Plus y $2.990 Pro), paga online o canjea una Key.',
+    subtitle: 'Beta cerrada: Plus $2.490, Entrenador $2.990 (3 meses) y Pro $4.990/mes. Paga online o canjea una Key.',
     accentBg: 'bg-[#E8EE63]',
     accentText: 'text-[#111214]',
     badgeBg: 'bg-[#111214]',
     badgeText: 'text-[#E8EE63]',
     steps: [
       {
-        title: 'Compara Gratis, Plus y Pro',
-        description: 'Revisa los beneficios de lanzamiento y las herramientas de IA, cursos y Modo Entrenador.',
+        title: 'Compara Gratis, Plus, Entrenador y Pro',
+        description: 'Elige el plan exacto para tu perfil: aula escolar con IA, entrenamiento de clientes/academias o suite completa.',
       },
       {
         title: 'Paga tu plan o solicita transferencia',
-        description: 'Activa Plus o Pro mediante pago online (Mercado Pago / tarjetas) o transferencia bancaria.',
+        description: 'Activa Plus, Entrenador o Pro mediante pago online (Mercado Pago / tarjetas) o transferencia bancaria.',
       },
       {
         title: 'Canjea un código o Key',

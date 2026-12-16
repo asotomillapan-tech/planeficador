@@ -581,6 +581,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           >
                             <option value="free">Base Gratis</option>
                             <option value="plus">Plan PLUS</option>
+                            <option value="coach">Plan ENTRENADOR</option>
                             <option value="pro">Plan PRO</option>
                           </select>
                           {u.subscriptionRenewsAt && u.subscriptionTier !== 'free' && (
@@ -604,7 +605,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           >
                             <option value="docente">Docente</option>
                             <option value="estudiante">Estudiante</option>
-                            {u.subscriptionTier === 'pro' && (
+                            {(u.subscriptionTier === 'pro' || u.subscriptionTier === 'coach') && (
                               <option value="entrenador">Entrenador</option>
                             )}
                           </select>
@@ -672,7 +673,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               </p>
               <p className="mt-1 text-[11px] text-[#6B7280]">
                 {mercadopagoEnabled
-                  ? 'Cobro mensual automático ($1.990 / $2.990). Recuerda tener activos los eventos de Planes y suscripciones en Webhooks.'
+                  ? 'Cobro mensual automático (Plus $2.490 / Entrenador $2.990 / Pro $4.990). Recuerda tener activos los eventos de Planes y suscripciones en Webhooks.'
                   : 'Agrega MERCADOPAGO_ACCESS_TOKEN en Secrets y activa Webhooks -> Planes y suscripciones para cobro mensual automático.'}
               </p>
             </div>
@@ -682,7 +683,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 {pendingReviewCount}
               </p>
               <p className="mt-1 text-[11px] text-[#6B7280]">
-                Al aprobar, el plan Plus o Pro se activa por 1 mes completo al instante.
+                Al aprobar, el plan Plus, Entrenador o Pro se activa por 1 mes completo al instante.
               </p>
             </div>
             <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
@@ -706,7 +707,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 </h3>
               </div>
               <span className="text-xs text-[#6B7280]">
-                Tarifas mensuales de lanzamiento: Plus $1.990 / mes · Pro $2.990 / mes
+                Tarifas Beta: Plus $2.490 · Entrenador $2.990 · Pro $4.990 / mes
               </span>
             </div>
 
@@ -824,7 +825,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   Generar nueva Key
                 </h3>
                 <p className="text-xs text-[#6B7280]">
-                  Solo el administrador puede crear códigos de activación directa o descuento para Plus ($1.990) y Pro ($2.990).
+                  Solo el administrador puede crear códigos de activación directa o descuento para Plus ($2.490), Entrenador ($2.990) y Pro ($4.990).
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#5C5E12]">
@@ -871,28 +872,39 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   <label className="mb-1.5 block text-[11px] font-semibold text-[#525866]">
                     Plan destino
                   </label>
-                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
+                  <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
                     <button
                       type="button"
                       onClick={() => setTargetTier('plus')}
-                      className={`rounded-xl py-2 text-xs font-bold transition-colors ${
+                      className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
                         targetTier === 'plus'
                           ? 'bg-[#9884F4] text-white'
                           : 'text-[#6B7280] hover:text-[#111214]'
                       }`}
                     >
-                      Plan PLUS
+                      PLUS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTargetTier('coach')}
+                      className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
+                        targetTier === 'coach'
+                          ? 'bg-[#E8EE63] text-[#111214]'
+                          : 'text-[#6B7280] hover:text-[#111214]'
+                      }`}
+                    >
+                      COACH
                     </button>
                     <button
                       type="button"
                       onClick={() => setTargetTier('pro')}
-                      className={`rounded-xl py-2 text-xs font-bold transition-colors ${
+                      className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
                         targetTier === 'pro'
                           ? 'bg-[#111214] text-[#E8EE63]'
                           : 'text-[#6B7280] hover:text-[#111214]'
                       }`}
                     >
-                      Plan PRO
+                      PRO
                     </button>
                   </div>
                 </div>

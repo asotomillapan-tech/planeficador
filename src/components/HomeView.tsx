@@ -511,13 +511,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="hidden lg:flex rounded-[30px] bg-[#111214] p-6 sm:p-7 text-white lg:col-span-5 flex-col justify-between">
             <div className="space-y-2">
               <p className="font-mono text-[11px] font-semibold text-[#E8EE63]">
-                Lanzamiento · Plus $1.990/mes · Pro $2.990/mes
+                BETA CERRADA · Plus $2.490 · Entrenador $2.990 · Pro $4.990/mes
               </p>
               <h3 className="font-display text-xl font-bold">
-                Gestión docente completa e IA
+                Elige el plan exacto para tu trabajo
               </h3>
               <p className="text-xs leading-relaxed text-white/75">
-                Desbloquea libro de notas 1,0–7,0, calendario, salas colaborativas, Modo Clase en Cancha, Batería de Pruebas Físicas, Mapa de Cobertura OA y Asistente Pedagógico IA.
+                Desbloquea libro de notas 1,0–7,0, calendario, salas colaborativas, Modo Entrenador, Modo Clase en Cancha, Pruebas Físicas, Cobertura OA o Asistente Pedagógico IA.
               </p>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -607,10 +607,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <section className="lg:hidden rounded-[24px] bg-[#111214] p-4 text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="font-mono text-[10px] font-semibold text-[#E8EE63]">
-              Plus $1.990 · Pro $2.990/mes
+              BETA · Plus $2.490 · Coach $2.990 · Pro $4.990
             </p>
             <p className="mt-0.5 font-display text-sm font-bold truncate">
-              Desbloquea notas, cancha e IA
+              Desbloquea notas, cancha o IA
             </p>
           </div>
           <button

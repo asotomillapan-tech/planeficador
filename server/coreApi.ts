@@ -26,7 +26,16 @@ import {
   MAX_AVATAR_DATA_URL_BYTES,
   MAX_LOGO_DATA_URL_BYTES,
 } from '../src/utils/imageUpload.ts';
-import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
+import { getPlanCapabilities, resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
+import {
+  resolveInitialRoleFromContexts,
+  resolvePersonalizedOffer,
+  sanitizeClientVolume,
+  sanitizeInterests,
+  sanitizeOptionalAge,
+  sanitizeProfileContexts,
+  sanitizeWorkContext,
+} from '../src/utils/profileOnboardingLogic.ts';
 import {
   BASE_MONTHLY_PRICE_CLP,
   REGULAR_MONTHLY_PRICE_CLP,
@@ -230,7 +239,9 @@ function defaultRoleTitleForMode(roleMode: UserRoleMode): string {
 
 function mapUserRow(row: Record<string, unknown>): AuthUser {
   const subscriptionTier = (
-    row.subscription_tier === 'plus' || row.subscription_tier === 'pro'
+    row.subscription_tier === 'plus' ||
+    row.subscription_tier === 'coach' ||
+    row.subscription_tier === 'pro'
       ? row.subscription_tier
       : 'free'
   ) as SubscriptionTier;
@@ -263,6 +274,28 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
       ? rawSubProvider
       : null;
 
+  let parsedContexts: unknown = [];
+  if (typeof row.profile_contexts_json === 'string' && row.profile_contexts_json.trim()) {
+    try {
+      parsedContexts = JSON.parse(row.profile_contexts_json);
+    } catch {
+      parsedContexts = [];
+    }
+  }
+  let parsedInterests: unknown = [];
+  if (typeof row.interests_json === 'string' && row.interests_json.trim()) {
+    try {
+      parsedInterests = JSON.parse(row.interests_json);
+    } catch {
+      parsedInterests = [];
+    }
+  }
+  const rawOffer = row.personalized_offer ? String(row.personalized_offer) : null;
+  const personalizedOffer =
+    rawOffer === 'coach_3m_2990' || rawOffer === 'student_beta' || rawOffer === 'teacher_plus'
+      ? rawOffer
+      : null;
+
   return {
     id: String(row.id),
     email: String(row.email),
@@ -289,6 +322,14 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
     subscriptionRenewsAt: row.subscription_renews_at ? String(row.subscription_renews_at) : null,
     subscriptionAutoRenew: Number(row.subscription_auto_renew || 0) === 1,
     mustChangePassword: Number(row.must_change_password) === 1,
+    profileCompleted:
+      row.profile_completed === undefined ? true : Number(row.profile_completed) === 1,
+    profileContexts: sanitizeProfileContexts(parsedContexts),
+    age: sanitizeOptionalAge(row.age),
+    workContext: sanitizeWorkContext(row.work_context),
+    clientVolume: sanitizeClientVolume(row.client_volume),
+    interests: sanitizeInterests(parsedInterests),
+    personalizedOffer,
     createdAt: String(row.created_at),
   };
 }
@@ -512,6 +553,13 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
       `ALTER TABLE payment_orders ADD COLUMN next_payment_date TEXT`,
       `ALTER TABLE promo_codes ADD COLUMN duration_months INTEGER`,
       `ALTER TABLE code_redemptions ADD COLUMN duration_months INTEGER`,
+      `ALTER TABLE users ADD COLUMN profile_completed INTEGER NOT NULL DEFAULT 1`,
+      `ALTER TABLE users ADD COLUMN profile_contexts_json TEXT NOT NULL DEFAULT '[]'`,
+      `ALTER TABLE users ADD COLUMN age INTEGER`,
+      `ALTER TABLE users ADD COLUMN work_context TEXT`,
+      `ALTER TABLE users ADD COLUMN client_volume TEXT`,
+      `ALTER TABLE users ADD COLUMN interests_json TEXT NOT NULL DEFAULT '[]'`,
+      `ALTER TABLE users ADD COLUMN personalized_offer TEXT`,
       `CREATE INDEX IF NOT EXISTS idx_payment_orders_preapproval ON payment_orders(provider_preapproval_id)`,
     ];
     for (const stmt of schemaMigrations) {
@@ -1776,6 +1824,8 @@ export async function handleApiRequest(
       const body = await readJsonBody(request);
       const email = normalizeEmail(String(body.email ?? ''));
       const password = String(body.password ?? '');
+      const confirmPassword =
+        body.confirmPassword !== undefined ? String(body.confirmPassword ?? '') : password;
       const name = String(body.name ?? '').trim();
       const requestedRole = String(body.roleMode ?? 'docente');
       const roleMode: UserRoleMode = requestedRole === 'estudiante' ? 'estudiante' : 'docente';
@@ -1801,6 +1851,9 @@ export async function handleApiRequest(
       const passCheck = validatePasswordStrength(password);
       if (!passCheck.valid) {
         return jsonResponse({ error: passCheck.reason }, 400);
+      }
+      if (confirmPassword !== password) {
+        return jsonResponse({ error: 'Las contraseñas no coinciden. Verifica ambos campos.' }, 400);
       }
 
       const existing = await client.execute({
@@ -1832,8 +1885,9 @@ export async function handleApiRequest(
         sql: `INSERT INTO users (
                 id, email, password_hash, name, handle, role_title, institution, city, specialty, bio,
                 avatar_initials, avatar_color, system_role, role_mode, subscription_tier,
-                must_change_password, referral_code, referred_by_user_id, email_verified, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, '#111214', 'user', ?, 'free', 0, ?, ?, 1, ?, ?)`,
+                must_change_password, referral_code, referred_by_user_id, email_verified,
+                profile_completed, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, '#111214', 'user', ?, 'free', 0, ?, ?, 1, 0, ?, ?)`,
         args: [
           userId,
           email,
@@ -2162,11 +2216,13 @@ export async function handleApiRequest(
       const rawRole = body.roleMode;
 
       const requestedTier: SubscriptionTier | undefined =
-        rawTier === 'free' || rawTier === 'plus' || rawTier === 'pro' ? rawTier : undefined;
+        rawTier === 'free' || rawTier === 'plus' || rawTier === 'coach' || rawTier === 'pro'
+          ? rawTier
+          : undefined;
 
       if (requestedTier && requestedTier !== user.subscriptionTier && user.systemRole !== 'admin') {
         return jsonResponse(
-          { error: 'Los planes Plus y Pro solo pueden ser activados por el administrador.' },
+          { error: 'Los planes de pago solo pueden activarse mediante suscripción, key o administración.' },
           403
         );
       }
@@ -2179,9 +2235,9 @@ export async function handleApiRequest(
           ? rawRole
           : user.roleMode;
 
-      if (requestedRole === 'entrenador' && nextTier !== 'pro') {
+      if (requestedRole === 'entrenador' && !getPlanCapabilities(nextTier).canUseCoachMode) {
         return jsonResponse(
-          { error: 'El Modo Entrenador requiere tener Plan PRO activo.' },
+          { error: 'El Modo Entrenador requiere tener Plan Entrenador o Plan PRO activo.' },
           403
         );
       }
@@ -2313,6 +2369,135 @@ export async function handleApiRequest(
       });
     }
 
+    // PATCH /api/auth/complete-profile — Save optional post-registration profile onboarding & tailored Beta offer
+    if (pathname === '/api/auth/complete-profile' && method === 'PATCH') {
+      const body = await readJsonBody(request);
+      const skip = Boolean(body.skip);
+      const now = new Date().toISOString();
+
+      if (skip) {
+        await client.execute({
+          sql: `UPDATE users SET profile_completed = 1, updated_at = ? WHERE id = ?`,
+          args: [now, user.id],
+        });
+        const skippedRes = await client.execute({
+          sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+          args: [user.id],
+        });
+        return jsonResponse({
+          user: mapUserRow(skippedRes.rows[0] as unknown as Record<string, unknown>),
+        });
+      }
+
+      const profileContexts = sanitizeProfileContexts(body.profileContexts);
+      const age = sanitizeOptionalAge(body.age);
+      const workContext = sanitizeWorkContext(body.workContext);
+      const clientVolume = sanitizeClientVolume(body.clientVolume);
+      const interests = sanitizeInterests(body.interests);
+      const institution = String(body.institution ?? user.institution ?? '').trim().slice(0, 120);
+      const city = String(body.city ?? user.city ?? '').trim().slice(0, 80);
+      const specialty = String(body.specialty ?? user.specialty ?? '').trim().slice(0, 140);
+      const bio = String(body.bio ?? user.bio ?? '').trim().slice(0, 320);
+      const rawColor = String(body.avatarColor ?? user.avatarColor);
+      const avatarColor = ALLOWED_AVATAR_COLORS.has(rawColor) ? rawColor : user.avatarColor;
+
+      let avatarUrl: string | null = user.avatarUrl ?? null;
+      if (body.avatarUrl !== undefined) {
+        if (body.avatarUrl === null || body.avatarUrl === '') {
+          avatarUrl = null;
+        } else if (
+          typeof body.avatarUrl === 'string' &&
+          isValidSafeImageDataUrl(body.avatarUrl, MAX_AVATAR_DATA_URL_BYTES)
+        ) {
+          avatarUrl = body.avatarUrl;
+        } else {
+          return jsonResponse(
+            { error: 'La fotografía de perfil debe ser una imagen JPG, PNG o WebP válida y liviana.' },
+            400
+          );
+        }
+      }
+
+      const desiredRole = resolveInitialRoleFromContexts(profileContexts);
+      const effectiveRole = resolveEffectiveRoleMode(desiredRole, user.subscriptionTier);
+      const roleTitle =
+        profileContexts.length > 0
+          ? profileContexts
+              .map((ctx) =>
+                ctx === 'estudiante'
+                  ? 'Estudiante Pedagogía EF'
+                  : ctx === 'entrenador'
+                  ? 'Entrenador Deportivo'
+                  : 'Profesor de Educación Física'
+              )
+              .join(' · ')
+              .slice(0, 90)
+          : user.roleTitle;
+
+      const personalizedOffer = resolvePersonalizedOffer({
+        profileContexts,
+        workContext,
+        interests,
+      });
+
+      await client.execute({
+        sql: `UPDATE users
+              SET role_mode = ?,
+                  role_title = ?,
+                  institution = ?,
+                  city = ?,
+                  specialty = ?,
+                  bio = ?,
+                  avatar_color = ?,
+                  avatar_url = ?,
+                  profile_completed = 1,
+                  profile_contexts_json = ?,
+                  age = ?,
+                  work_context = ?,
+                  client_volume = ?,
+                  interests_json = ?,
+                  personalized_offer = ?,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [
+          effectiveRole,
+          roleTitle,
+          institution,
+          city,
+          specialty,
+          bio,
+          avatarColor,
+          avatarUrl,
+          JSON.stringify(profileContexts),
+          age,
+          workContext,
+          clientVolume,
+          JSON.stringify(interests),
+          personalizedOffer,
+          now,
+          user.id,
+        ],
+      });
+
+      await recordAnalyticsEvent(client, {
+        userId: user.id,
+        eventName: 'profile_onboarding_completed',
+        meta: {
+          contexts: profileContexts,
+          workContext,
+          personalizedOffer,
+        },
+      });
+
+      const updatedRes = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      return jsonResponse({
+        user: mapUserRow(updatedRes.rows[0] as unknown as Record<string, unknown>),
+      });
+    }
+
     // ADMIN ROUTES
     if (pathname === '/api/auth/admin/users' && method === 'GET') {
       if (user.systemRole !== 'admin') {
@@ -2359,6 +2544,7 @@ export async function handleApiRequest(
       const validTier =
         body.subscriptionTier === 'free' ||
         body.subscriptionTier === 'plus' ||
+        body.subscriptionTier === 'coach' ||
         body.subscriptionTier === 'pro'
           ? (body.subscriptionTier as SubscriptionTier)
           : null;
@@ -2454,10 +2640,13 @@ export async function handleApiRequest(
         bankInstructions: getConfiguredBankInstructions(ctx.env),
         launchPricing: {
           plus: BASE_MONTHLY_PRICE_CLP.plus,
+          coach: BASE_MONTHLY_PRICE_CLP.coach,
           pro: BASE_MONTHLY_PRICE_CLP.pro,
           regularPlus: REGULAR_MONTHLY_PRICE_CLP.plus,
+          regularCoach: REGULAR_MONTHLY_PRICE_CLP.coach,
           regularPro: REGULAR_MONTHLY_PRICE_CLP.pro,
           annualPlus: ANNUAL_LAUNCH_PRICE_CLP.plus,
+          annualCoach: ANNUAL_LAUNCH_PRICE_CLP.coach,
           annualPro: ANNUAL_LAUNCH_PRICE_CLP.pro,
         },
       });

@@ -9,6 +9,7 @@ export interface PlanCapabilities {
   monthlyPriceAmountCLP: number;
   regularPriceAmountCLP: number;
   launchBadge: string | null;
+  promoPeriodNote: string | null;
   monthlyPriceUSD: string;
   targetAudience: string;
   canUseFeed: boolean;
@@ -31,14 +32,15 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
   free: {
     tier: 'free',
     label: 'Base Gratis',
-    tagline: 'Esencial para planificar, importar nóminas y compartir en comunidad',
+    tagline: 'Esencial para planificar clases, buscar OA y compartir en comunidad',
     monthlyPriceCLP: '$0',
     regularPriceCLP: null,
     monthlyPriceAmountCLP: 0,
     regularPriceAmountCLP: 0,
     launchBadge: null,
+    promoPeriodNote: null,
     monthlyPriceUSD: '$0 / mes',
-    targetAudience: 'Profesores y estudiantes que inician',
+    targetAudience: 'Estudiantes y profesores que parten',
     canUseFeed: true,
     canUsePlanner: true,
     canUseCoursesAndGrades: false,
@@ -57,13 +59,14 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
   plus: {
     tier: 'plus',
     label: 'Plus',
-    tagline: 'Gestión docente completa + Asistente Pedagógico IA',
-    monthlyPriceCLP: '$1.990 / mes',
+    tagline: 'Gestión docente de aula, salas colaborativas y Asistente Pedagógico IA',
+    monthlyPriceCLP: '$2.490 / mes',
     regularPriceCLP: '$4.990 / mes',
-    monthlyPriceAmountCLP: 1990,
+    monthlyPriceAmountCLP: 2490,
     regularPriceAmountCLP: 4990,
-    launchBadge: 'Valor de lanzamiento',
-    monthlyPriceUSD: '~$2 USD / mes',
+    launchBadge: 'Beta · -50%',
+    promoPeriodNote: null,
+    monthlyPriceUSD: '~$2.5 USD / mes',
     targetAudience: 'Profesores de establecimiento y estudiantes avanzados',
     canUseFeed: true,
     canUsePlanner: true,
@@ -80,17 +83,45 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseCoverageMap: false,
     canImportRosterAndReports: true,
   },
+  coach: {
+    tier: 'coach',
+    label: 'Entrenador',
+    tagline: 'Gestión de clientes, academias, Clase en Cancha y Pruebas Físicas (sin IA)',
+    monthlyPriceCLP: '$2.990 / mes',
+    regularPriceCLP: '$5.990 / mes',
+    monthlyPriceAmountCLP: 2990,
+    regularPriceAmountCLP: 5990,
+    launchBadge: 'Oferta 3 meses',
+    promoPeriodNote: '$2.990/mes los primeros 3 meses · luego $5.990/mes',
+    monthlyPriceUSD: '~$3 USD / mes',
+    targetAudience: 'Entrenadores personales, clubes y academias deportivas',
+    canUseFeed: true,
+    canUsePlanner: true,
+    canUseCoursesAndGrades: true,
+    canUseCalendar: true,
+    canUseEvaluationIndicators: true,
+    canUseAdvancedIndicators: false,
+    canUseCollaborate: false,
+    canUseBasicGemini: false,
+    canUseRealtimeGemini: false,
+    canUseCoachMode: true,
+    canUseLiveCourtMode: true,
+    canUseFitnessBattery: true,
+    canUseCoverageMap: false,
+    canImportRosterAndReports: true,
+  },
   pro: {
     tier: 'pro',
     label: 'Pro',
-    tagline: 'Modo Entrenador, Clase en Cancha, Pruebas Físicas y Cobertura OA',
-    monthlyPriceCLP: '$2.990 / mes',
+    tagline: 'Todo Plus + Todo Entrenador + IA ampliada y Mapa de Cobertura MINEDUC',
+    monthlyPriceCLP: '$4.990 / mes',
     regularPriceCLP: '$9.990 / mes',
-    monthlyPriceAmountCLP: 2990,
+    monthlyPriceAmountCLP: 4990,
     regularPriceAmountCLP: 9990,
-    launchBadge: 'Valor de lanzamiento',
-    monthlyPriceUSD: '~$3 USD / mes',
-    targetAudience: 'Entrenadores, academias y docentes de alto rendimiento',
+    launchBadge: 'Beta · -50%',
+    promoPeriodNote: null,
+    monthlyPriceUSD: '~$5 USD / mes',
+    targetAudience: 'Docentes + Entrenadores todo-en-uno y alto rendimiento',
     canUseFeed: true,
     canUsePlanner: true,
     canUseCoursesAndGrades: true,
@@ -137,6 +168,7 @@ export function resolveEffectiveRoleMode(
 
 export function getTierBadgeLabel(tier: SubscriptionTier): string {
   if (tier === 'pro') return 'PRO';
+  if (tier === 'coach') return 'ENTRENADOR';
   if (tier === 'plus') return 'PLUS';
   return 'Gratis';
 }

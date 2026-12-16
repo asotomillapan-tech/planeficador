@@ -252,6 +252,9 @@ const AdminUsersView = lazy(() =>
 const AuthPage = lazy(() =>
   import('./components/AuthPage').then((m) => ({ default: m.AuthPage }))
 );
+const CompleteProfileWizard = lazy(() =>
+  import('./components/CompleteProfileWizard').then((m) => ({ default: m.CompleteProfileWizard }))
+);
 const LandingPage = lazy(() =>
   import('./components/LandingPage').then((m) => ({ default: m.LandingPage }))
 );
@@ -1346,6 +1349,18 @@ export default function App() {
       navigate(pendingTargetPath || APP_ROUTES.home, { replace: true });
     },
     [applyAuthUserToState, hydrateTursoWorkspace, navigate, pendingTargetPath]
+  );
+
+  const handleProfileWizardCompleted = useCallback(
+    (updatedUser: AuthUser, openPricing?: boolean) => {
+      applyAuthUserToState(updatedUser);
+      void hydrateTursoWorkspace();
+      pushToast('success', 'Perfil configurado. ¡Bienvenido a la Beta cerrada!');
+      navigate(openPricing ? APP_ROUTES.pricing : pendingTargetPath || APP_ROUTES.home, {
+        replace: true,
+      });
+    },
+    [applyAuthUserToState, hydrateTursoWorkspace, navigate, pendingTargetPath, pushToast]
   );
 
   const handleLogout = useCallback(async () => {
@@ -2806,6 +2821,13 @@ export default function App() {
                   : TAB_TITLES[activeTab]}
               </h1>
             </button>
+            <span
+              data-testid="app-beta-badge"
+              className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0] shrink-0"
+              title="PlanEFIcador en Beta cerrada"
+            >
+              BETA
+            </span>
             <span className="hidden sm:inline font-display text-base font-normal text-[#8E929B] whitespace-nowrap">
               {formatShortSpanishDate(todayISO)}
             </span>
@@ -2886,6 +2908,8 @@ export default function App() {
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 state.subscriptionTier === 'pro'
                   ? 'bg-[#111214] text-[#E8EE63] hover:bg-black'
+                  : state.subscriptionTier === 'coach'
+                  ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dfe651]'
                   : state.subscriptionTier === 'plus'
                   ? 'bg-[#9884F4] text-white hover:bg-[#826CEB]'
                   : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#E7E9EE]'
@@ -4068,6 +4092,11 @@ export default function App() {
               <Navigate to={LOGIN_ROUTE} replace />
             ) : authUser.mustChangePassword ? (
               <Navigate to={CHANGE_PASSWORD_ROUTE} replace />
+            ) : authUser.profileCompleted === false ? (
+              <CompleteProfileWizard
+                user={authUser}
+                onCompleted={handleProfileWizardCompleted}
+              />
             ) : (
               renderAppWorkspace()
             )

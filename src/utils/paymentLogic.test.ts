@@ -15,72 +15,84 @@ import {
   validateCheckoutTarget,
 } from './paymentLogic.ts';
 
-test('launch pricing and checkout quote calculate $1.990 Plus, $2.990 Pro, and promo discounts accurately', () => {
-  assert.equal(computeLaunchSavingsPercent('plus'), 60);
-  assert.equal(computeLaunchSavingsPercent('pro'), 70);
+test('Beta pricing and checkout quote calculate $2.490 Plus, $2.990 Coach, $4.990 Pro, and promo discounts accurately', () => {
+  assert.equal(computeLaunchSavingsPercent('plus'), 50);
+  assert.equal(computeLaunchSavingsPercent('coach'), 50);
+  assert.equal(computeLaunchSavingsPercent('pro'), 50);
 
   const plusQuote = computeCheckoutQuote({ targetTier: 'plus' });
-  assert.equal(plusQuote.launchMonthlyCLP, 1990);
+  assert.equal(plusQuote.launchMonthlyCLP, 2490);
   assert.equal(plusQuote.regularMonthlyCLP, 4990);
-  assert.equal(plusQuote.finalAmountCLP, 1990);
+  assert.equal(plusQuote.finalAmountCLP, 2490);
+
+  const coachQuote = computeCheckoutQuote({ targetTier: 'coach' });
+  assert.equal(coachQuote.launchMonthlyCLP, 2990);
+  assert.equal(coachQuote.regularMonthlyCLP, 5990);
+  assert.equal(coachQuote.finalAmountCLP, 2990);
 
   const proQuote = computeCheckoutQuote({
     targetTier: 'pro',
     promoDiscountPercent: 20,
     promoDiscountCode: 'PE-DESC-TEST-2026',
   });
-  assert.equal(proQuote.launchMonthlyCLP, 2990);
-  assert.equal(proQuote.finalAmountCLP, 2392);
+  assert.equal(proQuote.launchMonthlyCLP, 4990);
+  assert.equal(proQuote.finalAmountCLP, 3992);
   assert.equal(proQuote.promoDiscountCode, 'PE-DESC-TEST-2026');
 
   const annualPlus = computeCheckoutQuote({ targetTier: 'plus', billingCycle: 'annual' });
   assert.equal(annualPlus.billingCycle, 'annual');
   assert.equal(annualPlus.billingMonths, 12);
-  assert.equal(annualPlus.finalAmountCLP, 19900);
+  assert.equal(annualPlus.finalAmountCLP, 24900);
+
+  const annualCoach = computeCheckoutQuote({ targetTier: 'coach', billingCycle: 'annual' });
+  assert.equal(annualCoach.finalAmountCLP, 29900);
 
   const annualPro = computeCheckoutQuote({ targetTier: 'pro', billingCycle: 'annual' });
-  assert.equal(annualPro.finalAmountCLP, 29900);
+  assert.equal(annualPro.finalAmountCLP, 49900);
 
-  assert.ok(formatExactCLP(1990).includes('1'));
+  assert.ok(formatExactCLP(2490).includes('2'));
 });
 
-test('validateCheckoutTarget enforces upgrade-only paid plan checkout', () => {
+test('validateCheckoutTarget enforces upgrade-only paid plan checkout including Coach', () => {
   assert.deepEqual(validateCheckoutTarget('free', 'plus'), { valid: true, targetTier: 'plus' });
+  assert.deepEqual(validateCheckoutTarget('free', 'coach'), { valid: true, targetTier: 'coach' });
   assert.deepEqual(validateCheckoutTarget('free', 'pro'), { valid: true, targetTier: 'pro' });
   assert.deepEqual(validateCheckoutTarget('plus', 'pro'), { valid: true, targetTier: 'pro' });
+  assert.deepEqual(validateCheckoutTarget('coach', 'pro'), { valid: true, targetTier: 'pro' });
   assert.equal(validateCheckoutTarget('plus', 'plus').valid, false);
+  assert.equal(validateCheckoutTarget('pro', 'coach').valid, false);
   assert.equal(validateCheckoutTarget('pro', 'plus').valid, false);
   assert.equal(validateCheckoutTarget('free', 'enterprise').valid, false);
 });
 
 test('buildMercadoPagoPreapprovalPayload configures monthly and annual recurring CLP billing', () => {
   const payload = buildMercadoPagoPreapprovalPayload({
-    targetTier: 'plus',
-    externalReference: 'SUB-PLUS-ABC123',
-    payerEmail: 'docente@ufromail.cl',
-    monthlyAmountCLP: 1990,
+    targetTier: 'coach',
+    externalReference: 'SUB-COACH-ABC123',
+    payerEmail: 'entrenador@club.cl',
+    monthlyAmountCLP: 2990,
     backUrl: 'https://planeficador.cl/app/planes?subscription_return=1&order_id=ord_1',
   });
 
   assert.equal(payload.auto_recurring.frequency, 1);
   assert.equal(payload.auto_recurring.frequency_type, 'months');
   assert.equal(payload.auto_recurring.currency_id, 'CLP');
-  assert.equal(payload.auto_recurring.transaction_amount, 1990);
+  assert.equal(payload.auto_recurring.transaction_amount, 2990);
   assert.equal(payload.status, 'pending');
-  assert.equal(payload.external_reference, 'SUB-PLUS-ABC123');
-  assert.equal(payload.payer_email, 'docente@ufromail.cl');
-  assert.ok(payload.reason.includes('Suscripción mensual'));
+  assert.equal(payload.external_reference, 'SUB-COACH-ABC123');
+  assert.equal(payload.payer_email, 'entrenador@club.cl');
+  assert.ok(payload.reason.includes('ENTRENADOR'));
 
   const annualPayload = buildMercadoPagoPreapprovalPayload({
     targetTier: 'pro',
     billingCycle: 'annual',
     externalReference: 'SUB-PRO-YEAR',
     payerEmail: 'docente@ufromail.cl',
-    monthlyAmountCLP: 29900,
+    monthlyAmountCLP: 49900,
     backUrl: 'https://planeficador.cl/app/planes?subscription_return=1&order_id=ord_2',
   });
   assert.equal(annualPayload.auto_recurring.frequency, 12);
-  assert.equal(annualPayload.auto_recurring.transaction_amount, 29900);
+  assert.equal(annualPayload.auto_recurring.transaction_amount, 49900);
   assert.ok(annualPayload.reason.includes('anual'));
 });
 

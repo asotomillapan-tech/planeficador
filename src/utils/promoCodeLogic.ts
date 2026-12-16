@@ -7,11 +7,13 @@ import type {
 
 export const PROMO_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const BASE_MONTHLY_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
-  plus: 1990,
-  pro: 2990,
+  plus: 2490,
+  coach: 2990,
+  pro: 4990,
 };
 export const REGULAR_MONTHLY_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
   plus: 4990,
+  coach: 5990,
   pro: 9990,
 };
 
@@ -36,7 +38,13 @@ export function formatRandomKeyFromBytes(
   randomBytes: Uint8Array
 ): string {
   const prefix =
-    kind === 'discount' ? 'PE-DESC' : targetTier === 'pro' ? 'PE-PRO' : 'PE-PLUS';
+    kind === 'discount'
+      ? 'PE-DESC'
+      : targetTier === 'pro'
+      ? 'PE-PRO'
+      : targetTier === 'coach'
+      ? 'PE-COACH'
+      : 'PE-PLUS';
   let chars = '';
   for (let i = 0; i < 8; i++) {
     const byte = randomBytes[i % randomBytes.length] ?? 0;
@@ -76,9 +84,11 @@ export function validateCreatePromoCodeInput(input: {
   }
 
   const targetTier: PaidSubscriptionTier | null =
-    input.targetTier === 'plus' || input.targetTier === 'pro' ? input.targetTier : null;
+    input.targetTier === 'plus' || input.targetTier === 'coach' || input.targetTier === 'pro'
+      ? input.targetTier
+      : null;
   if (!targetTier) {
-    return { valid: false, reason: 'Selecciona un plan destino válido (Plus o Pro).' };
+    return { valid: false, reason: 'Selecciona un plan destino válido (Plus, Entrenador o Pro).' };
   }
 
   let discountPercent: number | null = null;
@@ -167,7 +177,7 @@ export function canTierUpgradeTo(
   currentTier: SubscriptionTier,
   targetTier: PaidSubscriptionTier
 ): boolean {
-  const rank: Record<SubscriptionTier, number> = { free: 0, plus: 1, pro: 2 };
+  const rank: Record<SubscriptionTier, number> = { free: 0, plus: 1, coach: 2, pro: 3 };
   return rank[targetTier] > rank[currentTier];
 }
 

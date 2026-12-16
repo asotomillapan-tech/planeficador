@@ -28,7 +28,8 @@ import type {
   UserRedeemedBenefit,
   UserRoleMode,
 } from '../types';
-import { PLAN_CATALOG } from '../utils/subscriptionLogic';
+import { getPlanCapabilities, PLAN_CATALOG } from '../utils/subscriptionLogic';
+import { getPersonalizedOfferCopy } from '../utils/profileOnboardingLogic';
 import {
   canTierUpgradeTo,
   formatCLP,
@@ -65,85 +66,99 @@ const COMPARISON_ROWS: Array<{
   feature: string;
   free: string;
   plus: string;
+  coach: string;
   pro: string;
 }> = [
   {
     feature: 'Feed público, comunidad, buscador de colegas y perfil público',
     free: 'Incluido',
     plus: 'Incluido',
+    coach: 'Incluido',
     pro: 'Incluido',
   },
   {
     feature: 'Diagnóstico Curricular Instantáneo y asistente de escritura',
     free: 'Ilimitado',
     plus: 'Ilimitado',
+    coach: 'Ilimitado',
     pro: 'Ilimitado',
   },
   {
-    feature: 'Planificador en la nube (PDF horizontal MINEDUC y Excel)',
+    feature: 'Planificador en la nube (PDF horizontal y Excel)',
     free: 'Incluido',
     plus: 'Incluido + IA',
+    coach: 'Sesiones deportivas',
     pro: 'Incluido + IA avanzada',
   },
   {
-    feature: 'Importación masiva Excel/CSV e Informes individuales PDF por estudiante',
-    free: 'Incluido (3 modos)',
-    plus: 'Incluido (3 modos)',
-    pro: 'Incluido (3 modos)',
+    feature: 'Importación masiva Excel/CSV e Informes individuales PDF',
+    free: 'Incluido',
+    plus: 'Incluido',
+    coach: 'Clientes y planteles',
+    pro: 'Incluido',
   },
   {
     feature: 'Roles disponibles',
     free: 'Docente · Estudiante',
     plus: 'Docente · Estudiante',
+    coach: 'Entrenador · Docente',
     pro: 'Docente · Estudiante · Entrenador',
   },
   {
     feature: 'Libro de notas 1,0 a 7,0, horarios e indicadores automáticos',
     free: 'No incluido',
     plus: 'Cursos ilimitados',
+    coach: 'Planteles y asistencia',
     pro: 'Cursos + comparativa global',
   },
   {
-    feature: 'Calendario académico con alertas y recordatorios',
+    feature: 'Calendario con alertas, sesiones y recordatorios',
     free: 'No incluido',
-    plus: 'Incluido',
-    pro: 'Incluido + microciclos deportivos',
+    plus: 'Académico',
+    coach: 'Deportivo y microciclos',
+    pro: 'Académico + microciclos',
   },
   {
     feature: 'Salas colaborativas en vivo con chat, versiones y comentarios',
     free: 'No incluido',
     plus: 'Incluido',
+    coach: 'No incluido',
     pro: 'Incluido',
   },
   {
     feature: 'Asistente Pedagógico IA (Revisión MINEDUC, Sugerencias y Corrector)',
     free: 'No incluido',
     plus: 'Cuota mensual Plus',
+    coach: 'Sin IA (plan deportivo)',
     pro: 'Cuota ampliada + Pulso Rápido',
+  },
+  {
+    feature: 'Modo Entrenador (RPE, cargas, registro de clientes y academias)',
+    free: 'No incluido',
+    plus: 'No incluido',
+    coach: 'Incluido completo',
+    pro: 'Incluido completo',
   },
   {
     feature: 'Modo Clase en Cancha (cronómetro bloques, Tabata con silbato y asistencia)',
     free: 'No incluido',
     plus: 'No incluido',
-    pro: 'Exclusivo PRO',
+    coach: 'Incluido completo',
+    pro: 'Incluido completo',
   },
   {
     feature: 'Batería de Pruebas Físicas en terreno (Navette, 50m, Salto, evolución)',
     free: 'No incluido',
     plus: 'No incluido',
-    pro: 'Exclusivo PRO',
+    coach: 'Incluido completo',
+    pro: 'Incluido completo',
   },
   {
     feature: 'Mapa Automático de Cobertura Curricular MINEDUC por nivel y eje',
     free: 'No incluido',
     plus: 'No incluido',
+    coach: 'No incluido',
     pro: 'Exclusivo PRO',
-  },
-  {
-    feature: 'Modo Entrenador (RPE, cargas, planteles deportivos)',
-    free: 'No incluido',
-    plus: 'No incluido',
-    pro: 'Adaptación total de la app',
   },
 ];
 
@@ -177,7 +192,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
   onOpenAdminPanel,
   onUserTierUpdated,
 }) => {
-  const canUseCoach = currentTier === 'pro' || isAdmin;
+  const canUseCoach = getPlanCapabilities(currentTier).canUseCoachMode || isAdmin;
+  const personalizedOffer = getPersonalizedOfferCopy(currentUser?.personalizedOffer ?? null);
 
   const [codeInput, setCodeInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
@@ -422,14 +438,25 @@ export const PlansView: React.FC<PlansViewProps> = ({
       ],
     },
     {
+      tier: 'coach',
+      surface: 'bg-[#E8EE63] text-[#111214]',
+      bullets: [
+        'Modo Entrenador completo (clientes, academias y carga RPE)',
+        'Modo Clase en Cancha (cronómetro, Tabata con silbato y asistencia)',
+        'Batería de Pruebas Físicas en terreno y seguimiento de evolución',
+        'Calendario deportivo, importación Excel e informes PDF por alumno',
+        'Sin funciones de IA escolar (pensado para entrenadores independientes)',
+      ],
+    },
+    {
       tier: 'pro',
       surface: 'bg-[#111214] text-white',
       bullets: [
-        'Todo lo de Plan Plus + Modo Entrenador adaptado',
-        'Modo Clase en Cancha (cronómetro, Tabata con silbato y asistencia)',
-        'Batería de Pruebas Físicas (Navette, 50m, Salto Largo, evolución)',
-        'Mapa Automático de Cobertura Curricular MINEDUC por nivel',
-        'Cuota IA ampliada + Pulso Pedagógico Rápido y comparativa global',
+        'Todo lo de Plan Plus + Todo lo de Plan Entrenador',
+        'Cuota IA ampliada (x3) + Pulso Pedagógico Rápido',
+        'Mapa Automático de Cobertura Curricular MINEDUC por nivel y eje',
+        'Libro de notas + comparativa global de cursos y planteles',
+        'Soporte prioritario durante toda la Beta cerrada',
       ],
     },
   ];
@@ -453,7 +480,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       <section className="flex flex-col gap-4 rounded-[30px] bg-[#F6F7F9] p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1.5">
           <p className="font-mono text-xs text-[#503BB0] font-semibold">
-            Suscripción mensual · Lanzamiento Plus $1.990 / mes · Pro $2.990 / mes
+            BETA CERRADA · Plus $2.490 · Entrenador $2.990 (3 meses) · Pro $4.990 / mes
           </p>
           <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111214]">
             Tu plan actual: {PLAN_CATALOG[currentTier].label}
@@ -524,7 +551,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             [
               { id: 'docente', label: 'Docente', icon: Users, locked: false },
               { id: 'estudiante', label: 'Estudiante', icon: GraduationCap, locked: false },
-              { id: 'entrenador', label: 'Entrenador (PRO)', icon: Dumbbell, locked: !canUseCoach },
+              { id: 'entrenador', label: canUseCoach ? 'Entrenador' : 'Entrenador (Plan)', icon: Dumbbell, locked: !canUseCoach },
             ] as const
           ).map((r) => {
             const Icon = r.icon;
@@ -554,6 +581,43 @@ export const PlansView: React.FC<PlansViewProps> = ({
           })}
         </div>
       </section>
+
+      {/* Personalized Beta Offer Banner (e.g. Coach 3 months @ $2.990) */}
+      {personalizedOffer && currentTier === 'free' && (
+        <section
+          data-testid="personalized-offer-banner"
+          className="flex flex-col gap-4 rounded-[28px] bg-[#111214] p-6 text-white sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="space-y-1.5 max-w-2xl">
+            <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#E8EE63]">
+              <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{personalizedOffer.badge} · Para tu perfil</span>
+            </p>
+            <h3 className="font-display text-lg sm:text-xl font-bold">
+              {personalizedOffer.title}
+            </h3>
+            <p className="text-xs leading-relaxed text-white/80">
+              {personalizedOffer.description}
+            </p>
+          </div>
+          {personalizedOffer.targetTier && (
+            <button
+              type="button"
+              data-testid="activate-personalized-coach-offer"
+              onClick={() => {
+                setBillingCycle('monthly');
+                if (personalizedOffer.targetTier) {
+                  openCheckoutForTier(personalizedOffer.targetTier);
+                }
+              }}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#E8EE63] px-5 py-2.5 text-xs font-bold text-[#111214] hover:bg-[#dfe651] whitespace-nowrap"
+            >
+              <span>{personalizedOffer.ctaLabel}</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </section>
+      )}
 
       {paymentBanner && (
         <div
@@ -619,12 +683,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </p>
       </div>
 
-      {/* 3 Tier Cards with Launch Pricing + Real Checkout CTA */}
-      <section aria-label="Planes disponibles" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* 4 Tier Cards with Beta Pricing + Real Checkout CTA */}
+      <section aria-label="Planes disponibles" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
           const info = PLAN_CATALOG[card.tier];
           const isCurrent = currentTier === card.tier;
-          const isLightCard = card.tier === 'free';
+          const isYellowCard = card.tier === 'coach';
+          const isLightCard = card.tier === 'free' || isYellowCard;
           const isPaid = card.tier !== 'free';
           const paidTier = isPaid ? (card.tier as PaidSubscriptionTier) : null;
           const canUpgrade = paidTier ? canTierUpgradeTo(currentTier, paidTier) : false;
@@ -642,18 +707,34 @@ export const PlansView: React.FC<PlansViewProps> = ({
           const openTransferOrder = paidTier
             ? orders.find((o) => o.targetTier === paidTier && o.status === 'awaiting_review')
             : undefined;
+          const isPersonalizedHighlight =
+            card.tier === 'coach' &&
+            currentUser?.personalizedOffer === 'coach_3m_2990' &&
+            currentTier === 'free';
 
           return (
             <article
               key={card.tier}
               data-testid={`plan-card-${card.tier}`}
-              className={`flex flex-col justify-between rounded-[30px] p-7 transition-transform ${card.surface} ${
-                isCurrent ? 'ring-2 ring-[#111214] ring-offset-2' : ''
+              className={`flex flex-col justify-between rounded-[30px] p-6 transition-transform ${card.surface} ${
+                isCurrent
+                  ? 'ring-2 ring-[#111214] ring-offset-2'
+                  : isPersonalizedHighlight
+                  ? 'ring-2 ring-[#111214] shadow-[0_14px_34px_rgba(17,18,20,0.12)]'
+                  : ''
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                  <span className={isLightCard ? 'text-[#6B7280]' : 'text-white/75'}>
+                  <span
+                    className={
+                      isYellowCard
+                        ? 'text-[#111214]/75 font-semibold'
+                        : isLightCard
+                        ? 'text-[#6B7280]'
+                        : 'text-white/75'
+                    }
+                  >
                     {info.targetAudience}
                   </span>
                 </div>
@@ -675,21 +756,31 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   ) : quote ? (
                     <span
                       className={`font-mono text-[11px] font-bold ${
-                        card.tier === 'pro' ? 'text-[#E8EE63]' : 'text-white'
+                        card.tier === 'pro'
+                          ? 'text-[#E8EE63]'
+                          : isYellowCard
+                          ? 'text-[#111214]'
+                          : 'text-white'
                       }`}
                     >
                       {isAnnual
                         ? 'Anual · 2 meses gratis'
+                        : card.tier === 'coach'
+                        ? '3 meses · -50%'
                         : activeDiscount?.discountPercent
-                        ? `Lanzamiento + -${activeDiscount.discountPercent}%`
-                        : `Lanzamiento · -${quote.launchDiscountPercent}%`}
+                        ? `Beta + -${activeDiscount.discountPercent}%`
+                        : `Beta · -${quote.launchDiscountPercent}%`}
                     </span>
                   ) : null}
                 </div>
 
                 <p
                   className={`mt-1 text-xs ${
-                    isLightCard ? 'text-[#525866]' : 'text-white/80'
+                    isYellowCard
+                      ? 'text-[#111214]/80'
+                      : isLightCard
+                      ? 'text-[#525866]'
+                      : 'text-white/80'
                   }`}
                 >
                   {info.tagline}
@@ -697,7 +788,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
                 <div className="mt-5 space-y-1">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="font-display text-3xl font-bold tabular-nums">
+                    <span className="font-display text-[28px] font-bold tabular-nums leading-tight">
                       {quote
                         ? isAnnual
                           ? `${formatExactCLP(quote.finalAmountCLP)} / año`
@@ -716,15 +807,21 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </div>
                   <p
                     className={`font-mono text-[11px] ${
-                      isLightCard ? 'text-[#8E929B]' : 'text-white/75'
+                      isYellowCard
+                        ? 'text-[#111214]/75'
+                        : isLightCard
+                        ? 'text-[#8E929B]'
+                        : 'text-white/75'
                     }`}
                   >
                     {isPaid && quote
                       ? isAnnual
                         ? `Equivale a ${formatExactCLP(quote.effectiveMonthlyCLP)} / mes · Ahorras ${formatExactCLP(quote.annualSavingsCLP)} al año`
+                        : card.tier === 'coach'
+                        ? `Primeros 3 meses (regular ${info.regularPriceCLP})`
                         : activeDiscount?.discountPercent
-                        ? `Cobro mensual · Incluye código ${activeDiscount.code} (regular ${info.regularPriceCLP})`
-                        : `Cobro mensual · Valor de lanzamiento (regular ${info.regularPriceCLP})`
+                        ? `Cobro mensual · Código ${activeDiscount.code} (regular ${info.regularPriceCLP})`
+                        : `Cobro mensual Beta (regular ${info.regularPriceCLP})`
                       : info.monthlyPriceUSD}
                   </p>
                 </div>
@@ -753,6 +850,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold ${
                     card.tier === 'pro'
                       ? 'bg-[#E8EE63] text-[#111214]'
+                      : isYellowCard
+                      ? 'bg-[#111214] text-[#E8EE63]'
                       : isLightCard
                       ? 'bg-[#F4F5F7] text-[#111214]'
                       : 'bg-white text-[#111214]'
@@ -764,9 +863,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
               ) : paidTier && canUpgrade ? (
                 openTransferOrder ? (
                   <div
-                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold ${
+                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold ${
                       card.tier === 'pro'
                         ? 'bg-white/15 text-[#E8EE63]'
+                        : isYellowCard
+                        ? 'bg-[#111214]/15 text-[#111214]'
                         : 'bg-white/20 text-white'
                     }`}
                   >
@@ -778,9 +879,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     type="button"
                     data-testid={`checkout-plan-${paidTier}`}
                     onClick={() => openCheckoutForTier(paidTier)}
-                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
                       card.tier === 'pro'
                         ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dfe651]'
+                        : isYellowCard
+                        ? 'bg-[#111214] text-[#E8EE63] hover:bg-[#24262C]'
                         : 'bg-white text-[#111214] hover:bg-[#F4F5F7]'
                     }`}
                   >
@@ -794,12 +897,20 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 )
               ) : paidTier ? (
                 <div
-                  className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold ${
-                    card.tier === 'pro' ? 'bg-white/10 text-white/80' : 'bg-white/20 text-white'
+                  className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold ${
+                    card.tier === 'pro'
+                      ? 'bg-white/10 text-white/80'
+                      : isYellowCard
+                      ? 'bg-[#111214]/10 text-[#111214]'
+                      : 'bg-white/20 text-white'
                   }`}
                 >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Incluido en tu Plan PRO</span>
+                  <span>
+                    {currentTier === 'coach' && card.tier === 'plus'
+                      ? 'Enfocado en aula escolar'
+                      : 'Incluido en tu Plan PRO'}
+                  </span>
                 </div>
               ) : (
                 <div className="mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#F4F5F7] px-5 py-2.5 text-xs font-semibold text-[#525866]">
@@ -828,8 +939,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </h3>
               <p className="text-xs leading-relaxed text-[#525866]">
                 ¿Recibiste una Key de administración? Ingrésala aquí para activar tu plan{' '}
-                <strong className="text-[#111214]">Plus</strong> o{' '}
-                <strong className="text-[#111214]">Pro</strong>, o sumar un descuento sobre el valor de lanzamiento.
+                <strong className="text-[#111214]">Plus</strong>,{' '}
+                <strong className="text-[#111214]">Entrenador</strong> o{' '}
+                <strong className="text-[#111214]">Pro</strong>, o sumar un descuento sobre el valor Beta.
               </p>
             </div>
           </div>
@@ -1033,8 +1145,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <tr className="bg-[#F6F7F9] text-[#525866]">
                 <th className="py-3.5 pl-6 pr-4 font-semibold">Funcionalidad</th>
                 <th className="py-3.5 px-4 font-semibold">Base Gratis ($0)</th>
-                <th className="py-3.5 px-4 font-semibold text-[#503BB0]">Plus ($1.990)</th>
-                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#111214]">Pro ($2.990)</th>
+                <th className="py-3.5 px-4 font-semibold text-[#503BB0]">Plus ($2.490)</th>
+                <th className="py-3.5 px-4 font-semibold text-[#5C5E12]">Entrenador ($2.990)</th>
+                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#111214]">Pro ($4.990)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F2F5]">
@@ -1059,6 +1172,16 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </span>
                     ) : (
                       row.plus
+                    )}
+                  </td>
+                  <td className="py-3.5 px-4 font-medium text-[#111214]">
+                    {row.coach === 'No incluido' ? (
+                      <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        No
+                      </span>
+                    ) : (
+                      row.coach
                     )}
                   </td>
                   <td className="py-3.5 pl-4 pr-6 font-semibold text-[#111214]">{row.pro}</td>
@@ -1090,6 +1213,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
               className={`flex items-start justify-between gap-3 px-6 py-5 ${
                 checkoutTier === 'pro'
                   ? 'bg-[#111214] text-white'
+                  : checkoutTier === 'coach'
+                  ? 'bg-[#E8EE63] text-[#111214]'
                   : 'bg-[#9884F4] text-white'
               }`}
             >
@@ -1097,10 +1222,18 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <p className="font-mono text-[11px] opacity-80">
                   {isAnnual
                     ? 'Suscripción anual · 2 meses gratis incluidos'
-                    : 'Suscripción mensual automática · Valor de lanzamiento'}
+                    : checkoutTier === 'coach'
+                    ? 'Oferta Beta Entrenador · $2.990/mes durante tus primeros 3 meses'
+                    : 'Suscripción mensual automática · Valor Beta cerrada'}
                 </p>
                 <h3 id="checkout-modal-title" className="mt-1 font-display text-xl font-bold">
-                  Suscribirme a Plan {checkoutTier === 'pro' ? 'PRO' : 'PLUS'} ({isAnnual ? 'Anual' : 'Mensual'})
+                  Suscribirme a Plan{' '}
+                  {checkoutTier === 'pro'
+                    ? 'PRO'
+                    : checkoutTier === 'coach'
+                    ? 'ENTRENADOR'
+                    : 'PLUS'}{' '}
+                  ({isAnnual ? 'Anual' : 'Mensual'})
                 </h3>
               </div>
               <button

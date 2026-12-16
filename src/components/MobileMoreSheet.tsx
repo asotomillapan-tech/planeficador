@@ -155,15 +155,20 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             {/* Sheet Header */}
             <div className="flex items-center justify-between gap-3 border-b border-[#F1F2F5] px-5 py-3">
               <div className="flex items-center gap-2 min-w-0">
-                <h2 className="font-display text-base font-bold text-[#111214]">
-                  Secciones y herramientas
+                <h2 className="font-display text-base font-bold text-[#111214] truncate">
+                  Secciones
                 </h2>
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0] shrink-0">
+                  BETA
+                </span>
                 <button
                   type="button"
                   onClick={() => handleGo('pricing')}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
                     subscriptionTier === 'pro'
                       ? 'bg-[#111214] text-[#E8EE63]'
+                      : subscriptionTier === 'coach'
+                      ? 'bg-[#E8EE63] text-[#111214]'
                       : subscriptionTier === 'plus'
                       ? 'bg-[#9884F4] text-white'
                       : 'bg-[#F4F5F7] text-[#111214]'

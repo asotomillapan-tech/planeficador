@@ -2,8 +2,10 @@ import type {
   AdminUserSummary,
   AuthBootstrapStatus,
   AuthUser,
+  ProfileContextTag,
   SubscriptionTier,
   UserRoleMode,
+  WorkContextOption,
 } from '../types';
 
 // Keep optional Bearer token in memory while relying primarily on HttpOnly session cookies
@@ -121,7 +123,8 @@ export async function registerWithUfroEmail(params: {
   name: string;
   email: string;
   password: string;
-  roleMode: 'docente' | 'estudiante';
+  confirmPassword: string;
+  roleMode?: 'docente' | 'estudiante';
   verificationCode?: string;
   referralCode?: string;
 }): Promise<{ token: string; user: AuthUser }> {
@@ -134,6 +137,29 @@ export async function registerWithUfroEmail(params: {
   const data = await parseJsonResponse<{ token: string; user: AuthUser }>(res);
   setSessionToken(data.token);
   return data;
+}
+
+export async function completeUserProfile(params: {
+  profileContexts?: ProfileContextTag[];
+  age?: number | null;
+  institution?: string;
+  city?: string;
+  specialty?: string;
+  bio?: string;
+  workContext?: WorkContextOption | null;
+  clientVolume?: string | null;
+  interests?: string[];
+  avatarColor?: string;
+  avatarUrl?: string | null;
+  skip?: boolean;
+}): Promise<{ user: AuthUser }> {
+  const res = await fetch('/api/auth/complete-profile', {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify(params),
+  });
+  return parseJsonResponse<{ user: AuthUser }>(res);
 }
 
 export async function completeAdminFirstSetup(params: {

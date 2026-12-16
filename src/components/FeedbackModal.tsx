@@ -142,10 +142,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 id="feedback-modal-title"
                 className="font-display text-lg font-bold text-[#111214]"
               >
-                Sugerencias y reporte de errores
+                Sugerencias y reporte de errores · BETA
               </h2>
               <p className="text-xs text-[#6B7280]">
-                Cuéntanos qué mejorar o avísanos si algo no funcionó como esperabas.
+                Beta cerrada: tus comentarios y reportes guían directamente las próximas mejoras.
               </p>
             </div>
           </div>

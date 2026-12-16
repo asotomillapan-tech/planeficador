@@ -45,7 +45,7 @@ const SAMPLE_COURSES: Course[] = [
   },
 ];
 
-test('getPlanCapabilities enforces Free, Plus, and Pro tier boundaries accurately', () => {
+test('getPlanCapabilities enforces Free, Plus, Coach, and Pro tier boundaries accurately', () => {
   const free = getPlanCapabilities('free');
   assert.equal(free.canUseFeed, true);
   assert.equal(free.canUsePlanner, true);
@@ -63,13 +63,25 @@ test('getPlanCapabilities enforces Free, Plus, and Pro tier boundaries accuratel
   assert.equal(plus.canUseRealtimeGemini, false);
   assert.equal(plus.canUseCoachMode, false);
 
+  const coach = getPlanCapabilities('coach');
+  assert.equal(coach.canUseCoachMode, true);
+  assert.equal(coach.canUseLiveCourtMode, true);
+  assert.equal(coach.canUseFitnessBattery, true);
+  assert.equal(coach.canUseCoursesAndGrades, true);
+  assert.equal(coach.canUseCalendar, true);
+  assert.equal(coach.canUseBasicGemini, false);
+  assert.equal(coach.canUseRealtimeGemini, false);
+  assert.equal(coach.canUseCollaborate, false);
+  assert.equal(coach.canUseCoverageMap, false);
+
   const pro = getPlanCapabilities('pro');
   assert.equal(pro.canUseRealtimeGemini, true);
   assert.equal(pro.canUseCoachMode, true);
   assert.equal(pro.canUseAdvancedIndicators, true);
+  assert.equal(pro.canUseCoverageMap, true);
 });
 
-test('canAccessTab blocks paid modules on Free and unlocks them on Plus and Pro', () => {
+test('canAccessTab enforces Free, Plus, Coach, and Pro module gating', () => {
   assert.equal(canAccessTab('free', 'feed'), true);
   assert.equal(canAccessTab('free', 'planner'), true);
   assert.equal(canAccessTab('free', 'courses'), false);
@@ -78,11 +90,19 @@ test('canAccessTab blocks paid modules on Free and unlocks them on Plus and Pro'
 
   assert.equal(canAccessTab('plus', 'courses'), true);
   assert.equal(canAccessTab('plus', 'calendar'), true);
+  assert.equal(canAccessTab('plus', 'collaborate'), true);
+
+  assert.equal(canAccessTab('coach', 'courses'), true);
+  assert.equal(canAccessTab('coach', 'calendar'), true);
+  assert.equal(canAccessTab('coach', 'collaborate'), false);
+
   assert.equal(canAccessTab('pro', 'courses'), true);
+  assert.equal(canAccessTab('pro', 'collaborate'), true);
 });
 
-test('resolveEffectiveRoleMode downgrades entrenador when plan is not Pro', () => {
+test('resolveEffectiveRoleMode allows entrenador on Coach and Pro and downgrades on Free/Plus', () => {
   assert.equal(resolveEffectiveRoleMode('entrenador', 'pro'), 'entrenador');
+  assert.equal(resolveEffectiveRoleMode('entrenador', 'coach'), 'entrenador');
   assert.equal(resolveEffectiveRoleMode('entrenador', 'plus'), 'docente');
   assert.equal(resolveEffectiveRoleMode('entrenador', 'free'), 'docente');
   assert.equal(resolveEffectiveRoleMode('estudiante', 'free'), 'estudiante');

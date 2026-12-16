@@ -235,6 +235,8 @@ export function getDefaultQuickAccessPrefs(
   const ids: QuickAccessId[] =
     tier === 'free'
       ? ['new_plan', 'courses', 'curriculum', 'feed']
+      : tier === 'coach'
+      ? ['live_court', 'courses', 'new_plan', 'calendar', 'plans', 'feed']
       : tier === 'pro'
       ? roleMode === 'entrenador'
         ? ['live_court', 'new_plan', 'courses', 'calendar', 'plans', 'collaborate']

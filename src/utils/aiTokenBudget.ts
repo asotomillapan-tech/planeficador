@@ -22,6 +22,11 @@ export const AI_TIER_QUOTAS: Record<SubscriptionTier, TierAiQuota> = {
     monthlyRequestLimit: 35,
     label: '150.000 tokens / mes (~35 análisis IA)',
   },
+  coach: {
+    monthlyTokenLimit: 0,
+    monthlyRequestLimit: 0,
+    label: 'Plan Entrenador sin IA (gestión deportiva y cancha)',
+  },
   pro: {
     monthlyTokenLimit: 500_000,
     monthlyRequestLimit: 120,

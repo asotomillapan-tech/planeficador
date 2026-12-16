@@ -14,8 +14,18 @@ export type AppTab =
 
 export type AppContextMode = 'escolar' | 'academia';
 export type UserRoleMode = 'docente' | 'estudiante' | 'entrenador';
-export type SubscriptionTier = 'free' | 'plus' | 'pro';
+export type SubscriptionTier = 'free' | 'plus' | 'coach' | 'pro';
 export type SystemRole = 'admin' | 'user';
+
+export type ProfileContextTag = 'estudiante' | 'docente' | 'entrenador';
+export type WorkContextOption =
+  | 'colegio_publico'
+  | 'colegio_particular'
+  | 'universidad'
+  | 'club_academia'
+  | 'entrenamiento_personal'
+  | 'mixto';
+export type PersonalizedOfferCode = 'coach_3m_2990' | 'student_beta' | 'teacher_plus' | null;
 
 export type SubscriptionStatus =
   | 'none'
@@ -65,6 +75,13 @@ export interface AuthUser {
   subscriptionRenewsAt?: string | null;
   subscriptionAutoRenew?: boolean;
   mustChangePassword: boolean;
+  profileCompleted?: boolean;
+  profileContexts?: ProfileContextTag[];
+  age?: number | null;
+  workContext?: WorkContextOption | null;
+  clientVolume?: string | null;
+  interests?: string[];
+  personalizedOffer?: PersonalizedOfferCode;
   createdAt: string;
 }
 
@@ -94,7 +111,7 @@ export interface AdminUserSummary {
 }
 
 export type PromoCodeKind = 'activate_plan' | 'discount';
-export type PaidSubscriptionTier = 'plus' | 'pro';
+export type PaidSubscriptionTier = 'plus' | 'coach' | 'pro';
 
 export interface AdminPromoCode {
   id: string;
@@ -195,10 +212,13 @@ export interface PaymentConfigResponse {
   bankInstructions: string | null;
   launchPricing: {
     plus: number;
+    coach: number;
     pro: number;
     regularPlus: number;
+    regularCoach: number;
     regularPro: number;
     annualPlus: number;
+    annualCoach: number;
     annualPro: number;
   };
 }

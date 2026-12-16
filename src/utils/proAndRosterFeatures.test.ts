@@ -48,27 +48,33 @@ function makeSamplePlan(overrides: Partial<LessonPlan> = {}): LessonPlan {
   };
 }
 
-test('PRO-only gating vs universal Feature 6 capabilities', () => {
+test('Coach & PRO gating vs universal roster import capabilities', () => {
   const free = getPlanCapabilities('free');
   const plus = getPlanCapabilities('plus');
+  const coach = getPlanCapabilities('coach');
   const pro = getPlanCapabilities('pro');
 
-  // Features 1, 2, 3 strictly PRO only
+  // Court mode & Fitness battery unlocked on Coach and PRO
   assert.equal(free.canUseLiveCourtMode, false);
   assert.equal(plus.canUseLiveCourtMode, false);
+  assert.equal(coach.canUseLiveCourtMode, true);
   assert.equal(pro.canUseLiveCourtMode, true);
 
   assert.equal(free.canUseFitnessBattery, false);
   assert.equal(plus.canUseFitnessBattery, false);
+  assert.equal(coach.canUseFitnessBattery, true);
   assert.equal(pro.canUseFitnessBattery, true);
 
+  // Coverage map remains strictly PRO only
   assert.equal(free.canUseCoverageMap, false);
   assert.equal(plus.canUseCoverageMap, false);
+  assert.equal(coach.canUseCoverageMap, false);
   assert.equal(pro.canUseCoverageMap, true);
 
-  // Feature 6 enabled on all 3 tiers (Free, Plus, Pro)
+  // Roster import & PDF reports enabled across all 4 tiers
   assert.equal(free.canImportRosterAndReports, true);
   assert.equal(plus.canImportRosterAndReports, true);
+  assert.equal(coach.canImportRosterAndReports, true);
   assert.equal(pro.canImportRosterAndReports, true);
 });
 

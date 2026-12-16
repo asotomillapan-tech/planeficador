@@ -17,8 +17,9 @@ export const ANNUAL_MONTHS_CHARGED = 10; // Pay 10 months, get 12 months (2 mont
 export const ANNUAL_ACCESS_MONTHS = 12;
 
 export const ANNUAL_LAUNCH_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
-  plus: BASE_MONTHLY_PRICE_CLP.plus * ANNUAL_MONTHS_CHARGED, // $19.900 / año
-  pro: BASE_MONTHLY_PRICE_CLP.pro * ANNUAL_MONTHS_CHARGED, // $29.900 / año
+  plus: BASE_MONTHLY_PRICE_CLP.plus * ANNUAL_MONTHS_CHARGED, // $24.900 / año
+  coach: BASE_MONTHLY_PRICE_CLP.coach * ANNUAL_MONTHS_CHARGED, // $29.900 / año
+  pro: BASE_MONTHLY_PRICE_CLP.pro * ANNUAL_MONTHS_CHARGED, // $49.900 / año
 };
 
 export interface CheckoutQuote {
@@ -104,8 +105,8 @@ export function validateCheckoutTarget(
   currentTier: SubscriptionTier,
   rawTarget: unknown
 ): { valid: true; targetTier: PaidSubscriptionTier } | { valid: false; reason: string } {
-  if (rawTarget !== 'plus' && rawTarget !== 'pro') {
-    return { valid: false, reason: 'Selecciona un plan válido (Plus o Pro).' };
+  if (rawTarget !== 'plus' && rawTarget !== 'coach' && rawTarget !== 'pro') {
+    return { valid: false, reason: 'Selecciona un plan válido (Plus, Entrenador o Pro).' };
   }
   if (!canTierUpgradeTo(currentTier, rawTarget)) {
     return {
@@ -129,7 +130,12 @@ export function buildMercadoPagoPreapprovalPayload(params: {
   promoDiscountPercent?: number;
 }): MercadoPagoPreapprovalPayload {
   const isAnnual = params.billingCycle === 'annual';
-  const planLabel = params.targetTier === 'pro' ? 'PRO' : 'PLUS';
+  const planLabel =
+    params.targetTier === 'pro'
+      ? 'PRO'
+      : params.targetTier === 'coach'
+      ? 'ENTRENADOR'
+      : 'PLUS';
   const cycleLabel = isAnnual ? 'Suscripción anual (2 meses gratis)' : 'Suscripción mensual';
   const discountSuffix =
     params.promoDiscountPercent && params.promoDiscountPercent > 0
