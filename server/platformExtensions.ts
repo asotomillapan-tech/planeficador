@@ -1329,6 +1329,11 @@ export async function handleWorkspaceCloudRequest(params: {
 
   const ALLOWED_PLAN_PATCH_KEYS = new Set<string>([
     'title',
+    'context',
+    'templateId',
+    'courseId',
+    'date',
+    'status',
     'unidad',
     'level',
     'subject',
@@ -1349,6 +1354,8 @@ export async function handleWorkspaceCloudRequest(params: {
     'instrumentoEvaluacion',
     'recursos',
     'adaptacionesDUA',
+    'customFields',
+    'lastGeminiVerdict',
   ]);
 
   if (pathname === '/api/collab/rooms' && method === 'GET') {

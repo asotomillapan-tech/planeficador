@@ -244,6 +244,7 @@ export interface PublicProfileUser {
 export interface PublicProfileData {
   profile: PublicProfileUser;
   publicPlans: LessonPlan[];
+  posts?: FeedPost[];
   friendsCount: number;
   followersCount: number;
   followingCount: number;
@@ -790,8 +791,25 @@ export interface FeedComment {
   createdAt: string;
 }
 
+export interface FeedRepostOrigin {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorHandle?: string;
+  authorRole: string;
+  authorInstitution: string;
+  authorInitials: string;
+  authorColor: string;
+  authorAvatarUrl?: string | null;
+  createdAt: string;
+  commentary: string;
+  topics?: string[];
+  planSnapshot?: LessonPlan | null;
+}
+
 export interface FeedPost {
   id: string;
+  postType?: 'post' | 'plan' | 'repost';
   authorId: string;
   authorName: string;
   authorHandle?: string;
@@ -804,7 +822,12 @@ export interface FeedPost {
   authorIsFollowing?: boolean;
   createdAt: string;
   commentary: string;
-  planSnapshot: LessonPlan;
+  topics?: string[];
+  planSnapshot?: LessonPlan | null;
+  repostOfId?: string | null;
+  repostedPost?: FeedRepostOrigin | null;
+  repostsCount?: number;
+  repostedByMe?: boolean;
   likes: number;
   likedByMe: boolean;
   savedByMe: boolean;
@@ -1126,11 +1149,24 @@ export type RealtimePushEvent =
       post: FeedPost;
     }
   | {
+      type: 'feed:post_deleted';
+      postId: string;
+      repostOfId?: string | null;
+      repostsCount?: number;
+    }
+  | {
       type: 'feed:post_liked';
       postId: string;
       likes: number;
       actorId: string;
       liked: boolean;
+    }
+  | {
+      type: 'feed:post_reposted';
+      postId: string;
+      repostsCount: number;
+      actorId: string;
+      reposted: boolean;
     }
   | {
       type: 'feed:comment_added';

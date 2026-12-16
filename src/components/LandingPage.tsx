@@ -24,6 +24,7 @@ import {
 import { SubscriptionTier, UserRoleMode } from '../types';
 import { CATALOG_ROUTE, PRIVACY_ROUTE, TERMS_ROUTE } from '../utils/routingAndOnboarding';
 import { applyPageSeo } from '../utils/seo';
+import { LandingInteractiveDemo } from './LandingInteractiveDemo';
 
 export interface EnterAppOptions {
   roleMode?: UserRoleMode;
@@ -78,8 +79,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
 
           <nav
             aria-label="Secciones principales"
-            className="hidden md:flex items-center gap-8 text-sm font-medium text-[#4B5563]"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4B5563]"
           >
+            <a href="#demo-interactiva" className="whitespace-nowrap transition-colors hover:text-[#111214]">
+              Probar demo
+            </a>
             <a href="#suite-pro" className="whitespace-nowrap transition-colors hover:text-[#111214]">
               En Cancha
             </a>
@@ -434,7 +438,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               <div className="relative z-10 p-7 sm:p-9 space-y-3">
                 <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-[#E8EE63]">
                   <Timer className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>MODO CLASE EN CANCHA · PRO</span>
+                  <span>MODO CLASE EN CANCHA · ENTRENADOR Y PRO</span>
                 </div>
                 <h3 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
                   Cronómetro por bloques, Tabata con silbato y asistencia en 1 toque
@@ -462,7 +466,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                 <div className="relative z-10 p-6 space-y-2">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-[#E8EE63]">
                     <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>BATERÍA DE PRUEBAS FÍSICAS · PRO</span>
+                    <span>BATERÍA DE PRUEBAS FÍSICAS · ENTRENADOR Y PRO</span>
                   </div>
                   <h3 className="font-display text-xl font-bold">
                     Course Navette, 50m, Salto Largo y evolución anual
@@ -498,6 +502,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
             </div>
           </div>
         </section>
+
+        {/* INTERACTIVE ZERO-LOGIN DEMO */}
+        <LandingInteractiveDemo onEnterApp={onEnterApp} />
 
         {/* BENTO CAPABILITIES */}
         <section id="funcionalidades" className="scroll-mt-24 space-y-6">

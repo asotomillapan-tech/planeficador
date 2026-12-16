@@ -42,6 +42,7 @@ import {
   publicProfilePath,
 } from '../utils/routingAndOnboarding';
 import { applyPageSeo } from '../utils/seo';
+import { FeedPostCard } from './FeedPostCard';
 import { UserAvatar } from './UserAvatar';
 
 interface PublicProfilePageProps {
@@ -70,6 +71,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedPlanId, setExpandedPlanId] = useState<string | null>(null);
+  const [publicTab, setPublicTab] = useState<'posts' | 'plans'>('posts');
   const [copiedLink, setCopiedLink] = useState(false);
   const [clonedPlanId, setClonedPlanId] = useState<string | null>(null);
   const [friendStatus, setFriendStatus] = useState<FriendStatus>(currentFriendStatus);
@@ -102,6 +104,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
       .then((res) => {
         if (!active) return;
         setData(res);
+        setPublicTab((res.posts?.length ?? 0) > 0 ? 'posts' : 'plans');
         if (typeof res.isFollowing === 'boolean') {
           setIsFollowing(res.isFollowing);
         }
@@ -429,13 +432,27 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
               </div>
 
               <div className="mt-6 flex flex-wrap items-center gap-6 border-t border-[#E6E8EE] pt-4 text-xs text-[#525866]">
-                <span className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPublicTab('posts')}
+                  className="hover:text-[#111214] transition-colors"
+                >
+                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                    {data.posts?.length ?? 0}
+                  </strong>{' '}
+                  publicaciones
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPublicTab('plans')}
+                  className="inline-flex items-center gap-1.5 hover:text-[#111214] transition-colors"
+                >
                   <Globe className="h-3.5 w-3.5 text-[#111214]" aria-hidden="true" />
                   <strong className="font-display text-base text-[#111214] tabular-nums">
                     {data.publicPlans.length}
                   </strong>{' '}
                   planificaciones públicas
-                </span>
+                </button>
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-[#111214]" aria-hidden="true" />
                   <strong className="font-display text-base text-[#111214] tabular-nums">
@@ -458,7 +475,57 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
               </div>
             </section>
 
+            {/* Profile Content Switcher: Publicaciones vs Planificaciones */}
+            <div className="flex items-center gap-1 rounded-full bg-[#F4F5F7] p-1 w-fit">
+              <button
+                type="button"
+                onClick={() => setPublicTab('posts')}
+                className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  publicTab === 'posts'
+                    ? 'bg-[#111214] text-white'
+                    : 'text-[#525866] hover:text-[#111214]'
+                }`}
+              >
+                Publicaciones ({data.posts?.length ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPublicTab('plans')}
+                className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  publicTab === 'plans'
+                    ? 'bg-[#111214] text-white'
+                    : 'text-[#525866] hover:text-[#111214]'
+                }`}
+              >
+                Planificaciones públicas ({data.publicPlans.length})
+              </button>
+            </div>
+
+            {/* Public Timeline Posts */}
+            {publicTab === 'posts' && (
+              <section className="space-y-4">
+                {(data.posts?.length ?? 0) === 0 ? (
+                  <div className="rounded-[28px] border border-[#ECEEF2] bg-white p-10 text-center text-sm text-[#6B7280]">
+                    Este usuario aún no ha compartido publicaciones en la comunidad.
+                  </div>
+                ) : (
+                  <div className="rounded-3xl border border-[#ECEEF2] bg-white overflow-hidden divide-y divide-[#ECEEF2]">
+                    {(data.posts ?? []).map((post) => (
+                      <FeedPostCard
+                        key={post.id}
+                        post={post}
+                        currentUserId={currentUser?.id ?? null}
+                        readOnly
+                        onClonePlan={currentUser && !isOwner ? onClonePlan : undefined}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
             {/* Public Lesson Plans */}
+            {publicTab === 'plans' && (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-xl font-bold text-[#111214]">
@@ -574,6 +641,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                 </div>
               )}
             </section>
+            )}
 
             {/* Friends Preview */}
             {data.friendsPreview.length > 0 && (

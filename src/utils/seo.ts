@@ -37,13 +37,18 @@ export function applyPageSeo(options: PageSeoOptions): void {
   upsertMetaTag('name', 'twitter:title', options.title);
   upsertMetaTag('name', 'twitter:description', options.description);
 
-  const canonicalUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}${options.canonicalPath ?? window.location.pathname}`
-      : '';
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const canonicalUrl = origin
+    ? `${origin}${options.canonicalPath ?? window.location.pathname}`
+    : '';
   if (canonicalUrl) {
     upsertCanonical(canonicalUrl);
     upsertMetaTag('property', 'og:url', canonicalUrl);
+  }
+  if (origin) {
+    const ogImageUrl = `${origin}/og-planeficador.jpg`;
+    upsertMetaTag('property', 'og:image', ogImageUrl);
+    upsertMetaTag('name', 'twitter:image', ogImageUrl);
   }
 
   const existingScript = document.head.querySelector('script[data-planeficador-ld="1"]');

@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   CheckCheck,
+  CreditCard,
   UserPlus,
   Users,
   X,
@@ -15,7 +16,9 @@ import type {
   PendingFriendRequestNotification,
   UserNotificationItem,
 } from '../types';
+import type { ClientBillingAlert } from '../utils/billingAlertsLogic';
 import { computeNotificationBadgeCount } from '../utils/notificationLogic';
+import { formatExactCLP } from '../utils/paymentLogic';
 import { UserAvatar } from './UserAvatar';
 
 interface UpcomingReminder {
@@ -34,6 +37,7 @@ interface NotificationsBellProps {
   canUseCalendar: boolean;
   canUseCollaborate: boolean;
   upcomingReminders: UpcomingReminder[];
+  billingAlerts?: ClientBillingAlert[];
   onRespondFriendRequest: (targetUserId: string, action: 'accept' | 'decline') => Promise<void>;
   onRespondCollabInvite: (
     invitationId: string,
@@ -42,6 +46,7 @@ interface NotificationsBellProps {
   ) => Promise<void>;
   onMarkAllRead: () => Promise<void>;
   onOpenCalendar: () => void;
+  onOpenCourseBilling?: (courseId: string) => void;
   onOpenCollaborateRoom: (roomId: string, focusSection?: string) => void;
   onOpenFeed?: () => void;
   onOpenCollection?: (collectionId: string) => void;
@@ -60,10 +65,12 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
   canUseCalendar,
   canUseCollaborate,
   upcomingReminders,
+  billingAlerts = [],
   onRespondFriendRequest,
   onRespondCollabInvite,
   onMarkAllRead,
   onOpenCalendar,
+  onOpenCourseBilling,
   onOpenCollaborateRoom,
   onOpenFeed,
   onOpenCollection,
@@ -71,11 +78,13 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const calendarCount = canUseCalendar ? upcomingReminders.length : 0;
+  const billingCount = billingAlerts.length;
   const totalBadgeCount = computeNotificationBadgeCount({
     pendingFriendRequests,
     pendingCollabInvites,
     recentActivity,
     calendarRemindersCount: calendarCount,
+    billingAlertsCount: billingCount,
   });
 
   const pendingTotal = pendingFriendRequests.length + pendingCollabInvites.length;
@@ -84,6 +93,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
     pendingCollabInvites.length > 0 ||
     pendingFriendRequests.length > 0 ||
     recentActivity.length > 0 ||
+    billingCount > 0 ||
     (canUseCalendar && upcomingReminders.length > 0);
 
   const handleFriendAction = async (userId: string, action: 'accept' | 'decline') => {
@@ -428,6 +438,48 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                         </div>
                         <p className="mt-0.5 font-mono text-[10px] text-[#6B7280]">
                           {event.date} · {event.startTime}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* 4.5 Client Billing Reminders (Entrenador & Pro) */}
+              {billingAlerts.length > 0 && (
+                <section aria-label="Recordatorios de mensualidades" className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                    <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Cobros de clientes ({billingAlerts.length})</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {billingAlerts.slice(0, 5).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenCourseBilling?.(item.courseId);
+                        }}
+                        className="w-full rounded-2xl bg-[#F8F9FB] p-2.5 text-left hover:bg-[#F1F3F6] transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-[#111214] truncate">
+                            {item.studentName}
+                          </p>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                              item.status === 'vencido'
+                                ? 'bg-[#FCEEEC] text-[#B84A47]'
+                                : 'bg-[#FEF3C7] text-[#9A6700]'
+                            }`}
+                          >
+                            {item.status === 'vencido' ? 'Vencido' : 'Pendiente'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-mono text-[10px] text-[#6B7280] tabular-nums">
+                          {item.courseName}
+                          {item.monthlyFeeCLP > 0 ? ` · ${formatExactCLP(item.monthlyFeeCLP)}` : ''}
                         </p>
                       </button>
                     ))}

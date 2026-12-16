@@ -158,9 +158,10 @@ function drawDefaultMonogram(doc: jsPDF, x: number, y: number, darkBanner: boole
 
 function drawPageFooters(doc: jsPDF, subtitle: string, branding?: InstitutionalBranding): void {
   const totalPages = doc.getNumberOfPages();
-  const brandLabel = branding?.institutionName?.trim()
-    ? `${branding.institutionName.trim()} · PlanEFIcador`
-    : 'PlanEFIcador';
+  const hasCustomInstitution = Boolean(branding?.institutionName?.trim());
+  const brandLabel = hasCustomInstitution
+    ? `${branding!.institutionName!.trim()} · PlanEFIcador`
+    : 'Planificado en PlanEFIcador Beta · planeficador.cl';
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     const pageW = doc.internal.pageSize.getWidth();

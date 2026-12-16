@@ -1,0 +1,973 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  History,
+  MessageSquare,
+  Pin,
+  RefreshCw,
+  Reply,
+  Search,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  CollabChatMessage,
+  CollabPlanVersion,
+  CollabPresenceMember,
+  CollabReactionEmoji,
+  CollabRoom,
+  FriendConnection,
+  RealtimeConnectionState,
+  TeacherProfile,
+} from '../types';
+import {
+  MentionCandidate,
+  filterMentionCandidates,
+  findActiveMentionQuery,
+  insertMentionAtCursor,
+} from '../utils/mentionsLogic';
+import {
+  formatTypingUsersLabel,
+  getRemotePresencePeers,
+} from '../utils/realtimeCollabLogic';
+import {
+  ALLOWED_COLLAB_REACTIONS,
+  filterCollabMessages,
+  getDisplayFirstName,
+} from '../utils/socialLogic';
+import { CollabVersionHistoryPanel } from './CollabVersionHistoryPanel';
+import { MentionSuggestionsPopover, MentionText } from './MentionHelpers';
+import { UserAvatar } from './UserAvatar';
+
+export interface CollabFloatingChatDrawerProps {
+  room: CollabRoom;
+  profile: TeacherProfile;
+  friends: FriendConnection[];
+  roomPresence?: CollabPresenceMember[];
+  realtimeStatus?: RealtimeConnectionState;
+  roomVersions?: CollabPlanVersion[];
+  roomVersionsLoading?: boolean;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onJumpToSection?: (sectionTag: string) => void;
+  onSendMessage: (
+    roomId: string,
+    text: string,
+    sectionTag?: string,
+    replyTo?: { id: string; author: string; snippet: string } | null
+  ) => void;
+  onTogglePinMessage?: (roomId: string, messageId: string) => void;
+  onToggleReactMessage?: (
+    roomId: string,
+    messageId: string,
+    emoji: CollabReactionEmoji
+  ) => void;
+  onDeleteMessage?: (roomId: string, messageId: string) => void;
+  onSyncRoom?: (roomId: string, options?: { skipPlanOverwrite?: boolean }) => Promise<void>;
+  onTypingChange?: (roomId: string, isTyping: boolean) => void;
+  onSaveVersionCheckpoint?: (roomId: string, label: string) => Promise<void>;
+  onRestoreVersion?: (roomId: string, versionId: string) => Promise<void>;
+}
+
+const CHAT_SECTIONS = ['General', 'Inicio', 'Desarrollo', 'Cierre', 'Evaluación'] as const;
+
+const CHAT_FILTER_OPTIONS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'pinned', label: 'Fijados' },
+  { id: 'Inicio', label: 'Inicio' },
+  { id: 'Desarrollo', label: 'Desarrollo' },
+  { id: 'Cierre', label: 'Cierre' },
+  { id: 'Evaluación', label: 'Evaluación' },
+] as const;
+
+const QUICK_PROMPTS = [
+  '¿Ajustamos el tiempo de este bloque?',
+  'Sumemos una variante DUA aquí',
+  'Acuerdo confirmado',
+];
+
+const JUMPABLE_SECTIONS = new Set([
+  'objetivoclase',
+  'objetivo',
+  'inicio',
+  'desarrollo',
+  'cierre',
+  'evaluacion',
+  'evaluación',
+  'adaptacionesdua',
+  'dua',
+]);
+
+export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> = ({
+  room,
+  profile,
+  friends,
+  roomPresence = [],
+  realtimeStatus = 'connected',
+  roomVersions = [],
+  roomVersionsLoading = false,
+  isOpen: controlledOpen,
+  onOpenChange,
+  onJumpToSection,
+  onSendMessage,
+  onTogglePinMessage,
+  onToggleReactMessage,
+  onDeleteMessage,
+  onSyncRoom,
+  onTypingChange,
+  onSaveVersionCheckpoint,
+  onRestoreVersion,
+}) => {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) {
+      setInternalOpen(next);
+    }
+    onOpenChange?.(next);
+  };
+
+  const [activeTab, setActiveTab] = useState<'chat' | 'history'>('chat');
+  const [chatText, setChatText] = useState('');
+  const [chatCursorPos, setChatCursorPos] = useState(0);
+  const [chatMentionIdx, setChatMentionIdx] = useState(0);
+  const [chatTag, setChatTag] = useState<string>('General');
+  const [chatFilter, setChatFilter] = useState<string>('all');
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [replyingTo, setReplyingTo] = useState<CollabChatMessage | null>(null);
+  const [syncingChat, setSyncingChat] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const chatStreamRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastRoomIdRef = useRef(room.id);
+  const seenMsgCountRef = useRef(room.messages.length);
+  const typingActiveRef = useRef(false);
+  const typingTimeoutRef = useRef<number | null>(null);
+
+  const remotePeers = useMemo(
+    () => getRemotePresencePeers(roomPresence, profile.id),
+    [roomPresence, profile.id]
+  );
+
+  const typingLabel = useMemo(
+    () => formatTypingUsersLabel(remotePeers.filter((p) => p.isTyping)),
+    [remotePeers]
+  );
+
+  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
+    const byId = new Map<string, MentionCandidate>();
+    for (const f of friends) {
+      if (f.status === 'connected' && room.collaboratorIds.includes(f.id)) {
+        byId.set(f.id, {
+          id: f.id,
+          name: f.name,
+          handle: f.handle,
+          avatarInitials: f.avatarInitials,
+          avatarColor: f.avatarColor,
+          avatarUrl: f.avatarUrl,
+        });
+      }
+    }
+    for (const peer of remotePeers) {
+      if (!byId.has(peer.userId)) {
+        const fallbackHandle = `@${peer.name
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '')}`;
+        byId.set(peer.userId, {
+          id: peer.userId,
+          name: peer.name,
+          handle: fallbackHandle,
+          avatarInitials: peer.initials,
+          avatarColor: peer.color,
+          avatarUrl: peer.avatarUrl,
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [friends, room.collaboratorIds, remotePeers]);
+
+  const activeChatMention = useMemo(
+    () => findActiveMentionQuery(chatText, chatCursorPos),
+    [chatText, chatCursorPos]
+  );
+
+  const filteredChatMentions = useMemo(() => {
+    if (!activeChatMention) return [];
+    return filterMentionCandidates(mentionCandidates, activeChatMention.query);
+  }, [activeChatMention, mentionCandidates]);
+
+  const pinnedMessages = useMemo(
+    () => room.messages.filter((m) => m.isPinned),
+    [room.messages]
+  );
+
+  const filteredMessages = useMemo(
+    () => filterCollabMessages(room.messages, chatFilter, chatSearchQuery),
+    [room.messages, chatFilter, chatSearchQuery]
+  );
+
+  // Reset unread count when switching rooms or opening drawer
+  useEffect(() => {
+    if (lastRoomIdRef.current !== room.id) {
+      lastRoomIdRef.current = room.id;
+      seenMsgCountRef.current = room.messages.length;
+      setUnreadCount(0);
+      setReplyingTo(null);
+      setChatFilter('all');
+      setChatSearchQuery('');
+      return;
+    }
+
+    if (isOpen && activeTab === 'chat') {
+      seenMsgCountRef.current = room.messages.length;
+      setUnreadCount(0);
+    } else if (room.messages.length > seenMsgCountRef.current) {
+      const diff = room.messages.length - seenMsgCountRef.current;
+      const latestMsg = room.messages[room.messages.length - 1];
+      if (latestMsg && latestMsg.senderId !== profile.id) {
+        setUnreadCount(diff);
+      } else {
+        seenMsgCountRef.current = room.messages.length;
+      }
+    }
+  }, [room.id, room.messages, isOpen, activeTab, profile.id]);
+
+  // Auto-scroll to newest messages when chat drawer is open
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'chat') return;
+    if (chatStreamRef.current) {
+      chatStreamRef.current.scrollTop = chatStreamRef.current.scrollHeight;
+    }
+  }, [room.messages.length, isOpen, activeTab]);
+
+  // Escape key closes drawer when open
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && document.activeElement !== chatInputRef.current) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
+  const emitTypingStop = () => {
+    if (typingTimeoutRef.current !== null) {
+      window.clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    if (typingActiveRef.current) {
+      typingActiveRef.current = false;
+      onTypingChange?.(room.id, false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current !== null) {
+        window.clearTimeout(typingTimeoutRef.current);
+      }
+      if (typingActiveRef.current) {
+        typingActiveRef.current = false;
+        onTypingChange?.(room.id, false);
+      }
+    };
+  }, [room.id, onTypingChange]);
+
+  const handleChatTextChange = (nextValue: string) => {
+    setChatText(nextValue);
+    if (!onTypingChange) return;
+    if (!nextValue.trim()) {
+      emitTypingStop();
+      return;
+    }
+    if (!typingActiveRef.current) {
+      typingActiveRef.current = true;
+      onTypingChange(room.id, true);
+    }
+    if (typingTimeoutRef.current !== null) {
+      window.clearTimeout(typingTimeoutRef.current);
+    }
+    typingTimeoutRef.current = window.setTimeout(() => {
+      typingActiveRef.current = false;
+      typingTimeoutRef.current = null;
+      onTypingChange(room.id, false);
+    }, 2400);
+  };
+
+  const handleSelectChatMention = (candidate: MentionCandidate) => {
+    if (!activeChatMention) return;
+    const result = insertMentionAtCursor(
+      chatText,
+      activeChatMention.startIndex,
+      activeChatMention.endIndex,
+      candidate.handle
+    );
+    handleChatTextChange(result.nextText);
+    setChatCursorPos(result.nextCursor);
+    setChatMentionIdx(0);
+    window.requestAnimationFrame(() => {
+      if (chatInputRef.current) {
+        chatInputRef.current.focus();
+        chatInputRef.current.setSelectionRange(result.nextCursor, result.nextCursor);
+      }
+    });
+  };
+
+  const handleSendChat = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!chatText.trim()) return;
+    emitTypingStop();
+    onSendMessage(
+      room.id,
+      chatText.trim(),
+      chatTag,
+      replyingTo
+        ? {
+            id: replyingTo.id,
+            author: replyingTo.senderName,
+            snippet: replyingTo.text.slice(0, 120),
+          }
+        : null
+    );
+    setChatText('');
+    setReplyingTo(null);
+    setChatFilter('all');
+  };
+
+  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (filteredChatMentions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setChatMentionIdx((prev) => (prev + 1) % filteredChatMentions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setChatMentionIdx(
+          (prev) => (prev - 1 + filteredChatMentions.length) % filteredChatMentions.length
+        );
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        handleSelectChatMention(filteredChatMentions[chatMentionIdx] || filteredChatMentions[0]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setChatCursorPos(0);
+        return;
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendChat();
+    }
+  };
+
+  const handleManualSync = async () => {
+    if (!onSyncRoom || syncingChat) return;
+    setSyncingChat(true);
+    try {
+      await onSyncRoom(room.id, { skipPlanOverwrite: false });
+    } finally {
+      setSyncingChat(false);
+    }
+  };
+
+  return (
+    <>
+      {/* Collapsed Floating Trigger Button */}
+      {!isOpen && (
+        <button
+          type="button"
+          data-testid="collab-floating-chat-trigger"
+          onClick={() => setOpen(true)}
+          aria-label="Abrir chat del equipo colaborativo"
+          className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-40 inline-flex min-h-[46px] items-center gap-2.5 rounded-full bg-[#111214] pl-4 pr-4 py-2.5 text-xs font-semibold text-white shadow-[0_14px_34px_-8px_rgba(17,18,20,0.45)] hover:bg-[#24262C] transition-all"
+        >
+          <MessageSquare className="h-4 w-4 text-[#E8EE63] shrink-0" aria-hidden="true" />
+          <span className="whitespace-nowrap">Chat equipo</span>
+          {remotePeers.length > 0 && (
+            <span className="hidden sm:inline-flex -space-x-1.5">
+              {remotePeers.slice(0, 2).map((peer) => (
+                <span key={peer.userId} className="inline-flex rounded-full ring-2 ring-[#111214]">
+                  <UserAvatar
+                    name={peer.name}
+                    initials={peer.initials}
+                    color={peer.color}
+                    avatarUrl={peer.avatarUrl}
+                    size="xs"
+                  />
+                </span>
+              ))}
+            </span>
+          )}
+          {unreadCount > 0 ? (
+            <span
+              data-testid="collab-floating-chat-unread"
+              className="rounded-full bg-[#E8EE63] px-2 py-0.5 font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+            >
+              +{unreadCount}
+            </span>
+          ) : (
+            <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+              {room.messages.length}
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Open Floating Collapsible Team Chat & History Drawer */}
+      {isOpen && (
+        <aside
+          role="dialog"
+          aria-label={`Chat colaborativo de ${room.title}`}
+          data-testid="collab-floating-chat-drawer"
+          className="fixed bottom-20 right-3 sm:right-4 lg:bottom-6 lg:right-6 z-50 flex w-[min(calc(100vw-1.5rem),420px)] h-[min(74vh,640px)] flex-col overflow-hidden rounded-[26px] border border-[#DCE0E8] bg-[#F6F7F9] shadow-[0_24px_64px_-16px_rgba(17,18,20,0.32)]"
+        >
+          {/* Drawer Top Bar */}
+          <div className="border-b border-[#E6E8EE] bg-white px-4 pt-3 pb-2.5 space-y-2.5 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="h-4 w-4 text-[#111214] shrink-0" aria-hidden="true" />
+                  <h3 className="font-display text-sm font-bold text-[#111214] truncate">
+                    {room.title}
+                  </h3>
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#6B7280]">
+                  <span>{room.collaboratorIds.length + 1} integrantes</span>
+                  {remotePeers.length > 0 && (
+                    <span className="font-semibold text-[#111214]">
+                      · {remotePeers.length} en línea
+                    </span>
+                  )}
+                  {realtimeStatus === 'reconnecting' && (
+                    <span className="font-semibold text-[#92400E]">· Reconectando...</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {activeTab === 'chat' && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Buscar mensajes en el chat"
+                      onClick={() => {
+                        setChatSearchOpen((prev) => !prev);
+                        if (chatSearchOpen) setChatSearchQuery('');
+                      }}
+                      className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                        chatSearchOpen || chatSearchQuery
+                          ? 'bg-[#111214] text-white'
+                          : 'text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214]'
+                      }`}
+                    >
+                      <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    {onSyncRoom && (
+                      <button
+                        type="button"
+                        aria-label="Sincronizar chat ahora"
+                        title="Sincronizar mensajes"
+                        disabled={syncingChat}
+                        onClick={() => void handleManualSync()}
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214] disabled:opacity-50 transition-colors"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${syncingChat ? 'animate-spin' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  type="button"
+                  data-testid="collab-floating-chat-close"
+                  aria-label="Cerrar chat del equipo"
+                  onClick={() => setOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F5F7] text-[#111214] hover:bg-[#E5E7EB] transition-colors"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* Chat vs Historial Switcher */}
+            <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
+              <button
+                type="button"
+                data-testid="collab-drawer-tab-chat"
+                onClick={() => setActiveTab('chat')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                  activeTab === 'chat'
+                    ? 'bg-[#111214] text-white'
+                    : 'text-[#525866] hover:text-[#111214]'
+                }`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Chat</span>
+                <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                  {room.messages.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="collab-drawer-tab-history"
+                onClick={() => setActiveTab('history')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                  activeTab === 'history'
+                    ? 'bg-[#111214] text-white'
+                    : 'text-[#525866] hover:text-[#111214]'
+                }`}
+              >
+                <History className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Historial</span>
+                {roomVersions.length > 0 && (
+                  <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                    {roomVersions.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {activeTab === 'chat' && chatSearchOpen && (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8E929B]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={chatSearchQuery}
+                  onChange={(e) => setChatSearchQuery(e.target.value)}
+                  placeholder="Buscar acuerdos, bloque o autor..."
+                  className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F9] pl-8 pr-3 py-1.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+
+            {activeTab === 'chat' && (
+              <div className="flex flex-wrap items-center gap-1">
+                {CHAT_FILTER_OPTIONS.map((opt) => {
+                  const active = chatFilter === opt.id;
+                  const count = opt.id === 'pinned' ? pinnedMessages.length : null;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setChatFilter(opt.id)}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#111214] text-white'
+                          : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
+                      }`}
+                    >
+                      {opt.id === 'pinned' && <Pin className="h-2.5 w-2.5" aria-hidden="true" />}
+                      <span>{opt.label}</span>
+                      {count !== null && count > 0 && (
+                        <span
+                          className={`font-mono text-[9px] tabular-nums ${
+                            active ? 'text-[#E8EE63]' : 'text-[#111214]'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {activeTab === 'history' ? (
+            <div className="flex-1 overflow-y-auto p-4">
+              <CollabVersionHistoryPanel
+                versions={roomVersions}
+                currentPlan={room.plan}
+                loading={roomVersionsLoading}
+                onSaveCheckpoint={(label) =>
+                  onSaveVersionCheckpoint
+                    ? onSaveVersionCheckpoint(room.id, label)
+                    : Promise.resolve()
+                }
+                onRestoreVersion={(verId) =>
+                  onRestoreVersion ? onRestoreVersion(room.id, verId) : Promise.resolve()
+                }
+              />
+            </div>
+          ) : (
+            <>
+              {/* Pinned Agreements Banner */}
+              {pinnedMessages.length > 0 && chatFilter !== 'pinned' && (
+                <div className="border-b border-[#E6E8EE] bg-[#F9FBD8] px-4 py-2 flex items-start justify-between gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setChatFilter('pinned')}
+                    className="flex items-start gap-2 text-left min-w-0 group"
+                  >
+                    <Pin className="h-3.5 w-3.5 mt-0.5 text-[#5C5E12] shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-[#5C5E12]">
+                        Acuerdo fijado ({pinnedMessages.length})
+                      </p>
+                      <p className="text-xs font-medium text-[#111214] truncate group-hover:underline">
+                        {pinnedMessages[pinnedMessages.length - 1].text}
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChatFilter('pinned')}
+                    className="text-[10px] font-bold text-[#111214] hover:underline shrink-0 pt-0.5"
+                  >
+                    Ver
+                  </button>
+                </div>
+              )}
+
+              {/* Messages Stream */}
+              <div ref={chatStreamRef} className="flex-1 overflow-y-auto p-3.5 space-y-3">
+                {filteredMessages.length === 0 ? (
+                  <div className="py-10 text-center space-y-2">
+                    <p className="text-xs font-medium text-[#525866]">
+                      {room.messages.length === 0
+                        ? 'Escribe el primer mensaje para coordinar esta planificación con tu equipo.'
+                        : 'No hay mensajes que coincidan con este filtro.'}
+                    </p>
+                    {room.messages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatFilter('all');
+                          setChatSearchQuery('');
+                        }}
+                        className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#111214] border border-[#E5E7EB]"
+                      >
+                        Mostrar todos
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  filteredMessages.map((msg) => {
+                    const isMine = msg.senderId === profile.id;
+                    const reactionEntries = Object.entries(msg.reactions || {}).filter(
+                      ([, ids]) => Array.isArray(ids) && ids.length > 0
+                    );
+                    const canJumpToField = Boolean(
+                      onJumpToSection &&
+                        msg.sectionTag &&
+                        JUMPABLE_SECTIONS.has(msg.sectionTag.toLowerCase())
+                    );
+
+                    return (
+                      <div
+                        key={msg.id}
+                        data-testid="collab-chat-message"
+                        className={`group flex items-end gap-2 ${isMine ? 'flex-row-reverse' : ''}`}
+                      >
+                        <UserAvatar
+                          name={msg.senderName}
+                          initials={msg.senderInitials}
+                          color={msg.senderColor}
+                          avatarUrl={msg.senderAvatarUrl || (isMine ? profile.avatarUrl : undefined)}
+                          size="xs"
+                        />
+                        <div className={`max-w-[85%] space-y-1 ${isMine ? 'items-end' : 'items-start'}`}>
+                          <div
+                            className={`rounded-2xl px-3.5 py-2.5 text-xs ${
+                              isMine
+                                ? 'bg-[#111214] text-white'
+                                : 'bg-white text-[#111214] border border-[#ECEEF2]'
+                            } ${msg.isPinned ? 'ring-2 ring-[#E8EE63]' : ''}`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={`text-[10px] font-bold ${
+                                    isMine ? 'text-[#E8EE63]' : 'text-[#525866]'
+                                  }`}
+                                >
+                                  {isMine ? 'Tú' : getDisplayFirstName(msg.senderName)}
+                                </span>
+                                {msg.sectionTag && (
+                                  <button
+                                    type="button"
+                                    disabled={!canJumpToField}
+                                    onClick={() => canJumpToField && onJumpToSection?.(msg.sectionTag!)}
+                                    title={
+                                      canJumpToField
+                                        ? `Ir al bloque ${msg.sectionTag} en el planificador`
+                                        : msg.sectionTag
+                                    }
+                                    className={`rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${
+                                      isMine
+                                        ? 'bg-white/15 text-[#E8EE63] hover:bg-white/25'
+                                        : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#E8EE63]'
+                                    }`}
+                                  >
+                                    #{msg.sectionTag}
+                                  </button>
+                                )}
+                                {msg.isPinned && (
+                                  <Pin
+                                    className={`h-3 w-3 shrink-0 ${
+                                      isMine ? 'text-[#E8EE63]' : 'text-[#5C5E12]'
+                                    }`}
+                                    aria-label="Acuerdo fijado"
+                                  />
+                                )}
+                              </div>
+                              <span
+                                className={`text-[10px] shrink-0 ${
+                                  isMine ? 'text-white/60' : 'text-[#8E929B]'
+                                }`}
+                              >
+                                {msg.createdAt}
+                              </span>
+                            </div>
+
+                            {msg.replyToSnippet && (
+                              <div
+                                className={`mb-1.5 rounded-xl border-l-2 px-2.5 py-1 text-[11px] ${
+                                  isMine
+                                    ? 'border-[#E8EE63] bg-white/10 text-white/80'
+                                    : 'border-[#111214] bg-[#F6F7F9] text-[#525866]'
+                                }`}
+                              >
+                                <p className="text-[10px] font-bold">
+                                  {msg.replyToAuthor ? getDisplayFirstName(msg.replyToAuthor) : 'Respuesta'}
+                                </p>
+                                <p className="line-clamp-2">{msg.replyToSnippet}</p>
+                              </div>
+                            )}
+
+                            <p className="leading-relaxed whitespace-pre-line break-words">
+                              <MentionText text={msg.text} onDarkBg={isMine} />
+                            </p>
+
+                            {reactionEntries.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {reactionEntries.map(([emoji, userIds]) => {
+                                  const reacted = userIds.includes(profile.id);
+                                  return (
+                                    <button
+                                      key={emoji}
+                                      type="button"
+                                      disabled={!onToggleReactMessage || msg.id.startsWith('tmp-')}
+                                      onClick={() =>
+                                        onToggleReactMessage?.(
+                                          room.id,
+                                          msg.id,
+                                          emoji as CollabReactionEmoji
+                                        )
+                                      }
+                                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                        reacted
+                                          ? 'bg-[#E8EE63] text-[#111214]'
+                                          : isMine
+                                          ? 'bg-white/15 text-white hover:bg-white/25'
+                                          : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
+                                      }`}
+                                    >
+                                      <span>{emoji}</span>
+                                      <span className="font-mono tabular-nums">{userIds.length}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          {!msg.id.startsWith('tmp-') && (
+                            <div
+                              className={`flex flex-wrap items-center gap-1 px-1 ${
+                                isMine ? 'justify-end' : 'justify-start'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                aria-label="Responder mensaje"
+                                onClick={() => {
+                                  setReplyingTo(msg);
+                                  chatInputRef.current?.focus();
+                                }}
+                                className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium text-[#6B7280] hover:bg-white hover:text-[#111214] transition-colors"
+                              >
+                                <Reply className="h-3 w-3" aria-hidden="true" />
+                                <span>Responder</span>
+                              </button>
+
+                              {onTogglePinMessage && (
+                                <button
+                                  type="button"
+                                  aria-label={msg.isPinned ? 'Desfijar acuerdo' : 'Fijar acuerdo'}
+                                  onClick={() => onTogglePinMessage(room.id, msg.id)}
+                                  className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                    msg.isPinned
+                                      ? 'bg-[#F9FBD8] text-[#5C5E12]'
+                                      : 'text-[#6B7280] hover:bg-white hover:text-[#111214]'
+                                  }`}
+                                >
+                                  <Pin className="h-3 w-3" aria-hidden="true" />
+                                  <span>{msg.isPinned ? 'Fijado' : 'Fijar'}</span>
+                                </button>
+                              )}
+
+                              {onToggleReactMessage && (
+                                <div className="inline-flex items-center gap-0.5">
+                                  {ALLOWED_COLLAB_REACTIONS.map((emoji) => (
+                                    <button
+                                      key={emoji}
+                                      type="button"
+                                      aria-label={`Reaccionar con ${emoji}`}
+                                      onClick={() => onToggleReactMessage(room.id, msg.id, emoji)}
+                                      className="rounded-full px-1 py-0.5 text-[11px] opacity-70 hover:opacity-100 hover:bg-white transition-all"
+                                    >
+                                      {emoji}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {isMine && onDeleteMessage && (
+                                <button
+                                  type="button"
+                                  aria-label="Eliminar mi mensaje"
+                                  onClick={() => onDeleteMessage(room.id, msg.id)}
+                                  className="inline-flex items-center rounded-full p-1 text-[#8E929B] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                                >
+                                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Composer */}
+              <form
+                onSubmit={handleSendChat}
+                className="border-t border-[#E6E8EE] bg-white p-3 space-y-2 shrink-0"
+              >
+                {replyingTo && (
+                  <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] border-l-2 border-[#111214] px-3 py-1.5 text-[11px]">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#111214]">
+                        Respondiendo a {getDisplayFirstName(replyingTo.senderName)}
+                      </p>
+                      <p className="text-[#6B7280] truncate">{replyingTo.text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Cancelar respuesta"
+                      onClick={() => setReplyingTo(null)}
+                      className="rounded-full p-1 text-[#6B7280] hover:bg-black/5 hover:text-[#111214] shrink-0"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1">
+                  {CHAT_SECTIONS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => setChatTag(sec)}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                        chatTag === sec
+                          ? 'bg-[#E8EE63] text-[#111214]'
+                          : 'bg-[#F4F5F7] text-[#6B7280] hover:text-[#111214]'
+                      }`}
+                    >
+                      {sec}
+                    </button>
+                  ))}
+                </div>
+
+                {!chatText.trim() && (
+                  <div className="flex flex-wrap gap-1">
+                    {QUICK_PROMPTS.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={() => {
+                          setChatText(prompt);
+                          chatInputRef.current?.focus();
+                        }}
+                        className="rounded-full border border-[#ECEEF2] bg-[#FAFBFD] px-2.5 py-0.5 text-[10px] text-[#525866] hover:border-[#111214] hover:text-[#111214] transition-colors"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {typingLabel && (
+                  <p
+                    data-testid="collab-typing-indicator"
+                    className="text-[11px] font-medium text-[#503BB0]"
+                  >
+                    {typingLabel}
+                  </p>
+                )}
+
+                <div className="relative flex items-end gap-2">
+                  {filteredChatMentions.length > 0 && (
+                    <MentionSuggestionsPopover
+                      candidates={filteredChatMentions}
+                      activeIndex={chatMentionIdx}
+                      onSelect={handleSelectChatMention}
+                    />
+                  )}
+                  <label htmlFor="collab-floating-chat-input" className="sr-only">
+                    Mensaje al equipo
+                  </label>
+                  <textarea
+                    ref={chatInputRef}
+                    id="collab-floating-chat-input"
+                    rows={1}
+                    value={chatText}
+                    onChange={(e) => {
+                      handleChatTextChange(e.target.value);
+                      setChatCursorPos(e.target.selectionStart ?? e.target.value.length);
+                      setChatMentionIdx(0);
+                    }}
+                    onKeyUp={(e) => setChatCursorPos(e.currentTarget.selectionStart ?? chatText.length)}
+                    onBlur={emitTypingStop}
+                    onKeyDown={handleComposerKeyDown}
+                    placeholder="Escribe un acuerdo o @colega... (Enter envía)"
+                    className="flex-1 resize-none rounded-2xl border border-[#E5E7EB] bg-[#F6F7F9] px-3.5 py-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none max-h-24"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Enviar mensaje"
+                    disabled={!chatText.trim()}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111214] text-white hover:bg-[#26282E] disabled:opacity-40 transition-colors"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+        </aside>
+      )}
+    </>
+  );
+};

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
+  AlignLeft,
   Award,
   BookMarked,
   Check,
@@ -11,19 +12,25 @@ import {
   Cpu,
   Download,
   Dumbbell,
+  Eye,
   FileSpreadsheet,
+  FolderPlus,
   Layers,
   Lightbulb,
   Loader2,
   Lock,
+  MessageSquare,
+  MessageSquareText,
   Plus,
   Radio,
   RotateCcw,
   Save,
+  Share2,
   ShieldCheck,
   Sparkles,
   Timer,
   Trash2,
+  UserPlus,
   Users,
   Wand2,
   X,
@@ -38,9 +45,17 @@ import {
   AiTokenUsageSummary,
   AnnualUnit,
   AppContextMode,
+  CollabInvitation,
+  CollabPlanVersion,
+  CollabPresenceMember,
+  CollabReactionEmoji,
+  CollabRoom,
+  CollabSectionComment,
+  CollabSectionKey,
   Course,
   CurriculumSubject,
   EducationLevel,
+  FriendConnection,
   GeminiCorrectionResult,
   GeminiRealtimeResult,
   GeminiRealtimeTip,
@@ -50,7 +65,9 @@ import {
   LessonPlan,
   PlanStatus,
   PlanTemplate,
+  RealtimeConnectionState,
   SubscriptionTier,
+  TeacherProfile,
   UserRoleMode,
 } from '../types';
 import {
@@ -62,6 +79,9 @@ import { trackProductEvent } from '../services/workspaceCloudClient';
 import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
 import { RubricGeneratorModal } from './RubricGeneratorModal';
 import { ExerciseBankModal } from './ExerciseBankModal';
+import { CollabFloatingChatDrawer } from './CollabFloatingChatDrawer';
+import { CollabSectionCommentsDrawer } from './CollabSectionCommentsDrawer';
+import { UserAvatar } from './UserAvatar';
 import type { ExerciseBankItem, ExerciseBlockTarget } from '../data/exerciseBank';
 import {
   evaluatePlanChecklist,
@@ -79,10 +99,77 @@ import {
   LocalPedagogicalSuggestion,
   resolveEffectiveBlockMinutes,
 } from '../utils/localPedagogicalEngine';
+import { formatPlanFieldText } from '../utils/planTextFormatter';
+import { countOpenCommentsBySection } from '../utils/collabEnhancementsLogic';
+import { MentionCandidate } from '../utils/mentionsLogic';
+import { getRemotePresencePeers } from '../utils/realtimeCollabLogic';
+import { getDisplayFirstName } from '../utils/socialLogic';
 import { formatTokenCount } from '../utils/aiTokenBudget';
 import { exportPlansToExcel, exportPlanToPDF } from '../utils/exporters';
 import { getPlanCapabilities } from '../utils/subscriptionLogic';
 import { getTodayISO } from '../utils/storage';
+
+export interface PlannerCollaborationProps {
+  canUseCollaborate: boolean;
+  profile: TeacherProfile;
+  friends: FriendConnection[];
+  rooms: CollabRoom[];
+  activeRoom: CollabRoom | null;
+  pendingCollabInvites?: CollabInvitation[];
+  outgoingCollabInvites?: CollabInvitation[];
+  roomPresence?: CollabPresenceMember[];
+  realtimeStatus?: RealtimeConnectionState;
+  roomVersions?: CollabPlanVersion[];
+  roomVersionsLoading?: boolean;
+  roomSectionComments?: CollabSectionComment[];
+  focusSectionSignal?: string | null;
+  onClearFocusSectionSignal?: () => void;
+  onStartCollabFromPlan?: (plan: LessonPlan, collaboratorIds: string[]) => void;
+  onSelectCollabRoom?: (roomId: string) => void;
+  onExitCollabMode?: () => void;
+  onUpdateRoomPlan: (
+    roomId: string,
+    updatedPlan: LessonPlan,
+    sectionChanged: string,
+    changedFields?: Partial<LessonPlan>,
+    options?: { createSnapshot?: boolean; snapshotLabel?: string }
+  ) => void;
+  onSaveVersionCheckpoint?: (roomId: string, label: string) => Promise<void>;
+  onRestoreVersion?: (roomId: string, versionId: string) => Promise<void>;
+  onAddSectionComment?: (roomId: string, sectionKey: CollabSectionKey, text: string) => Promise<void>;
+  onToggleResolveSectionComment?: (
+    roomId: string,
+    commentId: string,
+    nextResolved: boolean
+  ) => Promise<void>;
+  onDeleteSectionComment?: (roomId: string, commentId: string) => Promise<void>;
+  onToggleRoomMember: (roomId: string, friendId: string) => void;
+  onInviteToRoom?: (roomId: string, friendId: string) => Promise<void>;
+  onRespondCollabInvite?: (
+    invitationId: string,
+    action: 'accept' | 'decline',
+    options?: { openRoom?: boolean }
+  ) => Promise<void>;
+  onSendMessage: (
+    roomId: string,
+    text: string,
+    sectionTag?: string,
+    replyTo?: { id: string; author: string; snippet: string } | null
+  ) => void;
+  onTogglePinMessage?: (roomId: string, messageId: string) => void;
+  onToggleReactMessage?: (
+    roomId: string,
+    messageId: string,
+    emoji: CollabReactionEmoji
+  ) => void;
+  onDeleteMessage?: (roomId: string, messageId: string) => void;
+  onSyncRoom?: (roomId: string, options?: { skipPlanOverwrite?: boolean }) => Promise<void>;
+  onJoinPresenceRoom?: (roomId: string | null) => void;
+  onFocusField?: (roomId: string, field: string | null) => void;
+  onTypingChange?: (roomId: string, isTyping: boolean) => void;
+  onSaveCopyToLibrary?: (plan: LessonPlan) => void;
+  hideExitToPersonal?: boolean;
+}
 
 interface PlannerViewProps {
   activePlan: LessonPlan;
@@ -92,6 +179,7 @@ interface PlannerViewProps {
   roleMode: UserRoleMode;
   subscriptionTier: SubscriptionTier;
   institutionalBranding?: InstitutionalBranding;
+  collaboration?: PlannerCollaborationProps;
   onSavePlan: (plan: LessonPlan) => void;
   onCreateNewPlan: (templateId?: string) => void;
   onSaveTemplate: (template: PlanTemplate) => void;
@@ -101,6 +189,43 @@ interface PlannerViewProps {
   onNotify?: (tone: 'success' | 'info' | 'error', message: string) => void;
 }
 
+const PLAN_SECTION_TO_DOM_ID: Record<string, string> = {
+  objetivoclase: 'plan-objetivo-clase',
+  objetivo: 'plan-objetivo-clase',
+  inicio: 'plan-inicio',
+  desarrollo: 'plan-desarrollo',
+  cierre: 'plan-cierre',
+  evaluacion: 'plan-evaluacion',
+  evaluación: 'plan-evaluacion',
+  adaptacionesdua: 'plan-dua',
+  dua: 'plan-dua',
+};
+
+const FIELD_LABEL_BY_KEY: Partial<Record<keyof LessonPlan, string>> = {
+  title: 'Título',
+  unidad: 'Unidad',
+  level: 'Nivel',
+  subject: 'Asignatura',
+  oaCodes: 'OA',
+  oaText: 'Descripción OA',
+  studentCount: 'Estudiantes',
+  durationMinutes: 'Duración',
+  inicioMinutes: 'Minutos Inicio',
+  desarrolloMinutes: 'Minutos Desarrollo',
+  cierreMinutes: 'Minutos Cierre',
+  objetivoClase: 'Objetivo de la clase',
+  aptitudesHabilidades: 'Habilidades',
+  actitudes: 'Actitudes',
+  inicio: 'Inicio',
+  desarrollo: 'Desarrollo',
+  cierre: 'Cierre',
+  evaluacion: 'Evaluación',
+  instrumentoEvaluacion: 'Instrumento',
+  recursos: 'Recursos',
+  adaptacionesDUA: 'DUA',
+  customFields: 'Secciones personalizadas',
+};
+
 export const PlannerView: React.FC<PlannerViewProps> = ({
   activePlan,
   courses,
@@ -109,6 +234,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   roleMode,
   subscriptionTier,
   institutionalBranding,
+  collaboration,
   onSavePlan,
   onCreateNewPlan,
   onSaveTemplate,
@@ -117,9 +243,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onLaunchLiveCourtMode,
   onNotify,
 }) => {
-  const [draft, setDraft] = useState<LessonPlan>(activePlan);
+  const activeCollabRoom = collaboration?.activeRoom ?? null;
+  const isCollaborating = Boolean(activeCollabRoom);
+
+  const [draft, setDraft] = useState<LessonPlan>(activeCollabRoom ? activeCollabRoom.plan : activePlan);
   const [saveMessage, setSaveMessage] = useState('');
   const [validationError, setValidationError] = useState('');
+
+  // Unified Collaboration UI state inside conventional Planner
+  const [showCollabPanel, setShowCollabPanel] = useState(false);
+  const [selectedInviteFriends, setSelectedInviteFriends] = useState<string[]>([]);
+  const [floatingChatOpen, setFloatingChatOpen] = useState(false);
+  const [openCommentSection, setOpenCommentSection] = useState<CollabSectionKey | null>(null);
+  const [highlightedFieldId, setHighlightedFieldId] = useState<string | null>(null);
+  const [undoingVersion, setUndoingVersion] = useState(false);
+  const [copiedToLibToast, setCopiedToLibToast] = useState(false);
+  const [expandedLocalPreviewId, setExpandedLocalPreviewId] = useState<string | null>(null);
 
   // Custom template, exercise bank, rubric & portfolio modals
   const [showTemplateModal, setShowTemplateModal] = useState(false);
@@ -161,8 +300,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const realtimeAbortRef = useRef<AbortController | null>(null);
   const draftRef = useRef<LessonPlan>(draft);
   draftRef.current = draft;
+  const focusedCollabFieldRef = useRef<keyof LessonPlan | null>(null);
+  const prevCollabRoomIdRef = useRef<string | null>(activeCollabRoom?.id ?? null);
 
+  // Sync draft when personal plan changes (only when NOT editing a collaborative room)
   useEffect(() => {
+    if (activeCollabRoom) return;
     setDraft(activePlan);
     setReviewResult(null);
     setSuggestionsResult(null);
@@ -173,7 +316,174 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setLastGeminiCostNote('');
     setValidationError('');
     setCustomUnitMode(false);
-  }, [activePlan.id, activePlan.updatedAt]);
+  }, [activePlan.id, activePlan.updatedAt, activeCollabRoom]);
+
+  // Sync draft when entering, switching, or receiving remote updates in a collaborative room
+  useEffect(() => {
+    if (!activeCollabRoom) {
+      if (prevCollabRoomIdRef.current) {
+        prevCollabRoomIdRef.current = null;
+        setDraft(activePlan);
+        setFloatingChatOpen(false);
+        setOpenCommentSection(null);
+      }
+      return;
+    }
+
+    const roomChanged = prevCollabRoomIdRef.current !== activeCollabRoom.id;
+    prevCollabRoomIdRef.current = activeCollabRoom.id;
+
+    if (roomChanged) {
+      setDraft(activeCollabRoom.plan);
+      setReviewResult(null);
+      setSuggestionsResult(null);
+      setCorrectionResult(null);
+      setRealtimeResult(null);
+      setRealtimeError('');
+      setGeminiError('');
+      setLastGeminiCostNote('');
+      setValidationError('');
+      setCustomUnitMode(false);
+      setOpenCommentSection(null);
+      return;
+    }
+
+    // Remote update in the same room: preserve the field currently focused by the local user
+    const activeField = focusedCollabFieldRef.current;
+    setDraft((prev) => {
+      const merged: LessonPlan = { ...activeCollabRoom.plan };
+      if (activeField && activeField in prev) {
+        (merged as unknown as Record<string, unknown>)[activeField] = prev[activeField];
+      }
+      return merged;
+    });
+  }, [activeCollabRoom, activePlan]);
+
+  // Join / leave real-time presence room when activeCollabRoom changes
+  useEffect(() => {
+    if (!collaboration?.onJoinPresenceRoom) return;
+    const roomId = activeCollabRoom?.id ?? null;
+    collaboration.onJoinPresenceRoom(roomId);
+    return () => {
+      if (roomId) {
+        collaboration.onFocusField?.(roomId, null);
+        collaboration.onJoinPresenceRoom?.(null);
+      }
+    };
+  }, [activeCollabRoom?.id]);
+
+  // Derived collaborative presence & mentions
+  const connectedFriends = useMemo(
+    () => (collaboration?.friends ?? []).filter((f) => f.status === 'connected'),
+    [collaboration?.friends]
+  );
+
+  const remotePeers = useMemo(
+    () =>
+      collaboration
+        ? getRemotePresencePeers(collaboration.roomPresence ?? [], collaboration.profile.id)
+        : [],
+    [collaboration]
+  );
+
+  const peersByField = useMemo(() => {
+    const map = new Map<string, CollabPresenceMember[]>();
+    for (const peer of remotePeers) {
+      if (!peer.activeField) continue;
+      const list = map.get(peer.activeField) ?? [];
+      list.push(peer);
+      map.set(peer.activeField, list);
+    }
+    return map;
+  }, [remotePeers]);
+
+  const openCommentsBySection = useMemo(
+    () => countOpenCommentsBySection(collaboration?.roomSectionComments ?? []),
+    [collaboration?.roomSectionComments]
+  );
+
+  const collabMentionCandidates = useMemo<MentionCandidate[]>(() => {
+    if (!activeCollabRoom || !collaboration) return [];
+    const byId = new Map<string, MentionCandidate>();
+    for (const f of connectedFriends) {
+      if (activeCollabRoom.collaboratorIds.includes(f.id)) {
+        byId.set(f.id, {
+          id: f.id,
+          name: f.name,
+          handle: f.handle,
+          avatarInitials: f.avatarInitials,
+          avatarColor: f.avatarColor,
+          avatarUrl: f.avatarUrl,
+        });
+      }
+    }
+    for (const peer of remotePeers) {
+      if (!byId.has(peer.userId)) {
+        const fallbackHandle = `@${peer.name
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '')}`;
+        byId.set(peer.userId, {
+          id: peer.userId,
+          name: peer.name,
+          handle: fallbackHandle,
+          avatarInitials: peer.initials,
+          avatarColor: peer.color,
+          avatarUrl: peer.avatarUrl,
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [activeCollabRoom, collaboration, connectedFriends, remotePeers]);
+
+  const handleJumpToSection = useCallback((sectionTag: string) => {
+    const domId = PLAN_SECTION_TO_DOM_ID[sectionTag.toLowerCase()];
+    if (!domId) return;
+    setMobilePlannerPane('editor');
+    setHighlightedFieldId(domId);
+    window.setTimeout(() => {
+      const el = document.getElementById(domId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
+    }, 60);
+    window.setTimeout(() => setHighlightedFieldId(null), 2400);
+  }, []);
+
+  // Honor focusSectionSignal (e.g. clicking an @mention notification)
+  useEffect(() => {
+    const sig = collaboration?.focusSectionSignal;
+    if (!sig || !activeCollabRoom) return;
+    const validSections: CollabSectionKey[] = [
+      'objetivoClase',
+      'inicio',
+      'desarrollo',
+      'cierre',
+      'evaluacion',
+      'adaptacionesDUA',
+    ];
+    if (validSections.includes(sig as CollabSectionKey)) {
+      setOpenCommentSection(sig as CollabSectionKey);
+    }
+    handleJumpToSection(sig);
+    collaboration?.onClearFocusSectionSignal?.();
+  }, [collaboration?.focusSectionSignal, activeCollabRoom, handleJumpToSection, collaboration]);
+
+  const handleCollabFieldFocus = (fieldKey: keyof LessonPlan) => {
+    focusedCollabFieldRef.current = fieldKey;
+    if (activeCollabRoom && collaboration?.onFocusField) {
+      collaboration.onFocusField(activeCollabRoom.id, String(fieldKey));
+    }
+  };
+
+  const handleCollabFieldBlur = () => {
+    focusedCollabFieldRef.current = null;
+    if (activeCollabRoom && collaboration?.onFocusField) {
+      collaboration.onFocusField(activeCollabRoom.id, null);
+    }
+  };
 
   // Fetch user's monthly AI token ledger on mount / tier change
   useEffect(() => {
@@ -190,8 +500,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     };
   }, [subscriptionTier]);
 
-  // Auto-adapt draft to sports context if entering Coach Mode on a blank plan
+  // Auto-adapt draft to sports context if entering Coach Mode on a blank personal plan
   useEffect(() => {
+    if (activeCollabRoom) return;
     if (isCoachMode && !draft.title && draft.context !== 'academia') {
       const sportTpl = templates.find((t) => t.context === 'academia');
       setDraft((prev) =>
@@ -207,7 +518,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         )
       );
     }
-  }, [isCoachMode, draft.title, draft.context, templates, annualUnits, courses]);
+  }, [activeCollabRoom, isCoachMode, draft.title, draft.context, templates, annualUnits, courses]);
 
   const currentTemplate = useMemo(
     () => templates.find((t) => t.id === draft.templateId) ?? templates[0],
@@ -288,8 +599,42 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     [localAnalysis.suggestions, localCategoryFilter]
   );
 
+  const commitDraftChange = useCallback(
+    (
+      updater: (prev: LessonPlan) => LessonPlan,
+      sectionChanged: string,
+      changedKeys?: Array<keyof LessonPlan>,
+      options?: { createSnapshot?: boolean; snapshotLabel?: string }
+    ) => {
+      const nextPlan = updater(draftRef.current);
+      draftRef.current = nextPlan;
+      setDraft(nextPlan);
+      if (activeCollabRoom && collaboration?.onUpdateRoomPlan) {
+        let patch: Partial<LessonPlan> | undefined;
+        if (changedKeys && changedKeys.length > 0) {
+          patch = {};
+          for (const k of changedKeys) {
+            (patch as Record<string, unknown>)[k] = nextPlan[k];
+          }
+        }
+        collaboration.onUpdateRoomPlan(
+          activeCollabRoom.id,
+          nextPlan,
+          sectionChanged,
+          patch,
+          options
+        );
+      }
+    },
+    [activeCollabRoom, collaboration]
+  );
+
   const updateField = <K extends keyof LessonPlan>(key: K, value: LessonPlan[K]) => {
-    setDraft((prev) => ({ ...prev, [key]: value }));
+    commitDraftChange(
+      (prev) => ({ ...prev, [key]: value }),
+      FIELD_LABEL_BY_KEY[key] ?? String(key),
+      [key]
+    );
     if (
       key === 'objetivoClase' ||
       key === 'aptitudesHabilidades' ||
@@ -306,17 +651,42 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const handleLevelChange = (nextLevel: EducationLevel) => {
     setCustomUnitMode(false);
-    setDraft((prev) =>
-      reconcilePlanForLevelChange(prev, nextLevel, CURRICULUM_OAS, annualUnits, courses)
+    commitDraftChange(
+      (prev) => reconcilePlanForLevelChange(prev, nextLevel, CURRICULUM_OAS, annualUnits, courses),
+      'Nivel'
     );
     if (validationError) setValidationError('');
   };
 
   const handleApplyLocalSuggestion = (suggestion: LocalPedagogicalSuggestion) => {
-    setDraft((prev) => applyLocalSuggestionToPlan(prev, suggestion));
+    commitDraftChange(
+      (prev) => applyLocalSuggestionToPlan(prev, suggestion),
+      suggestion.fieldLabel,
+      [suggestion.field],
+      { createSnapshot: true, snapshotLabel: `Mejora · ${suggestion.fieldLabel}` }
+    );
     setSaveMessage(`Mejora aplicada en "${suggestion.fieldLabel}".`);
     onNotify?.('success', `Sugerencia aplicada en ${suggestion.fieldLabel}.`);
     window.setTimeout(() => setSaveMessage(''), 2400);
+  };
+
+  const handleFormatAllParagraphs = () => {
+    commitDraftChange(
+      (prev) => ({
+        ...prev,
+        objetivoClase: formatPlanFieldText(prev.objetivoClase, 'objetivoClase'),
+        inicio: formatPlanFieldText(prev.inicio, 'inicio'),
+        desarrollo: formatPlanFieldText(prev.desarrollo, 'desarrollo'),
+        cierre: formatPlanFieldText(prev.cierre, 'cierre'),
+        evaluacion: formatPlanFieldText(prev.evaluacion, 'evaluacion'),
+        adaptacionesDUA: formatPlanFieldText(prev.adaptacionesDUA, 'adaptacionesDUA'),
+      }),
+      'Formato editorial',
+      ['objetivoClase', 'inicio', 'desarrollo', 'cierre', 'evaluacion', 'adaptacionesDUA']
+    );
+    setSaveMessage('Párrafos y espacios ordenados para una lectura más clara.');
+    onNotify?.('success', 'Saltos de línea y párrafos ordenados en toda la planificación.');
+    window.setTimeout(() => setSaveMessage(''), 2600);
   };
 
   const handleApplySuggestedObjective = () => {
@@ -345,25 +715,33 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const handleAutoDistributeBlocks = () => {
     const ideal = getIdealMinuteSplits(draft.durationMinutes, isCoachMode || draft.context === 'academia');
-    setDraft((prev) => ({
-      ...prev,
-      inicioMinutes: ideal.inicio,
-      desarrolloMinutes: ideal.desarrollo,
-      cierreMinutes: ideal.cierre,
-    }));
+    commitDraftChange(
+      (prev) => ({
+        ...prev,
+        inicioMinutes: ideal.inicio,
+        desarrolloMinutes: ideal.desarrollo,
+        cierreMinutes: ideal.cierre,
+      }),
+      'Tiempos de bloques',
+      ['inicioMinutes', 'desarrolloMinutes', 'cierreMinutes']
+    );
     setSaveMessage(`Bloques ajustados automáticamente (${ideal.inicio} / ${ideal.desarrollo} / ${ideal.cierre} min).`);
     window.setTimeout(() => setSaveMessage(''), 2200);
   };
 
   const handleSyncTotalToBlocks = () => {
     const clampedTotal = Math.max(15, Math.min(240, blockMinutesSum));
-    setDraft((prev) => ({
-      ...prev,
-      durationMinutes: clampedTotal,
-      inicioMinutes: effectiveBlocks.inicio,
-      desarrolloMinutes: effectiveBlocks.desarrollo,
-      cierreMinutes: effectiveBlocks.cierre,
-    }));
+    commitDraftChange(
+      (prev) => ({
+        ...prev,
+        durationMinutes: clampedTotal,
+        inicioMinutes: effectiveBlocks.inicio,
+        desarrolloMinutes: effectiveBlocks.desarrollo,
+        cierreMinutes: effectiveBlocks.cierre,
+      }),
+      'Duración total',
+      ['durationMinutes', 'inicioMinutes', 'desarrolloMinutes', 'cierreMinutes']
+    );
     setSaveMessage(`Duración total sincronizada a ${clampedTotal} min.`);
     window.setTimeout(() => setSaveMessage(''), 2200);
   };
@@ -445,7 +823,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const inlineAutocompleteActive = localAutocompleteEnabled;
 
   const applyRealtimeTip = (tip: GeminiRealtimeTip) => {
-    setDraft((prev) => ({ ...prev, [tip.field]: tip.suggestedText }));
+    const formatted = formatPlanFieldText(tip.suggestedText, tip.field);
+    commitDraftChange(
+      (prev) => ({ ...prev, [tip.field]: formatted }),
+      tip.fieldLabel,
+      [tip.field],
+      { createSnapshot: true, snapshotLabel: `Pulso IA · ${tip.fieldLabel}` }
+    );
     setRealtimeResult((prev) =>
       prev ? { ...prev, liveTips: prev.liveTips.filter((t) => t.id !== tip.id) } : prev
     );
@@ -456,41 +840,48 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const addCoachRpeBlock = () => {
     const exists = draft.customFields.some((f) => f.label.toLowerCase().includes('rpe'));
     if (exists) return;
-    setDraft((prev) => ({
-      ...prev,
-      customFields: [
-        ...prev.customFields,
-        {
-          id: `cf-rpe-${Date.now()}`,
-          label: 'Carga objetivo (RPE 1-10) y pausas',
-          value: 'RPE objetivo 7/10 · Hidratación cada 15 min',
-        },
-      ],
-    }));
+    commitDraftChange(
+      (prev) => ({
+        ...prev,
+        customFields: [
+          ...prev.customFields,
+          {
+            id: `cf-rpe-${Date.now()}`,
+            label: 'Carga objetivo (RPE 1-10) y pausas',
+            value: 'RPE objetivo 7/10 · Hidratación cada 15 min',
+          },
+        ],
+      }),
+      'Secciones personalizadas',
+      ['customFields']
+    );
   };
 
   const handleApplyTemplate = (templateId: string) => {
     const tpl = templates.find((t) => t.id === templateId);
     if (!tpl) return;
-    setDraft((prev) => ({
-      ...prev,
-      templateId: tpl.id,
-      context: tpl.context,
-      durationMinutes: tpl.defaultDuration,
-      customFields:
-        tpl.customFieldLabels.length > 0 && prev.customFields.length === 0
-          ? tpl.customFieldLabels.map((label, idx) => ({
-              id: `cf-${Date.now()}-${idx}`,
-              label,
-              value: '',
-            }))
-          : prev.customFields,
-    }));
+    commitDraftChange(
+      (prev) => ({
+        ...prev,
+        templateId: tpl.id,
+        context: tpl.context,
+        durationMinutes: tpl.defaultDuration,
+        customFields:
+          tpl.customFieldLabels.length > 0 && prev.customFields.length === 0
+            ? tpl.customFieldLabels.map((label, idx) => ({
+                id: `cf-${Date.now()}-${idx}`,
+                label,
+                value: '',
+              }))
+            : prev.customFields,
+      }),
+      'Plantilla'
+    );
   };
 
   const handleSelectCourse = (courseId: string) => {
     const course = courses.find((c) => c.id === courseId);
-    setDraft((prev) => {
+    commitDraftChange((prev) => {
       if (!course) return { ...prev, courseId: '' };
       const reconciled = reconcilePlanForLevelChange(
         prev,
@@ -505,28 +896,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         context: course.context,
         studentCount: course.students.length > 0 ? null : prev.studentCount ?? null,
       };
-    });
+    }, 'Curso');
   };
 
   const handleToggleOA = (oaCode: string) => {
     const oaObj = CURRICULUM_OAS.find((o) => o.code === oaCode);
-    setDraft((prev) => {
-      const exists = prev.oaCodes.includes(oaCode);
-      const nextCodes = exists
-        ? prev.oaCodes.filter((c) => c !== oaCode)
-        : [...prev.oaCodes, oaCode];
-      const nextTexts = nextCodes
-        .map((c) => CURRICULUM_OAS.find((o) => o.code === c)?.description)
-        .filter(Boolean)
-        .join(' | ');
-      return {
-        ...prev,
-        oaCodes: nextCodes,
-        oaText: nextTexts || prev.oaText,
-        unidad: !prev.unidad && oaObj ? oaObj.unidadSugerida : prev.unidad,
-        actitudes: !prev.actitudes && oaObj ? oaObj.actitudes.join(' ') : prev.actitudes,
-      };
-    });
+    commitDraftChange(
+      (prev) => {
+        const exists = prev.oaCodes.includes(oaCode);
+        const nextCodes = exists
+          ? prev.oaCodes.filter((c) => c !== oaCode)
+          : [...prev.oaCodes, oaCode];
+        const nextTexts = nextCodes
+          .map((c) => CURRICULUM_OAS.find((o) => o.code === c)?.description)
+          .filter(Boolean)
+          .join(' | ');
+        return {
+          ...prev,
+          oaCodes: nextCodes,
+          oaText: nextTexts || prev.oaText,
+          unidad: !prev.unidad && oaObj ? oaObj.unidadSugerida : prev.unidad,
+          actitudes: !prev.actitudes && oaObj ? oaObj.actitudes.join(' ') : prev.actitudes,
+        };
+      },
+      'OA',
+      ['oaCodes', 'oaText', 'unidad', 'actitudes']
+    );
   };
 
   const handleSave = useCallback(() => {
@@ -534,6 +929,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (!current.title.trim()) {
       setValidationError('Agrega un título breve a tu planificación antes de guardar.');
       onNotify?.('error', 'Agrega un título breve antes de guardar.');
+      return;
+    }
+    if (activeCollabRoom && collaboration?.onSaveCopyToLibrary) {
+      collaboration.onSaveCopyToLibrary({
+        ...current,
+        title: current.title.trim(),
+        updatedAt: getTodayISO(),
+      });
+      setCopiedToLibToast(true);
+      setSaveMessage('Copia guardada en tu biblioteca personal.');
+      window.setTimeout(() => {
+        setCopiedToLibToast(false);
+        setSaveMessage('');
+      }, 2800);
       return;
     }
     const saved: LessonPlan = {
@@ -546,7 +955,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setValidationError('');
     setSaveMessage('Guardado y sincronizado');
     window.setTimeout(() => setSaveMessage(''), 2800);
-  }, [onNotify, onSavePlan]);
+  }, [activeCollabRoom, collaboration, onNotify, onSavePlan]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -565,10 +974,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const handleAddCustomField = () => {
     const label = newCustomFieldLabel.trim();
     if (!label) return;
-    setDraft((prev) => ({
-      ...prev,
-      customFields: [...prev.customFields, { id: `cf-${Date.now()}`, label, value: '' }],
-    }));
+    commitDraftChange(
+      (prev) => ({
+        ...prev,
+        customFields: [...prev.customFields, { id: `cf-${Date.now()}`, label, value: '' }],
+      }),
+      'Secciones personalizadas',
+      ['customFields']
+    );
     setNewCustomFieldLabel('');
   };
 
@@ -623,11 +1036,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         setReviewResult(res.data);
         if (res.usage) setAiTokenUsage(res.usage);
         setLastGeminiCostNote('Revisión curricular IA completada.');
-        setDraft((prev) => ({
-          ...prev,
-          lastGeminiVerdict: res.data.verdict,
-          status: res.data.verdict === 'cumple' ? 'revisada' : prev.status,
-        }));
+        commitDraftChange(
+          (prev) => ({
+            ...prev,
+            lastGeminiVerdict: res.data.verdict,
+            status: res.data.verdict === 'cumple' ? 'revisada' : prev.status,
+          }),
+          'Revisión IA',
+          ['lastGeminiVerdict', 'status']
+        );
       } else if (action === 'suggest') {
         const res = await runGeminiPlanAction({
           action: 'suggest',
@@ -661,19 +1078,38 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const applyAllCorrections = () => {
     if (!correctionResult) return;
     const cf = correctionResult.correctedFields;
-    setDraft((prev) => ({
-      ...prev,
-      objetivoClase: cf.objetivoClase || prev.objetivoClase,
-      aptitudesHabilidades: cf.aptitudesHabilidades || prev.aptitudesHabilidades,
-      actitudes: cf.actitudes || prev.actitudes,
-      inicio: cf.inicio || prev.inicio,
-      desarrollo: cf.desarrollo || prev.desarrollo,
-      cierre: cf.cierre || prev.cierre,
-      evaluacion: cf.evaluacion || prev.evaluacion,
-      adaptacionesDUA: cf.adaptacionesDUA || prev.adaptacionesDUA,
-      status: 'revisada',
-    }));
-    setSaveMessage('Corrección natural aplicada. Recuerda guardar los cambios.');
+    commitDraftChange(
+      (prev) => ({
+        ...prev,
+        objetivoClase: cf.objetivoClase ? formatPlanFieldText(cf.objetivoClase, 'objetivoClase') : prev.objetivoClase,
+        aptitudesHabilidades: cf.aptitudesHabilidades ? formatPlanFieldText(cf.aptitudesHabilidades, 'aptitudesHabilidades') : prev.aptitudesHabilidades,
+        actitudes: cf.actitudes ? formatPlanFieldText(cf.actitudes, 'actitudes') : prev.actitudes,
+        inicio: cf.inicio ? formatPlanFieldText(cf.inicio, 'inicio') : prev.inicio,
+        desarrollo: cf.desarrollo ? formatPlanFieldText(cf.desarrollo, 'desarrollo') : prev.desarrollo,
+        cierre: cf.cierre ? formatPlanFieldText(cf.cierre, 'cierre') : prev.cierre,
+        evaluacion: cf.evaluacion ? formatPlanFieldText(cf.evaluacion, 'evaluacion') : prev.evaluacion,
+        adaptacionesDUA: cf.adaptacionesDUA ? formatPlanFieldText(cf.adaptacionesDUA, 'adaptacionesDUA') : prev.adaptacionesDUA,
+        status: 'revisada',
+      }),
+      'Corrección IA completa',
+      [
+        'objetivoClase',
+        'aptitudesHabilidades',
+        'actitudes',
+        'inicio',
+        'desarrollo',
+        'cierre',
+        'evaluacion',
+        'adaptacionesDUA',
+        'status',
+      ],
+      { createSnapshot: true, snapshotLabel: 'Corrección IA completa' }
+    );
+    setSaveMessage(
+      isCollaborating
+        ? 'Corrección aplicada y sincronizada con la sala.'
+        : 'Corrección natural aplicada. Recuerda guardar los cambios.'
+    );
     window.setTimeout(() => setSaveMessage(''), 3200);
   };
 
@@ -681,9 +1117,95 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     field: keyof GeminiCorrectionResult['correctedFields'],
     value: string
   ) => {
-    setDraft((prev) => ({ ...prev, [field]: value }));
+    const formatted = formatPlanFieldText(value, field);
+    commitDraftChange(
+      (prev) => ({ ...prev, [field]: formatted }),
+      FIELD_LABEL_BY_KEY[field] ?? String(field),
+      [field],
+      { createSnapshot: true, snapshotLabel: `Corrección IA · ${FIELD_LABEL_BY_KEY[field] ?? field}` }
+    );
     setSaveMessage('Sección actualizada con la propuesta.');
     window.setTimeout(() => setSaveMessage(''), 2200);
+  };
+
+  const handleQuickUndoCollabVersion = async () => {
+    if (!activeCollabRoom || !collaboration?.onRestoreVersion || undoingVersion) return;
+    const latest = collaboration.roomVersions?.[0];
+    if (!latest) return;
+    setUndoingVersion(true);
+    try {
+      await collaboration.onRestoreVersion(activeCollabRoom.id, latest.id);
+    } finally {
+      setUndoingVersion(false);
+    }
+  };
+
+  const handleShareAiInsightToChat = (summaryText: string, sectionTag = 'General') => {
+    if (!activeCollabRoom || !collaboration?.onSendMessage) return;
+    collaboration.onSendMessage(activeCollabRoom.id, summaryText, sectionTag, null);
+    setFloatingChatOpen(true);
+    onNotify?.('success', 'Resumen compartido en el chat del equipo.');
+  };
+
+  const renderFieldPeerHint = (fieldKey: string) => {
+    const peers = peersByField.get(fieldKey);
+    if (!peers || peers.length === 0) return null;
+    const names = peers.map((p) => getDisplayFirstName(p.name)).join(', ');
+    return (
+      <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-[#F3F0FF] px-2 py-0.5 text-[10px] font-semibold text-[#503BB0]">
+        {names} {peers.length > 1 ? 'editando' : 'editando'}
+      </span>
+    );
+  };
+
+  const renderSectionCommentToggle = (sectionKey: CollabSectionKey) => {
+    if (!activeCollabRoom || !collaboration?.onAddSectionComment) return null;
+    const openCount = openCommentsBySection[sectionKey] ?? 0;
+    const isOpen = openCommentSection === sectionKey;
+    return (
+      <button
+        type="button"
+        data-testid={`collab-comments-toggle-${sectionKey}`}
+        onClick={() => setOpenCommentSection(isOpen ? null : sectionKey)}
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+          isOpen || openCount > 0
+            ? 'bg-[#E8EE63] text-[#111214]'
+            : 'bg-[#F4F5F7] text-[#6B7280] hover:text-[#111214]'
+        }`}
+        title="Notas y comentarios del equipo en este bloque"
+      >
+        <MessageSquareText className="h-3 w-3" aria-hidden="true" />
+        <span>Notas{openCount > 0 ? ` (${openCount})` : ''}</span>
+      </button>
+    );
+  };
+
+  const renderSectionCommentDrawer = (sectionKey: CollabSectionKey) => {
+    if (!activeCollabRoom || !collaboration?.onAddSectionComment) return null;
+    return (
+      <CollabSectionCommentsDrawer
+        sectionKey={sectionKey}
+        comments={(collaboration.roomSectionComments ?? []).filter(
+          (c) => c.sectionKey === sectionKey
+        )}
+        currentUserId={collaboration.profile.id}
+        isRoomOwner={activeCollabRoom.ownerId === collaboration.profile.id}
+        isOpen={openCommentSection === sectionKey}
+        mentionCandidates={collabMentionCandidates}
+        onToggleOpen={() => setOpenCommentSection(null)}
+        onAddComment={(sk, txt) => collaboration.onAddSectionComment!(activeCollabRoom.id, sk, txt)}
+        onToggleResolve={(cid, res) =>
+          collaboration.onToggleResolveSectionComment
+            ? collaboration.onToggleResolveSectionComment(activeCollabRoom.id, cid, res)
+            : Promise.resolve()
+        }
+        onDeleteComment={(cid) =>
+          collaboration.onDeleteSectionComment
+            ? collaboration.onDeleteSectionComment(activeCollabRoom.id, cid)
+            : Promise.resolve()
+        }
+      />
+    );
   };
 
   const selectedCourseName = courses.find((c) => c.id === draft.courseId)?.name;
@@ -745,20 +1267,73 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            title="Guardar planificación (Ctrl + S)"
-            className="inline-flex sm:hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+            title={isCollaborating ? 'Guardar copia en tu biblioteca personal (Ctrl + S)' : 'Guardar planificación (Ctrl + S)'}
+            className={`inline-flex sm:hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              copiedToLibToast
+                ? 'bg-[#85E8A8] text-[#111214]'
+                : 'bg-[#111214] text-white hover:bg-[#26282E]'
+            }`}
           >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Guardar</span>
+            {isCollaborating ? (
+              <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isCollaborating ? (copiedToLibToast ? 'Copiada' : 'Guardar copia') : 'Guardar'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onCreateNewPlan(draft.templateId)}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Nueva
-          </button>
+          {collaboration && (
+            <button
+              type="button"
+              data-testid="planner-collab-toggle-btn"
+              onClick={() => {
+                if (!collaboration.canUseCollaborate) {
+                  onOpenPricing();
+                  return;
+                }
+                setShowCollabPanel((prev) => !prev);
+              }}
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                isCollaborating
+                  ? 'bg-[#111214] text-[#E8EE63] hover:bg-[#24262C]'
+                  : showCollabPanel
+                  ? 'bg-[#E8EE63] text-[#111214]'
+                  : 'bg-[#F4F1FE] text-[#503BB0] hover:bg-[#EAE3FD]'
+              }`}
+              title={
+                isCollaborating
+                  ? 'Gestionar equipo y salas colaborativas'
+                  : 'Invitar colegas a colaborar en esta planificación'
+              }
+            >
+              {!collaboration.canUseCollaborate ? (
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : isCollaborating ? (
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {isCollaborating
+                  ? `Equipo (${activeCollabRoom!.collaboratorIds.length + 1})`
+                  : 'Colaborar'}
+              </span>
+              {!isCollaborating && (collaboration.pendingCollabInvites?.length ?? 0) > 0 && (
+                <span className="rounded-full bg-[#111214] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#E8EE63] tabular-nums">
+                  {collaboration.pendingCollabInvites!.length}
+                </span>
+              )}
+            </button>
+          )}
+          {!isCollaborating && (
+            <button
+              type="button"
+              onClick={() => onCreateNewPlan(draft.templateId)}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Nueva
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowTemplateModal(true)}
@@ -792,22 +1367,24 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             )}
             <span>Rúbrica</span>
           </button>
-          <button
-            type="button"
-            data-testid="open-portfolio-mbe-btn"
-            onClick={() => {
-              setRubricInitialTab('portafolio');
-              setShowRubricModal(true);
-            }}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
-          >
-            {!caps.canUsePortfolioStudio ? (
-              <Lock className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
-            ) : (
-              <Award className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
-            )}
-            <span>Portafolio MBE</span>
-          </button>
+          {!isCoachMode && (
+            <button
+              type="button"
+              data-testid="open-portfolio-mbe-btn"
+              onClick={() => {
+                setRubricInitialTab('portafolio');
+                setShowRubricModal(true);
+              }}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            >
+              {!caps.canUsePortfolioStudio ? (
+                <Lock className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+              ) : (
+                <Award className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+              )}
+              <span>Portafolio MBE</span>
+            </button>
+          )}
           {onLaunchLiveCourtMode && (
             <button
               type="button"
@@ -859,15 +1436,351 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            title="Guardar planificación (Ctrl + S)"
-            className="hidden sm:inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+            title={isCollaborating ? 'Guardar copia en tu biblioteca personal (Ctrl + S)' : 'Guardar planificación (Ctrl + S)'}
+            className={`hidden sm:inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              copiedToLibToast
+                ? 'bg-[#85E8A8] text-[#111214]'
+                : 'bg-[#111214] text-white hover:bg-[#26282E]'
+            }`}
           >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Guardar</span>
-            <span className="hidden xl:inline text-[10px] font-mono text-white/60">Ctrl+S</span>
+            {isCollaborating ? (
+              <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isCollaborating ? (copiedToLibToast ? 'Copiada' : 'Guardar copia') : 'Guardar'}</span>
+            {!isCollaborating && (
+              <span className="hidden xl:inline text-[10px] font-mono text-white/60">Ctrl+S</span>
+            )}
           </button>
         </div>
       </div>
+
+      {/* Active Collaborative Room Status Strip */}
+      {isCollaborating && activeCollabRoom && collaboration && (
+        <div
+          data-testid="planner-active-collab-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[#E2E5EC] bg-[#FAFBFD] px-4 py-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#E8EE63]">
+              <Users className="h-3 w-3" aria-hidden="true" />
+              En vivo
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-xs font-bold text-[#111214] truncate">
+                Sala: {activeCollabRoom.title}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6B7280]">
+                <span>{activeCollabRoom.lastActivity}</span>
+                {remotePeers.length > 0 && (
+                  <span
+                    data-testid="collab-live-presence"
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#111214]"
+                  >
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex -space-x-1.5">
+                      {remotePeers.slice(0, 3).map((peer) => (
+                        <span
+                          key={peer.userId}
+                          title={`${peer.name} conectado en esta sala`}
+                          className="inline-flex rounded-full ring-2 ring-white"
+                        >
+                          <UserAvatar
+                            name={peer.name}
+                            initials={peer.initials}
+                            color={peer.color}
+                            avatarUrl={peer.avatarUrl}
+                            size="xs"
+                          />
+                        </span>
+                      ))}
+                    </span>
+                    <span>
+                      {remotePeers.length === 1
+                        ? `${getDisplayFirstName(remotePeers[0].name)} en línea`
+                        : `${remotePeers.length} colegas en línea`}
+                    </span>
+                  </span>
+                )}
+                {collaboration.realtimeStatus === 'reconnecting' && (
+                  <span className="font-semibold text-[#92400E]">· Reconectando...</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {collaboration.onRestoreVersion && (collaboration.roomVersions?.length ?? 0) > 0 && (
+              <button
+                type="button"
+                data-testid="collab-quick-undo-btn"
+                disabled={undoingVersion}
+                onClick={() => void handleQuickUndoCollabVersion()}
+                title={`Deshacer y volver a "${collaboration.roomVersions![0].label}"`}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-white border border-[#E5E7EB] px-3 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#F4F5F7] disabled:opacity-50 whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{undoingVersion ? 'Deshaciendo...' : 'Deshacer'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="planner-open-floating-chat-btn"
+              onClick={() => setFloatingChatOpen((prev) => !prev)}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#111214] px-3.5 py-1 text-[11px] font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+              <span>{floatingChatOpen ? 'Ocultar chat' : 'Chat equipo'}</span>
+              <span className="font-mono text-[10px] text-[#E8EE63] tabular-nums">
+                {activeCollabRoom.messages.length}
+              </span>
+            </button>
+            {!collaboration.hideExitToPersonal && collaboration.onExitCollabMode && (
+              <button
+                type="button"
+                data-testid="planner-exit-collab-btn"
+                onClick={() => {
+                  setShowCollabPanel(false);
+                  setFloatingChatOpen(false);
+                  collaboration.onExitCollabMode?.();
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866] hover:bg-[#E5E7EB] hover:text-[#111214] whitespace-nowrap"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Volver a mi borrador</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Inline Collaboration & Invite Panel */}
+      {showCollabPanel && collaboration && collaboration.canUseCollaborate && (
+        <section
+          aria-label="Opciones de colaboración en equipo"
+          data-testid="planner-collab-panel"
+          className="rounded-[24px] border border-[#E2E5EC] bg-[#F8F9FB] p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-bold text-[#111214]">
+                {isCollaborating
+                  ? 'Gestionar equipo de esta sala'
+                  : 'Invitar colegas a colaborar en esta planificación'}
+              </h3>
+              <p className="mt-0.5 text-xs text-[#6B7280]">
+                {isCollaborating
+                  ? 'Suma o invita colegas de tu red. Todos editan en tiempo real con el Asistente IA y el chat emergente.'
+                  : 'Convierte este borrador en una sala compartida para redactar junto a colegas sin perder las herramientas de IA.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Cerrar panel de colaboración"
+              onClick={() => setShowCollabPanel(false)}
+              className="rounded-full p-1.5 text-[#6B7280] hover:bg-black/5 hover:text-[#111214]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Pending incoming invitations */}
+          {(collaboration.pendingCollabInvites?.length ?? 0) > 0 && collaboration.onRespondCollabInvite && (
+            <div className="rounded-2xl border border-[#DDD5FE] bg-[#F6F3FF] p-3.5 space-y-2">
+              <p className="text-[11px] font-bold text-[#503BB0]">
+                Invitaciones pendientes ({collaboration.pendingCollabInvites!.length})
+              </p>
+              <div className="space-y-2">
+                {collaboration.pendingCollabInvites!.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#111214] truncate">{inv.roomTitle}</p>
+                      <p className="text-[11px] text-[#6B7280]">
+                        Invitado por {inv.inviterName}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void collaboration.onRespondCollabInvite!(inv.id, 'accept', {
+                            openRoom: true,
+                          });
+                          setShowCollabPanel(false);
+                        }}
+                        className="rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#E8EE63]"
+                      >
+                        Aceptar y abrir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void collaboration.onRespondCollabInvite!(inv.id, 'decline')}
+                        className="rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866]"
+                      >
+                        Rechazar
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {isCollaborating && activeCollabRoom ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-[#525866]">Integrantes:</span>
+                <span className="rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-white">
+                  Tú ({collaboration.profile.avatarInitials})
+                </span>
+                {connectedFriends.length === 0 ? (
+                  <span className="text-xs text-[#6B7280]">
+                    Conecta con colegas desde tu perfil para invitarlos a esta sala.
+                  </span>
+                ) : (
+                  connectedFriends.map((f) => {
+                    const inRoom = activeCollabRoom.collaboratorIds.includes(f.id);
+                    const isPending = (collaboration.outgoingCollabInvites ?? []).some(
+                      (inv) =>
+                        inv.roomId === activeCollabRoom.id &&
+                        inv.inviteeId === f.id &&
+                        inv.status === 'pending'
+                    );
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => {
+                          if (inRoom) {
+                            collaboration.onToggleRoomMember(activeCollabRoom.id, f.id);
+                          } else if (collaboration.onInviteToRoom) {
+                            void collaboration.onInviteToRoom(activeCollabRoom.id, f.id);
+                          } else {
+                            collaboration.onToggleRoomMember(activeCollabRoom.id, f.id);
+                          }
+                        }}
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                          inRoom
+                            ? 'bg-[#E8EE63] text-[#111214]'
+                            : isPending
+                            ? 'bg-[#FEF3C7] text-[#92400E] cursor-default'
+                            : 'bg-white text-[#374151] border border-[#E5E7EB] hover:bg-[#111214] hover:text-white'
+                        }`}
+                      >
+                        {inRoom
+                          ? `✓ ${getDisplayFirstName(f.name)}`
+                          : isPending
+                          ? `Pendiente · ${getDisplayFirstName(f.name)}`
+                          : `+ Invitar a ${getDisplayFirstName(f.name)}`}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              <p className="text-[11px] text-[#6B7280]">
+                Al invitar a un colega, le llegará una notificación instantánea para sumarse a la sala.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <p className="text-xs font-semibold text-[#4B5563]">
+                  Selecciona colegas de tu red (opcional)
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {connectedFriends.length === 0 ? (
+                    <p className="text-xs text-[#6B7280]">
+                      Aún no tienes colegas conectados. Puedes iniciar la sala ahora e invitar después desde tu red.
+                    </p>
+                  ) : (
+                    connectedFriends.map((f) => {
+                      const picked = selectedInviteFriends.includes(f.id);
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedInviteFriends((prev) =>
+                              picked ? prev.filter((id) => id !== f.id) : [...prev, f.id]
+                            )
+                          }
+                          className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            picked
+                              ? 'bg-[#111214] text-[#E8EE63]'
+                              : 'bg-white text-[#374151] border border-[#E5E7EB] hover:border-[#111214]'
+                          }`}
+                        >
+                          {picked ? `✓ ${getDisplayFirstName(f.name)}` : `+ ${getDisplayFirstName(f.name)}`}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  data-testid="planner-start-collab-btn"
+                  onClick={() => {
+                    collaboration.onStartCollabFromPlan?.(draft, selectedInviteFriends);
+                    setSelectedInviteFriends([]);
+                    setShowCollabPanel(false);
+                    setFloatingChatOpen(true);
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {selectedInviteFriends.length > 0
+                      ? `Invitar (${selectedInviteFriends.length}) y colaborar en esta clase`
+                      : 'Activar colaboración en esta clase'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Switch to another existing room */}
+          {collaboration.rooms.length > 0 && collaboration.onSelectCollabRoom && (
+            <div className="border-t border-[#E6E8EE] pt-3 space-y-2">
+              <p className="text-[11px] font-semibold text-[#525866]">
+                Tus salas colaborativas ({collaboration.rooms.length})
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {collaboration.rooms.map((r) => {
+                  const isCurrent = activeCollabRoom?.id === r.id;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        collaboration.onSelectCollabRoom?.(r.id);
+                        setShowCollabPanel(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        isCurrent
+                          ? 'bg-[#111214] text-white'
+                          : 'bg-white border border-[#E5E7EB] text-[#111214] hover:border-[#111214]'
+                      }`}
+                    >
+                      <span className="truncate max-w-[180px]">{r.title}</span>
+                      <span className="font-mono text-[10px] opacity-75">
+                        ({r.collaboratorIds.length + 1})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {showExportFeedbackPulse && (
         <div
@@ -1232,13 +2145,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     ? 'Objetivos Técnicos, Tácticos y Físicos'
                     : 'Objetivos de Aprendizaje (OA) del Nivel'}
                 </h2>
-                <button
-                  type="button"
-                  onClick={onOpenCurriculumSearch}
-                  className="rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
-                >
-                  Buscador avanzado de OA →
-                </button>
+                {!isCoachMode && (
+                  <button
+                    type="button"
+                    onClick={onOpenCurriculumSearch}
+                    className="rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                  >
+                    Buscador avanzado de OA →
+                  </button>
+                )}
               </div>
 
               {matchingOAs.length > 0 && (
@@ -1285,11 +2200,25 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 />
               </div>
 
-              <div className="space-y-2">
+              <div
+                onFocusCapture={() => handleCollabFieldFocus('objetivoClase')}
+                onBlurCapture={handleCollabFieldBlur}
+                className={`space-y-2 transition-all ${
+                  highlightedFieldId === 'plan-objetivo-clase'
+                    ? 'rounded-2xl ring-2 ring-[#E8EE63] p-1.5 -m-1.5'
+                    : peersByField.has('objetivoClase')
+                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    : ''
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="plan-objetivo-clase" className="block text-xs font-semibold text-[#111214]">
-                    {isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}
-                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label htmlFor="plan-objetivo-clase" className="flex items-center text-xs font-semibold text-[#111214]">
+                      <span>{isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}</span>
+                      {renderFieldPeerHint('objetivoClase')}
+                    </label>
+                    {renderSectionCommentToggle('objetivoClase')}
+                  </div>
                   <button
                     type="button"
                     data-testid="suggest-structured-objective-btn"
@@ -1305,7 +2234,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   id="plan-objetivo-clase"
                   fieldName="objetivoClase"
                   fieldLabel={isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}
-                  rows={2}
+                  rows={3}
                   value={draft.objetivoClase}
                   onChange={(val) => updateField('objetivoClase', val)}
                   placeholder={
@@ -1319,6 +2248,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
+                {renderSectionCommentDrawer('objetivoClase')}
                 {/* Evaluación Docente 4-pillar live checklist */}
                 <div
                   data-testid="objective-pillars-bar"
@@ -1444,6 +2374,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="format-paragraphs-btn"
+                    onClick={handleFormatAllParagraphs}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                    title="Agrega saltos de línea y aire entre párrafos para una lectura más limpia"
+                  >
+                    <AlignLeft className="h-3 w-3" aria-hidden="true" />
+                    Ordenar párrafos
+                  </button>
+                  <button
+                    type="button"
                     data-testid="auto-distribute-blocks-btn"
                     onClick={handleAutoDistributeBlocks}
                     className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
@@ -1475,13 +2415,29 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
               </div>
 
-              <div>
+              <div
+                onFocusCapture={() => handleCollabFieldFocus('inicio')}
+                onBlurCapture={handleCollabFieldBlur}
+                className={`transition-all ${
+                  highlightedFieldId === 'plan-inicio'
+                    ? 'rounded-2xl ring-2 ring-[#E8EE63] p-1.5 -m-1.5'
+                    : peersByField.has('inicio')
+                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    : ''
+                }`}
+              >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="plan-inicio" className="block text-xs font-semibold text-[#111214]">
-                    {isCoachMode
-                      ? 'Calentamiento / Activación Neuromuscular'
-                      : 'Inicio / Activación'}
-                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label htmlFor="plan-inicio" className="flex items-center text-xs font-semibold text-[#111214]">
+                      <span>
+                        {isCoachMode
+                          ? 'Calentamiento / Activación Neuromuscular'
+                          : 'Inicio / Activación'}
+                      </span>
+                      {renderFieldPeerHint('inicio')}
+                    </label>
+                    {renderSectionCommentToggle('inicio')}
+                  </div>
                   <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
                     <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
                     <input
@@ -1501,7 +2457,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   id="plan-inicio"
                   fieldName="inicio"
                   fieldLabel={isCoachMode ? 'Calentamiento / Activación Neuromuscular' : 'Inicio / Activación'}
-                  rows={3}
+                  rows={4}
                   value={draft.inicio}
                   onChange={(val) => updateField('inicio', val)}
                   placeholder={
@@ -1515,15 +2471,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
+                {renderSectionCommentDrawer('inicio')}
               </div>
 
-              <div>
+              <div
+                onFocusCapture={() => handleCollabFieldFocus('desarrollo')}
+                onBlurCapture={handleCollabFieldBlur}
+                className={`transition-all ${
+                  highlightedFieldId === 'plan-desarrollo'
+                    ? 'rounded-2xl ring-2 ring-[#E8EE63] p-1.5 -m-1.5'
+                    : peersByField.has('desarrollo')
+                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    : ''
+                }`}
+              >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="plan-desarrollo" className="block text-xs font-semibold text-[#111214]">
-                    {isCoachMode
-                      ? 'Bloque Principal de Carga y Tareas'
-                      : 'Desarrollo / Parte Principal'}
-                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label htmlFor="plan-desarrollo" className="flex items-center text-xs font-semibold text-[#111214]">
+                      <span>
+                        {isCoachMode
+                          ? 'Bloque Principal de Carga y Tareas'
+                          : 'Desarrollo / Parte Principal'}
+                      </span>
+                      {renderFieldPeerHint('desarrollo')}
+                    </label>
+                    {renderSectionCommentToggle('desarrollo')}
+                  </div>
                   <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
                     <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
                     <input
@@ -1543,7 +2516,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   id="plan-desarrollo"
                   fieldName="desarrollo"
                   fieldLabel={isCoachMode ? 'Bloque Principal de Carga y Tareas' : 'Desarrollo / Parte Principal'}
-                  rows={6}
+                  rows={7}
                   value={draft.desarrollo}
                   onChange={(val) => updateField('desarrollo', val)}
                   placeholder={
@@ -1557,15 +2530,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
+                {renderSectionCommentDrawer('desarrollo')}
               </div>
 
-              <div>
+              <div
+                onFocusCapture={() => handleCollabFieldFocus('cierre')}
+                onBlurCapture={handleCollabFieldBlur}
+                className={`transition-all ${
+                  highlightedFieldId === 'plan-cierre'
+                    ? 'rounded-2xl ring-2 ring-[#E8EE63] p-1.5 -m-1.5'
+                    : peersByField.has('cierre')
+                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    : ''
+                }`}
+              >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="plan-cierre" className="block text-xs font-semibold text-[#111214]">
-                    {isCoachMode
-                      ? 'Regenerativo / Vuelta a la Calma'
-                      : 'Cierre / Vuelta a la Calma'}
-                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label htmlFor="plan-cierre" className="flex items-center text-xs font-semibold text-[#111214]">
+                      <span>
+                        {isCoachMode
+                          ? 'Regenerativo / Vuelta a la Calma'
+                          : 'Cierre / Vuelta a la Calma'}
+                      </span>
+                      {renderFieldPeerHint('cierre')}
+                    </label>
+                    {renderSectionCommentToggle('cierre')}
+                  </div>
                   <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
                     <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
                     <input
@@ -1585,7 +2575,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   id="plan-cierre"
                   fieldName="cierre"
                   fieldLabel={isCoachMode ? 'Regenerativo / Vuelta a la Calma' : 'Cierre / Vuelta a la Calma'}
-                  rows={3}
+                  rows={4}
                   value={draft.cierre}
                   onChange={(val) => updateField('cierre', val)}
                   placeholder={
@@ -1599,6 +2589,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   modeLabel="Asistente de escritura"
                   requestSuggestion={requestInlineAutocomplete}
                 />
+                {renderSectionCommentDrawer('cierre')}
               </div>
             </div>
 
@@ -1611,15 +2602,29 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </h2>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <label htmlFor="plan-evaluacion" className="block text-xs font-medium text-[#4B5563]">
-                    {isCoachMode ? 'Control de Carga (RPE) y Observación Técnica' : 'Indicadores de Evaluación'}
-                  </label>
+                <div
+                  onFocusCapture={() => handleCollabFieldFocus('evaluacion')}
+                  onBlurCapture={handleCollabFieldBlur}
+                  className={`sm:col-span-2 transition-all ${
+                    highlightedFieldId === 'plan-evaluacion'
+                      ? 'rounded-2xl ring-2 ring-[#E8EE63] p-1.5 -m-1.5'
+                      : peersByField.has('evaluacion')
+                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                      : ''
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label htmlFor="plan-evaluacion" className="flex items-center text-xs font-medium text-[#4B5563]">
+                      <span>{isCoachMode ? 'Control de Carga (RPE) y Observación Técnica' : 'Indicadores de Evaluación'}</span>
+                      {renderFieldPeerHint('evaluacion')}
+                    </label>
+                    {renderSectionCommentToggle('evaluacion')}
+                  </div>
                   <SmartAutocompleteTextarea
                     id="plan-evaluacion"
                     fieldName="evaluacion"
                     fieldLabel={isCoachMode ? 'Control de Carga (RPE) y Observación Técnica' : 'Indicadores de Evaluación'}
-                    rows={3}
+                    rows={4}
                     value={draft.evaluacion}
                     onChange={(val) => updateField('evaluacion', val)}
                     placeholder={
@@ -1633,6 +2638,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     modeLabel="Asistente de escritura"
                     requestSuggestion={requestInlineAutocomplete}
                   />
+                  {renderSectionCommentDrawer('evaluacion')}
                 </div>
                 <div>
                   <label htmlFor="plan-instrumento" className="block text-xs font-medium text-[#4B5563]">
@@ -1683,12 +2689,28 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
-                <div>
-                  <label htmlFor="plan-dua" className="block text-xs font-medium text-[#4B5563]">
-                    {isCoachMode
-                      ? 'Ajustes por Fatiga, Nivel o Prevención'
-                      : 'Adaptaciones Curriculares / Inclusión (DUA)'}
-                  </label>
+                <div
+                  onFocusCapture={() => handleCollabFieldFocus('adaptacionesDUA')}
+                  onBlurCapture={handleCollabFieldBlur}
+                  className={`transition-all ${
+                    highlightedFieldId === 'plan-dua'
+                      ? 'rounded-2xl ring-2 ring-[#E8EE63] p-1.5 -m-1.5'
+                      : peersByField.has('adaptacionesDUA')
+                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                      : ''
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label htmlFor="plan-dua" className="flex items-center text-xs font-medium text-[#4B5563]">
+                      <span>
+                        {isCoachMode
+                          ? 'Ajustes por Fatiga, Nivel o Prevención'
+                          : 'Adaptaciones Curriculares / Inclusión (DUA)'}
+                      </span>
+                      {renderFieldPeerHint('adaptacionesDUA')}
+                    </label>
+                    {renderSectionCommentToggle('adaptacionesDUA')}
+                  </div>
                   <SmartAutocompleteTextarea
                     id="plan-dua"
                     fieldName="adaptacionesDUA"
@@ -1697,7 +2719,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         ? 'Ajustes por Fatiga, Nivel o Prevención'
                         : 'Adaptaciones Curriculares / Inclusión (DUA)'
                     }
-                    rows={2}
+                    rows={3}
                     value={draft.adaptacionesDUA}
                     onChange={(val) => updateField('adaptacionesDUA', val)}
                     placeholder={
@@ -1711,6 +2733,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     modeLabel="Asistente de escritura"
                     requestSuggestion={requestInlineAutocomplete}
                   />
+                  {renderSectionCommentDrawer('adaptacionesDUA')}
                 </div>
               </div>
             </div>
@@ -1730,10 +2753,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       type="button"
                       aria-label={`Eliminar sección ${field.label}`}
                       onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          customFields: prev.customFields.filter((f) => f.id !== field.id),
-                        }))
+                        commitDraftChange(
+                          (prev) => ({
+                            ...prev,
+                            customFields: prev.customFields.filter((f) => f.id !== field.id),
+                          }),
+                          'Secciones personalizadas',
+                          ['customFields']
+                        )
                       }
                       className="text-[#9CA3AF] hover:text-[#B84A47] p-1"
                     >
@@ -1747,15 +2774,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     rows={2}
                     value={field.value}
                     onChange={(val) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        customFields: prev.customFields.map((f) =>
-                          f.id === field.id ? { ...f, value: val } : f
-                        ),
-                      }))
+                      commitDraftChange(
+                        (prev) => ({
+                          ...prev,
+                          customFields: prev.customFields.map((f) =>
+                            f.id === field.id ? { ...f, value: val } : f
+                          ),
+                        }),
+                        field.label,
+                        ['customFields']
+                      )
                     }
                     autocompleteEnabled={inlineAutocompleteActive}
-                    geminiAuthorized={geminiAuthorized}
+                    geminiAuthorized={true}
                     requestSuggestion={requestInlineAutocomplete}
                   />
                 </div>
@@ -1929,42 +2960,66 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <span>Sin pendientes en esta dimensión. Tu clase cumple los criterios clave.</span>
               </div>
             ) : (
-              <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1" data-testid="local-suggestions-list">
-                {visibleLocalSuggestions.map((sug) => (
-                  <div
-                    key={sug.id}
-                    className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-3.5 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                            sug.priority === 'alta'
-                              ? 'bg-[#FCEEEC] text-[#B84A47]'
-                              : sug.priority === 'media'
-                              ? 'bg-[#F4F1D6] text-[#5C4D0F]'
-                              : 'bg-[#EEF0F3] text-[#4B5563]'
-                          }`}
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1" data-testid="local-suggestions-list">
+                {visibleLocalSuggestions.map((sug) => {
+                  const previewOpen = expandedLocalPreviewId === sug.id;
+                  return (
+                    <div
+                      key={sug.id}
+                      className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                              sug.priority === 'alta'
+                                ? 'bg-[#FCEEEC] text-[#B84A47]'
+                                : sug.priority === 'media'
+                                ? 'bg-[#F4F1D6] text-[#5C4D0F]'
+                                : 'bg-[#EEF0F3] text-[#4B5563]'
+                            }`}
+                          >
+                            {sug.priority}
+                          </span>
+                          <span className="truncate text-[11px] font-bold text-[#111214]">
+                            {sug.categoryLabel} · {sug.fieldLabel}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`apply-local-${sug.id}`}
+                          onClick={() => handleApplyLocalSuggestion(sug)}
+                          className="shrink-0 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#E8EE63] hover:bg-[#24262C] transition-colors"
                         >
-                          {sug.priority}
-                        </span>
-                        <span className="truncate text-[11px] font-bold text-[#111214]">
-                          {sug.categoryLabel} · {sug.fieldLabel}
-                        </span>
+                          Aplicar mejora
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        data-testid={`apply-local-${sug.id}`}
-                        onClick={() => handleApplyLocalSuggestion(sug)}
-                        className="shrink-0 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#E8EE63] hover:bg-[#24262C] transition-colors"
-                      >
-                        Aplicar mejora
-                      </button>
+                      <p className="text-[11px] font-medium text-[#4B5563] leading-relaxed">{sug.issue}</p>
+                      <p className="text-[11px] text-[#111214] leading-[1.6] whitespace-pre-line">
+                        {sug.recommendation}
+                      </p>
+                      {sug.suggestedPatch && (
+                        <div className="pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedLocalPreviewId(previewOpen ? null : sug.id)
+                            }
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#503BB0] hover:underline"
+                          >
+                            <Eye className="h-3 w-3" aria-hidden="true" />
+                            <span>{previewOpen ? 'Ocultar texto sugerido' : 'Ver texto sugerido'}</span>
+                          </button>
+                          {previewOpen && (
+                            <div className="mt-2 rounded-xl border border-[#E6E8EE] bg-white p-3 text-[11px] leading-[1.68] text-[#2B2F36] whitespace-pre-line">
+                              {sug.suggestedPatch}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <p className="text-[11px] font-medium text-[#4B5563]">{sug.issue}</p>
-                    <p className="text-[11px] text-[#111214] leading-relaxed">{sug.recommendation}</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -2145,12 +3200,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           {realtimeResult.coherenceLevel}
                         </span>
                       </div>
-                      <p className="text-[11px] leading-relaxed text-white/90">
+                      <p className="text-[11px] leading-[1.65] text-white/90 whitespace-pre-line">
                         {realtimeResult.pulseSummary}
                       </p>
 
                       {realtimeResult.liveTips.map((tip) => (
-                        <div key={tip.id} className="rounded-xl bg-white/10 p-3 space-y-1.5">
+                        <div key={tip.id} className="rounded-xl bg-white/10 p-3 space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-bold text-[#E8EE63]">
                               {tip.fieldLabel}
@@ -2163,10 +3218,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               Aplicar
                             </button>
                           </div>
-                          <p className="text-[11px] text-white/80">{tip.reason}</p>
-                          <p className="rounded-lg bg-black/25 p-2 text-[11px] text-white/90 line-clamp-3">
+                          <p className="text-[11px] leading-relaxed text-white/80">{tip.reason}</p>
+                          <div className="max-h-44 overflow-y-auto rounded-lg bg-black/30 p-2.5 text-[11px] leading-[1.68] text-white/95 whitespace-pre-line">
                             {tip.suggestedText}
-                          </p>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -2274,7 +3329,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {activeAIPanel === 'review' && reviewResult && (
                   <div className="mt-4 space-y-3 text-xs">
                     <div
-                      className={`flex items-center gap-2 rounded-2xl p-3 font-semibold ${
+                      className={`flex items-center justify-between gap-2 rounded-2xl p-3 font-semibold ${
                         reviewResult.verdict === 'cumple'
                           ? 'bg-[#D7F5E3] text-[#14532D]'
                           : reviewResult.verdict === 'no_corresponde'
@@ -2282,26 +3337,45 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           : 'bg-[#F4F1D6] text-[#5C4D0F]'
                       }`}
                     >
-                      {reviewResult.verdict === 'cumple' ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      ) : reviewResult.verdict === 'no_corresponde' ? (
-                        <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="flex items-center gap-2 min-w-0">
+                        {reviewResult.verdict === 'cumple' ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        ) : reviewResult.verdict === 'no_corresponde' ? (
+                          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>Dictamen: {reviewResult.verdictLabel}</span>
+                      </span>
+                      {isCollaborating && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleShareAiInsightToChat(
+                              `Revisión IA (${reviewResult.verdictLabel}): ${reviewResult.summary}`,
+                              'General'
+                            )
+                          }
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/85 px-2.5 py-1 text-[10px] font-bold text-[#111214] hover:bg-white"
+                        >
+                          <Share2 className="h-3 w-3" aria-hidden="true" />
+                          Chat
+                        </button>
                       )}
-                      <span>Dictamen: {reviewResult.verdictLabel}</span>
                     </div>
 
-                    <p className="leading-relaxed text-[#111214]">{reviewResult.summary}</p>
-                    <p className="leading-relaxed text-[#4B5563]">
+                    <p className="leading-[1.68] text-[#111214] whitespace-pre-line">
+                      {reviewResult.summary}
+                    </p>
+                    <p className="leading-[1.68] text-[#4B5563] whitespace-pre-line">
                       <strong className="text-[#111214]">Alineación curricular: </strong>
                       {reviewResult.curriculumAlignment}
                     </p>
 
                     {reviewResult.strengths.length > 0 && (
-                      <div className="rounded-2xl bg-white p-3.5">
+                      <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
                         <p className="font-semibold text-[#111214]">Fortalezas</p>
-                        <ul className="mt-1 list-disc space-y-1 pl-4 text-[#4B5563]">
+                        <ul className="list-disc space-y-1.5 pl-4 text-[#4B5563] leading-relaxed">
                           {reviewResult.strengths.map((s, i) => (
                             <li key={i}>{s}</li>
                           ))}
@@ -2310,9 +3384,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     )}
 
                     {reviewResult.gaps.length > 0 && (
-                      <div className="rounded-2xl bg-white p-3.5">
+                      <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
                         <p className="font-semibold text-[#111214]">Aspectos por mejorar</p>
-                        <ul className="mt-1 list-disc space-y-1 pl-4 text-[#4B5563]">
+                        <ul className="list-disc space-y-1.5 pl-4 text-[#4B5563] leading-relaxed">
                           {reviewResult.gaps.map((g, i) => (
                             <li key={i}>{g}</li>
                           ))}
@@ -2321,9 +3395,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     )}
 
                     {reviewResult.missingElements.length > 0 && (
-                      <div className="rounded-2xl bg-white p-3.5">
+                      <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
                         <p className="font-semibold text-[#111214]">Elementos faltantes</p>
-                        <ul className="mt-1 list-disc space-y-1 pl-4 text-[#4B5563]">
+                        <ul className="list-disc space-y-1.5 pl-4 text-[#4B5563] leading-relaxed">
                           {reviewResult.missingElements.map((m, i) => (
                             <li key={i}>{m}</li>
                           ))}
@@ -2340,10 +3414,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {/* Suggestions Result */}
                 {activeAIPanel === 'suggest' && suggestionsResult && (
                   <div className="mt-4 space-y-3 text-xs">
-                    <p className="leading-relaxed text-[#111214]">{suggestionsResult.overview}</p>
-                    <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="leading-[1.68] text-[#111214] whitespace-pre-line">
+                        {suggestionsResult.overview}
+                      </p>
+                      {isCollaborating && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleShareAiInsightToChat(
+                              `Sugerencias IA:\n${suggestionsResult.overview}\n\n${suggestionsResult.suggestions
+                                .slice(0, 3)
+                                .map((s) => `• ${s.section}: ${s.recommendation}`)
+                                .join('\n')}`,
+                              'General'
+                            )
+                          }
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#111214] border border-[#E5E7EB] hover:bg-[#F4F5F7]"
+                        >
+                          <Share2 className="h-3 w-3" aria-hidden="true" />
+                          Chat
+                        </button>
+                      )}
+                    </div>
+                    <div className="space-y-2.5">
                       {suggestionsResult.suggestions.map((sug, i) => (
-                        <div key={i} className="rounded-2xl bg-white p-3.5">
+                        <div key={i} className="rounded-2xl bg-white p-3.5 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-[#111214]">{sug.section}</span>
                             <span
@@ -2358,8 +3454,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               {sug.priority}
                             </span>
                           </div>
-                          <p className="mt-1 text-[#6B7280]">{sug.issue}</p>
-                          <p className="mt-1 text-[#111214]">{sug.recommendation}</p>
+                          <p className="text-[#6B7280] leading-relaxed whitespace-pre-line">
+                            {sug.issue}
+                          </p>
+                          <p className="text-[#111214] leading-[1.68] whitespace-pre-line">
+                            {sug.recommendation}
+                          </p>
                         </div>
                       ))}
                     </div>
@@ -2369,8 +3469,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {/* Natural Correction Preview */}
                 {activeAIPanel === 'correct' && correctionResult && (
                   <div className="mt-4 space-y-3 text-xs">
-                    <p className="leading-relaxed text-[#111214]">{correctionResult.rationale}</p>
-                    <p className="rounded-2xl bg-white p-3 text-[#4B5563]">
+                    <p className="leading-[1.68] text-[#111214] whitespace-pre-line">
+                      {correctionResult.rationale}
+                    </p>
+                    <p className="rounded-2xl bg-white p-3.5 text-[#4B5563] leading-relaxed whitespace-pre-line">
                       <strong className="text-[#111214]">Preservación de tu estilo: </strong>
                       {correctionResult.tonePreservationNotes}
                     </p>
@@ -2383,7 +3485,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       Aplicar corrección completa al borrador
                     </button>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       {(
                         [
                           ['objetivoClase', 'Objetivo de la clase'],
@@ -2397,20 +3499,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         const proposed = correctionResult.correctedFields[key];
                         if (!proposed) return null;
                         return (
-                          <div key={key} className="rounded-2xl bg-white p-3.5">
+                          <div key={key} className="rounded-2xl bg-white p-3.5 space-y-2 border border-[#ECEEF2]">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold text-[#111214]">{label}</span>
                               <button
                                 type="button"
                                 onClick={() => applySingleFieldCorrection(key, proposed)}
-                                className="rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                                className="rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EE63]"
                               >
                                 Aplicar
                               </button>
                             </div>
-                            <p className="mt-1.5 whitespace-pre-line text-[#4B5563] line-clamp-4">
+                            <div className="max-h-56 overflow-y-auto rounded-xl bg-[#FAFBFD] p-3 text-[11px] leading-[1.7] text-[#2B2F36] whitespace-pre-line">
                               {proposed}
-                            </p>
+                            </div>
                           </div>
                         );
                       })}
@@ -2535,15 +3637,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           canUseFullBank={caps.canUseFullExerciseBank}
           onInsertActivity={(block: ExerciseBlockTarget, item: ExerciseBankItem) => {
             const snippet = `• ${item.title} (${item.durationMin} min): ${item.description}`;
-            setDraft((prev) => ({
-              ...prev,
-              [block]: prev[block].trim() ? `${prev[block].trim()}\n\n${snippet}` : snippet,
-              adaptacionesDUA: prev.adaptacionesDUA.includes(item.duaTip)
-                ? prev.adaptacionesDUA
-                : prev.adaptacionesDUA.trim()
-                ? `${prev.adaptacionesDUA.trim()}\n• ${item.title}: ${item.duaTip}`
-                : `• ${item.title}: ${item.duaTip}`,
-            }));
+            commitDraftChange(
+              (prev) => ({
+                ...prev,
+                [block]: prev[block].trim() ? `${prev[block].trim()}\n\n${snippet}` : snippet,
+                adaptacionesDUA: prev.adaptacionesDUA.includes(item.duaTip)
+                  ? prev.adaptacionesDUA
+                  : prev.adaptacionesDUA.trim()
+                  ? `${prev.adaptacionesDUA.trim()}\n\n• ${item.title}: ${item.duaTip}`
+                  : `• ${item.title}: ${item.duaTip}`,
+              }),
+              `Banco de juegos · ${block}`,
+              [block, 'adaptacionesDUA']
+            );
             setShowExerciseBank(false);
             setSaveMessage(`Actividad "${item.title}" añadida a ${block.toUpperCase()}`);
             onNotify?.('success', `"${item.title}" insertada en ${block} + ajuste DUA.`);
@@ -2571,19 +3677,47 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             void handleGeminiAction('review');
           }}
           onInsertIntoPlan={(rubricText, instrumentName) => {
-            setDraft((prev) => ({
-              ...prev,
-              instrumentoEvaluacion: 'Rúbrica analítica de proceso',
-              evaluacion: prev.evaluacion.trim()
-                ? `${prev.evaluacion.trim()}\n\n${rubricText}`
-                : rubricText,
-            }));
+            commitDraftChange(
+              (prev) => ({
+                ...prev,
+                instrumentoEvaluacion: 'Rúbrica analítica de proceso',
+                evaluacion: prev.evaluacion.trim()
+                  ? `${prev.evaluacion.trim()}\n\n${rubricText}`
+                  : rubricText,
+              }),
+              'Rúbrica',
+              ['instrumentoEvaluacion', 'evaluacion']
+            );
             trackProductEvent('rubric_generated', { instrument: instrumentName });
             setSaveMessage(`Rúbrica insertada (${instrumentName})`);
             onNotify?.('success', `Rúbrica insertada en Evaluación (${instrumentName}).`);
             window.setTimeout(() => setSaveMessage(''), 2800);
           }}
           onClose={() => setShowRubricModal(false)}
+        />
+      )}
+
+      {/* Collapsible Floating Team Chat & Version History Drawer (active whenever collaborating) */}
+      {activeCollabRoom && collaboration && (
+        <CollabFloatingChatDrawer
+          room={activeCollabRoom}
+          profile={collaboration.profile}
+          friends={collaboration.friends}
+          roomPresence={collaboration.roomPresence}
+          realtimeStatus={collaboration.realtimeStatus}
+          roomVersions={collaboration.roomVersions}
+          roomVersionsLoading={collaboration.roomVersionsLoading}
+          isOpen={floatingChatOpen}
+          onOpenChange={setFloatingChatOpen}
+          onJumpToSection={handleJumpToSection}
+          onSendMessage={collaboration.onSendMessage}
+          onTogglePinMessage={collaboration.onTogglePinMessage}
+          onToggleReactMessage={collaboration.onToggleReactMessage}
+          onDeleteMessage={collaboration.onDeleteMessage}
+          onSyncRoom={collaboration.onSyncRoom}
+          onTypingChange={collaboration.onTypingChange}
+          onSaveVersionCheckpoint={collaboration.onSaveVersionCheckpoint}
+          onRestoreVersion={collaboration.onRestoreVersion}
         />
       )}
     </div>

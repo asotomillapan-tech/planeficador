@@ -10,9 +10,34 @@ import {
   TeacherProfile,
 } from '../types';
 
-export type FeedFilterMode = 'all' | 'following' | 'escolar' | 'parvularia' | 'academia' | 'friends';
+export type FeedFilterMode =
+  | 'all'
+  | 'following'
+  | 'plans'
+  | 'escolar'
+  | 'parvularia'
+  | 'academia'
+  | 'friends';
 
 export const ALLOWED_COLLAB_REACTIONS: CollabReactionEmoji[] = ['👍', '✅', '💡', '❤️'];
+
+export const SUGGESTED_FEED_TOPICS = [
+  'DUA',
+  'Evaluación',
+  'Baloncesto',
+  'Fútbol',
+  'Vóleibol',
+  'Atletismo',
+  'JuegosMotores',
+  'Entrenamiento',
+  'Parvularia',
+  'VidaActiva',
+] as const;
+
+export interface TrendingTopicItem {
+  topic: string;
+  count: number;
+}
 
 function normalizeText(value: string): string {
   return value
@@ -20,6 +45,84 @@ function normalizeText(value: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
+}
+
+export function normalizeTopicTag(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/[^\p{L}\p{N}_-]/gu, '')
+    .slice(0, 32);
+}
+
+export function extractHashtags(text: string, extraTopics: string[] = []): string[] {
+  const seen = new Map<string, string>();
+  const addTag = (raw: string) => {
+    const clean = normalizeTopicTag(raw);
+    if (clean.length < 2) return;
+    const key = normalizeText(clean);
+    if (!seen.has(key)) {
+      seen.set(key, clean);
+    }
+  };
+
+  for (const extra of extraTopics) {
+    addTag(extra);
+  }
+
+  const regex = /(?:^|[\s([{"'¿¡])#([\p{L}\p{N}_-]{2,32})/gu;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text || '')) !== null) {
+    addTag(match[1]);
+    if (seen.size >= 8) break;
+  }
+
+  return Array.from(seen.values()).slice(0, 8);
+}
+
+export function getEffectivePlanSnapshot(post: FeedPost): LessonPlan | null {
+  return post.planSnapshot ?? post.repostedPost?.planSnapshot ?? null;
+}
+
+export function extractTrendingTopics(posts: FeedPost[], limit = 8): TrendingTopicItem[] {
+  const counts = new Map<string, { label: string; count: number }>();
+
+  const bump = (raw: string) => {
+    const clean = normalizeTopicTag(raw);
+    if (clean.length < 2) return;
+    const key = normalizeText(clean);
+    const existing = counts.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      counts.set(key, { label: clean, count: 1 });
+    }
+  };
+
+  for (const post of posts) {
+    const tags = new Set<string>();
+    for (const t of post.topics ?? []) tags.add(t);
+    for (const t of extractHashtags(post.commentary)) tags.add(t);
+    for (const t of post.repostedPost?.topics ?? []) tags.add(t);
+
+    const plan = getEffectivePlanSnapshot(post);
+    if (plan) {
+      for (const oa of plan.oaCodes ?? []) {
+        if (oa) tags.add(oa.replace(/\s+/g, ''));
+      }
+      if (plan.context === 'academia') tags.add('Entrenamiento');
+      if (plan.subject === 'Corporalidad y Movimiento') tags.add('Parvularia');
+    }
+
+    for (const t of tags) {
+      bump(t);
+    }
+  }
+
+  return Array.from(counts.values())
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es'))
+    .slice(0, limit)
+    .map((entry) => ({ topic: entry.label, count: entry.count }));
 }
 
 export function getDisplayFirstName(fullName: string): string {
@@ -35,21 +138,30 @@ export function filterFeedPosts(
   query: string,
   connectedFriendIds: string[],
   myProfileId: string,
-  followingIds: string[] = []
+  followingIds: string[] = [],
+  activeTopic = ''
 ): FeedPost[] {
-  const q = normalizeText(query);
+  const q = normalizeText(query.replace(/^#/, ''));
+  const normalizedTopic = normalizeText(normalizeTopicTag(activeTopic));
   const friendSet = new Set([...connectedFriendIds, myProfileId]);
   const followingSet = new Set(followingIds);
 
   return posts.filter((post) => {
-    const plan = post.planSnapshot;
-    if (filter === 'escolar' && (plan.context !== 'escolar' || plan.subject === 'Corporalidad y Movimiento')) {
+    const plan = getEffectivePlanSnapshot(post);
+
+    if (filter === 'plans' && !plan) {
       return false;
     }
-    if (filter === 'parvularia' && plan.subject !== 'Corporalidad y Movimiento') {
+    if (
+      filter === 'escolar' &&
+      (!plan || plan.context !== 'escolar' || plan.subject === 'Corporalidad y Movimiento')
+    ) {
       return false;
     }
-    if (filter === 'academia' && plan.context !== 'academia') {
+    if (filter === 'parvularia' && (!plan || plan.subject !== 'Corporalidad y Movimiento')) {
+      return false;
+    }
+    if (filter === 'academia' && (!plan || plan.context !== 'academia')) {
       return false;
     }
     if (filter === 'friends' && !friendSet.has(post.authorId)) {
@@ -59,6 +171,24 @@ export function filterFeedPosts(
       return false;
     }
 
+    const combinedTopics = [
+      ...(post.topics ?? []),
+      ...extractHashtags(post.commentary),
+      ...(post.repostedPost?.topics ?? []),
+      ...(plan?.oaCodes ?? []),
+      plan?.context === 'academia' ? 'Entrenamiento' : '',
+      plan?.subject === 'Corporalidad y Movimiento' ? 'Parvularia' : '',
+    ];
+
+    if (normalizedTopic) {
+      const topicMatch =
+        combinedTopics.some((t) => normalizeText(normalizeTopicTag(t)) === normalizedTopic) ||
+        normalizeText(post.commentary).includes(normalizedTopic) ||
+        normalizeText(plan?.title || '').includes(normalizedTopic) ||
+        normalizeText(plan?.unidad || '').includes(normalizedTopic);
+      if (!topicMatch) return false;
+    }
+
     if (!q) return true;
     const haystack = normalizeText(
       [
@@ -66,16 +196,35 @@ export function filterFeedPosts(
         post.authorHandle || '',
         post.authorInstitution,
         post.commentary,
-        plan.title,
-        plan.level,
-        plan.subject,
-        plan.unidad,
-        plan.objetivoClase,
-        plan.oaCodes.join(' '),
+        combinedTopics.join(' '),
+        post.repostedPost?.authorName || '',
+        post.repostedPost?.authorHandle || '',
+        post.repostedPost?.commentary || '',
+        plan?.title || '',
+        plan?.level || '',
+        plan?.subject || '',
+        plan?.unidad || '',
+        plan?.objetivoClase || '',
+        (plan?.oaCodes ?? []).join(' '),
       ].join(' ')
     );
     return haystack.includes(q);
   });
+}
+
+export function getUserProfilePosts(
+  posts: FeedPost[],
+  userId: string,
+  tab: 'all' | 'plans' | 'reposts' = 'all'
+): FeedPost[] {
+  const mine = posts.filter((p) => p.authorId === userId);
+  if (tab === 'plans') {
+    return mine.filter((p) => Boolean(p.planSnapshot) && p.postType !== 'repost');
+  }
+  if (tab === 'reposts') {
+    return mine.filter((p) => p.postType === 'repost' || Boolean(p.repostOfId));
+  }
+  return mine;
 }
 
 export function groupFriendsByStatus(friends: FriendConnection[]): {

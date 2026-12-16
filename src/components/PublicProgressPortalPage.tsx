@@ -264,6 +264,30 @@ export const PublicProgressPortalPage: React.FC<PublicProgressPortalPageProps> =
           </section>
         )}
 
+        {/* Subtle organic discovery banner (hidden on white-label Pro portals with custom branding) */}
+        {!portal.institutionSubtitle && !portal.institutionAccentColor && (
+          <section className="rounded-[26px] border border-[#E6E8EE] bg-white p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0]">
+                PlanEFIcador · BETA
+              </p>
+              <p className="mt-0.5 font-display text-sm font-bold text-[#111214]">
+                ¿Eres profesor de Educación Física o entrenador?
+              </p>
+              <p className="text-xs text-[#6B7280]">
+                Planifica clases MINEDUC, registra pruebas físicas y comparte portales de progreso como este en 1 clic.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+            >
+              Probar gratis →
+            </button>
+          </section>
+        )}
+
         <footer className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-[#8E929B]">
           <span>
             Vista privada de solo lectura · No incluye datos médicos ni observaciones internas.

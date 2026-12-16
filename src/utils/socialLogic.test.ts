@@ -7,10 +7,13 @@ import {
   applyFollowToggleToIds,
   clonePlanFromFeed,
   createFeedPostFromPlan,
+  extractHashtags,
+  extractTrendingTopics,
   filterCollabMessages,
   filterFeedPosts,
   filterPeopleList,
   getDisplayFirstName,
+  getUserProfilePosts,
   groupFriendsByStatus,
   mergeCollabMessagesIdempotent,
   toggleFeedPostLike,
@@ -177,7 +180,7 @@ test('filterFeedPosts filters by context, friends, following, and accent-insensi
 
   const academia = filterFeedPosts(POSTS, 'academia', '', friendIds, PROFILE.id);
   assert.equal(academia.length, 1);
-  assert.ok(academia.every((p) => p.planSnapshot.context === 'academia'));
+  assert.ok(academia.every((p) => p.planSnapshot?.context === 'academia'));
 
   const searchHit = filterFeedPosts(POSTS, 'all', 'voleibol', friendIds, PROFILE.id);
   assert.equal(searchHit.length, 1);
@@ -215,6 +218,7 @@ test('toggleFeedPostLike and addFeedPostComment update feed posts immutably', ()
 });
 
 test('clonePlanFromFeed and createFeedPostFromPlan preserve curriculum data cleanly', () => {
+  assert.ok(POSTS[0].planSnapshot);
   const cloned = clonePlanFromFeed(POSTS[0].planSnapshot, '2026-12-11');
   assert.equal(cloned.status, 'borrador');
   assert.equal(cloned.isPublic, false);
@@ -222,8 +226,83 @@ test('clonePlanFromFeed and createFeedPostFromPlan preserve curriculum data clea
 
   const published = createFeedPostFromPlan(PLAN_ESCOLAR, PROFILE, 'Probada hoy en cancha');
   assert.equal(published.authorId, PROFILE.id);
-  assert.equal(published.planSnapshot.isPublic, true);
+  assert.equal(published.planSnapshot?.isPublic, true);
   assert.equal(published.commentary, 'Probada hoy en cancha');
+});
+
+test('extractHashtags, extractTrendingTopics, topic filtering, and getUserProfilePosts support standalone posts and reposts', () => {
+  const tags = extractHashtags('Excelente clase de #Baloncesto con apoyo #DUA y #baloncesto!', ['Evaluación']);
+  assert.deepEqual(tags, ['Evaluación', 'Baloncesto', 'DUA']);
+
+  const mixedPosts: FeedPost[] = [
+    ...POSTS,
+    {
+      id: 'post-text-3',
+      postType: 'post',
+      authorId: 'u-1',
+      authorName: PROFILE.name,
+      authorHandle: PROFILE.handle,
+      authorRole: PROFILE.roleTitle,
+      authorInstitution: PROFILE.institution,
+      authorInitials: PROFILE.avatarInitials,
+      authorColor: PROFILE.avatarColor,
+      createdAt: 'Ahora',
+      commentary: 'Tip rápido de #DUA para clases de #Baloncesto en patio compartido',
+      topics: ['DUA', 'Baloncesto'],
+      planSnapshot: null,
+      likes: 0,
+      likedByMe: false,
+      savedByMe: false,
+      comments: [],
+    },
+    {
+      id: 'post-repost-4',
+      postType: 'repost',
+      authorId: 'u-1',
+      authorName: PROFILE.name,
+      authorHandle: PROFILE.handle,
+      authorRole: PROFILE.roleTitle,
+      authorInstitution: PROFILE.institution,
+      authorInitials: PROFILE.avatarInitials,
+      authorColor: PROFILE.avatarColor,
+      createdAt: 'Ahora',
+      commentary: '',
+      planSnapshot: null,
+      repostOfId: 'post-1',
+      repostedPost: {
+        id: 'post-1',
+        authorId: 'u-2',
+        authorName: 'Carla Ruiz',
+        authorHandle: '@c.ruiz',
+        authorRole: 'Docente EF',
+        authorInstitution: 'UFRO',
+        authorInitials: 'CR',
+        authorColor: '#9884F4',
+        createdAt: '2026-04-10',
+        commentary: 'Excelente sesión de voleibol.',
+        planSnapshot: PLAN_ESCOLAR,
+      },
+      likes: 0,
+      likedByMe: false,
+      savedByMe: false,
+      comments: [],
+    },
+  ];
+
+  const trending = extractTrendingTopics(mixedPosts, 6);
+  assert.ok(trending.some((t) => t.topic === 'DUA'));
+  assert.ok(trending.some((t) => t.topic === 'Baloncesto'));
+
+  const onlyDUA = filterFeedPosts(mixedPosts, 'all', '', [], PROFILE.id, [], '#DUA');
+  assert.equal(onlyDUA.length, 1);
+  assert.equal(onlyDUA[0].id, 'post-text-3');
+
+  const onlyPlans = filterFeedPosts(mixedPosts, 'plans', '', [], PROFILE.id);
+  assert.equal(onlyPlans.length, 3); // post-1, post-2, and repost of post-1
+
+  assert.equal(getUserProfilePosts(mixedPosts, 'u-1', 'all').length, 3);
+  assert.equal(getUserProfilePosts(mixedPosts, 'u-1', 'plans').length, 1);
+  assert.equal(getUserProfilePosts(mixedPosts, 'u-1', 'reposts').length, 1);
 });
 
 test('collaborative chat helpers support replies, reactions, pinning filters, and idempotent merges', () => {

@@ -1,7 +1,13 @@
 import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import type { Client } from '@libsql/client';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
+import {
+  formatGeminiCorrectionResult,
+  formatGeminiRealtimeTips,
+  formatPlanFieldText,
+} from '../src/utils/planTextFormatter.ts';
+import { extractHashtags } from '../src/utils/socialLogic.ts';
 import {
   ADMIN_EMAIL,
   ALLOWED_REGISTRATION_DOMAIN,
@@ -91,11 +97,20 @@ import {
   saveCachedAiResponse,
 } from './platformExtensions.ts';
 import { broadcastRealtimeEvent, emitRealtimeEvent } from './realtimeBus.ts';
+import {
+  buildPersonalDataExport,
+  deleteUserAndRelatedData,
+} from './routes/accountPrivacyRoutes.ts';
+import {
+  handleAuthenticatedProgressPortalRoutes,
+  handlePublicProgressPortalRoute,
+} from './routes/progressPortalRoutes.ts';
 import type {
   AdminPromoCode,
   AuthUser,
   FeedComment,
   FeedPost,
+  FeedRepostOrigin,
   FollowUserSummary,
   FriendConnection,
   FriendStatus,
@@ -577,7 +592,12 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
       `ALTER TABLE users ADD COLUMN client_volume TEXT`,
       `ALTER TABLE users ADD COLUMN interests_json TEXT NOT NULL DEFAULT '[]'`,
       `ALTER TABLE users ADD COLUMN personalized_offer TEXT`,
+      `ALTER TABLE feed_posts ADD COLUMN post_type TEXT NOT NULL DEFAULT 'plan'`,
+      `ALTER TABLE feed_posts ADD COLUMN topics_json TEXT NOT NULL DEFAULT '[]'`,
+      `ALTER TABLE feed_posts ADD COLUMN repost_of_id TEXT`,
       `CREATE INDEX IF NOT EXISTS idx_payment_orders_preapproval ON payment_orders(provider_preapproval_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_feed_posts_author ON feed_posts(author_id, created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost ON feed_posts(repost_of_id)`,
     ];
     for (const stmt of schemaMigrations) {
       try {
@@ -666,47 +686,7 @@ async function ensureAdminBootstrap(client: Client, env: ApiEnv): Promise<void> 
   }
 }
 
-async function deleteUserAndRelatedData(client: Client, userId: string): Promise<void> {
-  await client.batch(
-    [
-      { sql: 'DELETE FROM sessions WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM feed_likes WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM feed_comments WHERE author_id = ?', args: [userId] },
-      { sql: 'DELETE FROM feed_posts WHERE author_id = ?', args: [userId] },
-      {
-        sql: 'DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?',
-        args: [userId, userId],
-      },
-      {
-        sql: 'DELETE FROM user_follows WHERE follower_id = ? OR following_id = ?',
-        args: [userId, userId],
-      },
-      { sql: 'DELETE FROM code_redemptions WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM payment_orders WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM lesson_plans WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM courses WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM calendar_events WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM annual_units WHERE user_id = ?', args: [userId] },
-      { sql: 'DELETE FROM collab_messages WHERE sender_id = ?', args: [userId] },
-      {
-        sql: 'DELETE FROM collab_invitations WHERE inviter_id = ? OR invitee_id = ?',
-        args: [userId, userId],
-      },
-      {
-        sql: 'DELETE FROM user_notifications WHERE user_id = ? OR actor_id = ?',
-        args: [userId, userId],
-      },
-      { sql: 'DELETE FROM collab_rooms WHERE owner_id = ?', args: [userId] },
-      { sql: 'DELETE FROM ai_token_usage WHERE user_id = ?', args: [userId] },
-      {
-        sql: 'DELETE FROM referrals WHERE referrer_user_id = ? OR referred_user_id = ?',
-        args: [userId, userId],
-      },
-      { sql: 'DELETE FROM users WHERE id = ?', args: [userId] },
-    ],
-    'write'
-  );
-}
+// deleteUserAndRelatedData is modularized in ./routes/accountPrivacyRoutes.ts
 
 async function purgeTestAccounts(
   client: Client
@@ -1417,6 +1397,203 @@ function parsePlanRow(row: Record<string, unknown>): LessonPlan | null {
   }
 }
 
+function safeParseLessonPlanJson(raw: unknown): LessonPlan | null {
+  const str = String(raw ?? '').trim();
+  if (!str) return null;
+  try {
+    const parsed = JSON.parse(str) as LessonPlan;
+    if (!parsed || typeof parsed !== 'object' || !parsed.title) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function safeParseStringArrayJson(raw: unknown): string[] {
+  const str = String(raw ?? '').trim();
+  if (!str) return [];
+  try {
+    const parsed = JSON.parse(str);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((v) => String(v ?? '').trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function loadFeedPostsHydrated(
+  client: Client,
+  viewerUserId: string | null,
+  options?: { authorId?: string; limit?: number }
+): Promise<FeedPost[]> {
+  const safeLimit = Math.max(1, Math.min(100, Number(options?.limit ?? 60)));
+  const viewerId = viewerUserId ?? '__anonymous_viewer__';
+  const whereClause = options?.authorId ? 'WHERE fp.author_id = ?' : '';
+  const args: unknown[] = options?.authorId
+    ? [viewerId, viewerId, viewerId, options.authorId, safeLimit]
+    : [viewerId, viewerId, viewerId, safeLimit];
+
+  const postsRes = await client.execute({
+    sql: `SELECT fp.id, fp.author_id, fp.commentary, fp.plan_snapshot_json,
+                 fp.post_type, fp.topics_json, fp.repost_of_id, fp.created_at,
+                 u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
+                 u.role_title AS author_role_title, u.institution AS author_institution,
+                 u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                 u.avatar_url AS author_avatar_url,
+                 (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = fp.author_id) AS author_followers_count,
+                 (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = fp.author_id) AS author_is_following,
+                 (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id) AS likes_count,
+                 (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id AND fl.user_id = ?) AS liked_by_me,
+                 (SELECT COUNT(*) FROM feed_posts rp WHERE rp.repost_of_id = fp.id) AS reposts_count,
+                 (SELECT COUNT(*) FROM feed_posts rp WHERE rp.repost_of_id = fp.id AND rp.author_id = ? AND TRIM(COALESCE(rp.commentary, '')) = '') AS reposted_by_me
+          FROM feed_posts fp
+          INNER JOIN users u ON u.id = fp.author_id
+          ${whereClause}
+          ORDER BY fp.created_at DESC
+          LIMIT ?`,
+    args: args as Parameters<Client['execute']>[0] extends { args?: infer A } ? A : never,
+  });
+
+  const postIds = postsRes.rows.map((p) => String(p.id)).filter(Boolean);
+  const repostTargetIds = Array.from(
+    new Set(
+      postsRes.rows
+        .map((p) => (p.repost_of_id ? String(p.repost_of_id) : ''))
+        .filter(Boolean)
+    )
+  );
+
+  const commentsByPost = new Map<string, FeedComment[]>();
+  const originByPostId = new Map<string, FeedRepostOrigin>();
+
+  if (postIds.length > 0) {
+    const placeholders = postIds.map(() => '?').join(', ');
+    const commentsRes = await client.execute({
+      sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
+                   u.name AS author_name, u.handle AS author_handle,
+                   u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                   u.avatar_url AS author_avatar_url
+            FROM feed_comments fc
+            INNER JOIN users u ON u.id = fc.author_id
+            WHERE fc.post_id IN (${placeholders})
+            ORDER BY fc.created_at ASC`,
+      args: postIds,
+    });
+
+    for (const c of commentsRes.rows) {
+      const postId = String(c.post_id);
+      const list = commentsByPost.get(postId) ?? [];
+      list.push({
+        id: String(c.id),
+        authorId: String(c.author_id),
+        authorName: String(c.author_name),
+        authorHandle: String(c.author_handle),
+        authorInitials: String(c.author_initials || 'PE'),
+        authorColor: String(c.author_color || '#111214'),
+        authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
+        text: String(c.text),
+        createdAt: formatRelativeTimeEs(String(c.created_at)),
+      });
+      commentsByPost.set(postId, list);
+    }
+  }
+
+  if (repostTargetIds.length > 0) {
+    const placeholders = repostTargetIds.map(() => '?').join(', ');
+    const originsRes = await client.execute({
+      sql: `SELECT fp.id, fp.author_id, fp.commentary, fp.plan_snapshot_json, fp.topics_json, fp.created_at,
+                   u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
+                   u.role_title AS author_role_title, u.institution AS author_institution,
+                   u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                   u.avatar_url AS author_avatar_url
+            FROM feed_posts fp
+            INNER JOIN users u ON u.id = fp.author_id
+            WHERE fp.id IN (${placeholders})`,
+      args: repostTargetIds,
+    });
+
+    for (const o of originsRes.rows) {
+      const originRoleMode = (
+        o.author_role_mode === 'estudiante' || o.author_role_mode === 'entrenador'
+          ? o.author_role_mode
+          : 'docente'
+      ) as UserRoleMode;
+      originByPostId.set(String(o.id), {
+        id: String(o.id),
+        authorId: String(o.author_id),
+        authorName: String(o.author_name),
+        authorHandle: String(o.author_handle),
+        authorRole: String(o.author_role_title || defaultRoleTitleForMode(originRoleMode)),
+        authorInstitution: String(o.author_institution || 'PlanEFIcador'),
+        authorInitials: String(o.author_initials || 'PE'),
+        authorColor: String(o.author_color || '#111214'),
+        authorAvatarUrl: o.author_avatar_url ? String(o.author_avatar_url) : null,
+        createdAt: formatRelativeTimeEs(String(o.created_at)),
+        commentary: String(o.commentary || ''),
+        topics: extractHashtags(String(o.commentary || ''), safeParseStringArrayJson(o.topics_json)),
+        planSnapshot: safeParseLessonPlanJson(o.plan_snapshot_json),
+      });
+    }
+  }
+
+  const posts: FeedPost[] = [];
+  for (const p of postsRes.rows) {
+    const snapshot = safeParseLessonPlanJson(p.plan_snapshot_json);
+    const repostOfId = p.repost_of_id ? String(p.repost_of_id) : null;
+    const repostedPost = repostOfId ? originByPostId.get(repostOfId) ?? null : null;
+    const commentary = String(p.commentary || '');
+    const storedTopics = safeParseStringArrayJson(p.topics_json);
+    const topics = extractHashtags(commentary, storedTopics);
+    const rawPostType = String(p.post_type || '');
+    const postType: 'post' | 'plan' | 'repost' =
+      repostOfId || rawPostType === 'repost'
+        ? 'repost'
+        : snapshot || rawPostType === 'plan'
+        ? 'plan'
+        : 'post';
+
+    // Skip orphaned simple reposts if original post was deleted
+    if (postType === 'repost' && !commentary.trim() && !repostedPost) {
+      continue;
+    }
+
+    const roleMode = (
+      p.author_role_mode === 'estudiante' || p.author_role_mode === 'entrenador'
+        ? p.author_role_mode
+        : 'docente'
+    ) as UserRoleMode;
+
+    posts.push({
+      id: String(p.id),
+      postType,
+      authorId: String(p.author_id),
+      authorName: String(p.author_name),
+      authorHandle: String(p.author_handle),
+      authorRole: String(p.author_role_title || defaultRoleTitleForMode(roleMode)),
+      authorInstitution: String(p.author_institution || 'PlanEFIcador'),
+      authorInitials: String(p.author_initials || 'PE'),
+      authorColor: String(p.author_color || '#111214'),
+      authorAvatarUrl: p.author_avatar_url ? String(p.author_avatar_url) : null,
+      authorFollowersCount: Number(p.author_followers_count || 0),
+      authorIsFollowing: viewerUserId ? Number(p.author_is_following || 0) > 0 : false,
+      createdAt: formatRelativeTimeEs(String(p.created_at)),
+      commentary,
+      topics,
+      planSnapshot: snapshot,
+      repostOfId,
+      repostedPost,
+      repostsCount: Number(p.reposts_count || 0),
+      repostedByMe: viewerUserId ? Number(p.reposted_by_me || 0) > 0 : false,
+      likes: Number(p.likes_count || 0),
+      likedByMe: viewerUserId ? Number(p.liked_by_me || 0) > 0 : false,
+      savedByMe: false,
+      comments: commentsByPost.get(String(p.id)) ?? [],
+    });
+  }
+
+  return posts;
+}
+
 function buildUpsertPlanStatement(userId: string, plan: LessonPlan) {
   return {
     sql: `INSERT INTO lesson_plans (
@@ -1618,6 +1795,143 @@ function getGeminiClient(env: ApiEnv): GoogleGenAI | null {
   });
 }
 
+const EDITORIAL_FORMAT_RULES = `ESTILO Y LEGIBILIDAD OBLIGATORIA:
+- Separa cada idea, bloque o momento con una línea en blanco (doble salto de línea "\\n\\n") para que la lectura sea fluida y respirable.
+- Nunca entregues un bloque denso de texto corrido sin saltos de línea.
+- En "inicio", "desarrollo", "cierre", "evaluacion" y "adaptacionesDUA", estructura con párrafos breves (2 a 3 líneas) o pasos claros ("1. ...", "2. ...") y viñetas ("• ...") separados por líneas en blanco cuando corresponda.
+- Mantén un español natural de Chile, claro y aplicable directamente en cancha, patio o gimnasio.`;
+
+interface StructuredUsage {
+  promptTokens?: number;
+  outputTokens?: number;
+  thoughtTokens?: number;
+  totalTokens: number;
+}
+
+function extractInteractionText(interaction: unknown): string {
+  const obj = interaction as {
+    output_text?: unknown;
+    outputs?: Array<{ type?: string; text?: string }>;
+  };
+  if (typeof obj?.output_text === 'string' && obj.output_text.trim()) {
+    return obj.output_text.trim();
+  }
+  if (Array.isArray(obj?.outputs)) {
+    const joined = obj.outputs
+      .filter((item) => item && typeof item.text === 'string')
+      .map((item) => item.text as string)
+      .join('\n')
+      .trim();
+    if (joined) return joined;
+  }
+  return '';
+}
+
+function parseStructuredJson<T>(rawText: string, fallbackError: string): T {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) {
+    throw Object.assign(new Error(fallbackError), { status: 502, userMessage: fallbackError });
+  }
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
+      } catch {
+        // fall through
+      }
+    }
+    throw Object.assign(new Error(fallbackError), { status: 502, userMessage: fallbackError });
+  }
+}
+
+function extractInteractionUsage(interaction: unknown, fallbackTotal: number): StructuredUsage {
+  const usage = (interaction as {
+    usage?: {
+      total_tokens?: number;
+      total_input_tokens?: number;
+      total_output_tokens?: number;
+      total_thought_tokens?: number;
+    };
+  })?.usage;
+  return {
+    promptTokens: typeof usage?.total_input_tokens === 'number' ? usage.total_input_tokens : undefined,
+    outputTokens: typeof usage?.total_output_tokens === 'number' ? usage.total_output_tokens : undefined,
+    thoughtTokens: typeof usage?.total_thought_tokens === 'number' ? usage.total_thought_tokens : undefined,
+    totalTokens:
+      typeof usage?.total_tokens === 'number' && usage.total_tokens > 0
+        ? usage.total_tokens
+        : fallbackTotal,
+  };
+}
+
+function formatAiUpstreamError(err: unknown): { message: string; status: number } {
+  const errObj = err as { status?: number; message?: string; userMessage?: string };
+  if (typeof errObj?.userMessage === 'string' && errObj.userMessage) {
+    return {
+      message: errObj.userMessage,
+      status: typeof errObj.status === 'number' ? errObj.status : 502,
+    };
+  }
+  const raw = String(errObj?.message || '');
+  const lower = raw.toLowerCase();
+  if (errObj?.status === 429 || lower.includes('quota') || lower.includes('resource_exhausted') || lower.includes('rate limit')) {
+    return {
+      message: 'El Asistente Pedagógico IA alcanzó momentáneamente su capacidad. Intenta nuevamente en unos segundos.',
+      status: 429,
+    };
+  }
+  if (errObj?.status === 401 || errObj?.status === 403 || lower.includes('api key') || lower.includes('permission')) {
+    return {
+      message: 'El servicio del Asistente Pedagógico IA no está disponible temporalmente. Revisa la configuración del servidor.',
+      status: 503,
+    };
+  }
+  return {
+    message: 'No pudimos completar el análisis IA en este momento. Intenta nuevamente en unos segundos.',
+    status: typeof errObj?.status === 'number' && errObj.status >= 400 && errObj.status < 600 ? errObj.status : 502,
+  };
+}
+
+async function runStructuredInteraction<T>(params: {
+  ai: GoogleGenAI;
+  model: string;
+  input: string;
+  systemInstruction: string;
+  thinkingLevel: 'minimal' | 'low' | 'medium' | 'high';
+  schema: Record<string, unknown>;
+  fallbackTotalTokens: number;
+}): Promise<{ data: T; usage: StructuredUsage }> {
+  const interaction = await params.ai.interactions.create({
+    model: params.model,
+    input: params.input,
+    system_instruction: params.systemInstruction,
+    store: false,
+    generation_config: {
+      thinking_level: params.thinkingLevel,
+    },
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: params.schema,
+    },
+  });
+  const text = extractInteractionText(interaction);
+  const data = parseStructuredJson<T>(
+    text,
+    'El Asistente IA devolvió una respuesta incompleta. Vuelve a intentarlo en unos segundos.'
+  );
+  const usage = extractInteractionUsage(interaction, params.fallbackTotalTokens);
+  return { data, usage };
+}
+
 export async function handleApiRequest(
   request: Request,
   ctx: ApiRuntimeContext
@@ -1659,72 +1973,20 @@ export async function handleApiRequest(
       return publicCatalogResp;
     }
 
-    // 1D. PUBLIC READ-ONLY PROGRESS PORTAL (TOKENIZED, NO LOGIN REQUIRED, ZERO MEDICAL/PII LEAK)
-    const publicProgressMatch = pathname.match(/^\/api\/public\/progress\/([A-Za-z0-9_-]{16,80})$/);
-    if (publicProgressMatch && method === 'GET') {
-      if (!checkRateLimit(`public-progress:${ctx.clientIp}`, 60)) {
-        return jsonResponse(
-          { error: 'Demasiadas consultas seguidas. Intenta nuevamente en unos momentos.' },
-          429
-        );
-      }
-      const token = publicProgressMatch[1];
-      const linkRes = await client.execute({
-        sql: `SELECT l.token, l.student_name, l.course_name, l.include_grades, l.include_fitness,
-                     l.include_attendance, l.snapshot_json, l.created_at, l.expires_at, l.revoked_at,
-                     u.name AS coach_name, u.institution, u.institution_subtitle, u.institution_accent_color,
-                     u.subscription_tier
-              FROM progress_share_links l
-              LEFT JOIN users u ON u.id = l.owner_user_id
-              WHERE l.token = ?
-              LIMIT 1`,
-        args: [token],
-      });
-      if (linkRes.rows.length === 0) {
-        return jsonResponse({ error: 'Este enlace de progreso no existe o fue eliminado.' }, 404);
-      }
-      const row = linkRes.rows[0];
-      if (row.revoked_at) {
-        return jsonResponse({ error: 'Este enlace fue revocado por el profesor o entrenador.' }, 410);
-      }
-      const nowIso = new Date().toISOString();
-      if (row.expires_at && String(row.expires_at) < nowIso) {
-        return jsonResponse({ error: 'Este enlace de progreso ya expiró.' }, 410);
-      }
-
-      let snap: Record<string, unknown> = {};
-      try {
-        snap = JSON.parse(String(row.snapshot_json || '{}')) as Record<string, unknown>;
-      } catch {
-        snap = {};
-      }
-
-      const ownerIsPro = String(row.subscription_tier || '') === 'pro';
-      const includeAttendance = Number(row.include_attendance) === 1;
-      const includeGrades = Number(row.include_grades) === 1;
-      const includeFitness = Number(row.include_fitness) === 1;
-
-      return jsonResponse({
-        portal: {
-          token: String(row.token),
-          studentName: String(row.student_name || 'Estudiante'),
-          courseName: String(row.course_name || 'Grupo'),
-          institutionName: String(row.institution || 'PlanEFIcador'),
-          institutionSubtitle: ownerIsPro && row.institution_subtitle ? String(row.institution_subtitle) : null,
-          institutionAccentColor: ownerIsPro && row.institution_accent_color ? String(row.institution_accent_color) : null,
-          coachName: String(row.coach_name || 'Docente / Entrenador'),
-          updatedAt: String(row.created_at),
-          includeAttendance,
-          attendancePct: includeAttendance && typeof snap.attendancePct === 'number' ? snap.attendancePct : undefined,
-          includeGrades,
-          averageGrade: includeGrades && typeof snap.averageGrade === 'number' ? snap.averageGrade : null,
-          grades: includeGrades && Array.isArray(snap.grades) ? snap.grades : [],
-          includeFitness,
-          fitnessRecords: includeFitness && Array.isArray(snap.fitnessRecords) ? snap.fitnessRecords : [],
-          recentWeeklyLoad: Array.isArray(snap.recentWeeklyLoad) ? snap.recentWeeklyLoad : [],
-        },
-      });
-    }
+    // 1D. PUBLIC READ-ONLY PROGRESS PORTAL (MODULARIZED)
+    const publicPortalRes = await handlePublicProgressPortalRoute({
+      pathname,
+      method,
+      clientIp: ctx.clientIp,
+      client,
+      helpers: {
+        jsonResponse,
+        readJsonBody,
+        checkRateLimit,
+        resolvePublicOrigin: (req) => resolvePublicOrigin(req, ctx.env),
+      },
+    });
+    if (publicPortalRes) return publicPortalRes;
 
     // 2. PUBLIC PROFILE (NO LOGIN REQUIRED — STRICTLY SAFE PUBLIC FIELDS ONLY)
     const publicProfileMatch = pathname.match(/^\/api\/public\/profiles\/([^/]+)$/);
@@ -1785,14 +2047,18 @@ export async function handleApiRequest(
       ]);
 
       let isFollowing = false;
+      let viewerUserId: string | null = null;
       if (extractSessionTokenFromRequest(request)) {
         const viewerAuth = await authenticateRequest(request, client);
-        if (!('errorResponse' in viewerAuth) && viewerAuth.user.id !== targetUserId) {
-          const fRes = await client.execute({
-            sql: `SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ? LIMIT 1`,
-            args: [viewerAuth.user.id, targetUserId],
-          });
-          isFollowing = fRes.rows.length > 0;
+        if (!('errorResponse' in viewerAuth)) {
+          viewerUserId = viewerAuth.user.id;
+          if (viewerAuth.user.id !== targetUserId) {
+            const fRes = await client.execute({
+              sql: `SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ? LIMIT 1`,
+              args: [viewerAuth.user.id, targetUserId],
+            });
+            isFollowing = fRes.rows.length > 0;
+          }
         }
       }
 
@@ -1801,6 +2067,11 @@ export async function handleApiRequest(
         const parsed = parsePlanRow(r as unknown as Record<string, unknown>);
         if (parsed) publicPlans.push(parsed);
       }
+
+      const profilePosts = await loadFeedPostsHydrated(client, viewerUserId, {
+        authorId: targetUserId,
+        limit: 30,
+      });
 
       const data: PublicProfileData = {
         profile: {
@@ -1819,6 +2090,7 @@ export async function handleApiRequest(
           createdAt: String(u.created_at),
         },
         publicPlans,
+        posts: profilePosts,
         friendsCount: friendsRes.rows.length,
         followersCount: Number(followersCountRes.rows[0]?.cnt || 0),
         followingCount: Number(followingCountRes.rows[0]?.cnt || 0),
@@ -2271,6 +2543,14 @@ export async function handleApiRequest(
     // Enforce password rotation before entering workspace APIs
     const pwBlock = checkPasswordUpdated(user);
     if (pwBlock) return pwBlock;
+
+    // GET /api/auth/account/export — Portable JSON export of all personal account data
+    if (pathname === '/api/auth/account/export' && method === 'GET') {
+      const payload = await buildPersonalDataExport(client, user.id);
+      return jsonResponse(payload, 200, {
+        'Cache-Control': 'no-store',
+      });
+    }
 
     // DELETE /api/auth/account — Authenticated non-admin self-deletion with password confirmation
     if (pathname === '/api/auth/account' && method === 'DELETE') {
@@ -3785,183 +4065,21 @@ export async function handleApiRequest(
       return jsonResponse({ items });
     }
 
-    // PRIVATE PROGRESS PORTAL LINKS (OWNER-ONLY CREATE / LIST / REVOKE)
-    if (pathname === '/api/progress-links' && method === 'GET') {
-      const res = await client.execute({
-        sql: `SELECT token, course_id, student_id, student_name, course_name,
-                     include_grades, include_fitness, include_attendance, created_at, expires_at
-              FROM progress_share_links
-              WHERE owner_user_id = ? AND revoked_at IS NULL
-              ORDER BY created_at DESC
-              LIMIT 200`,
-        args: [user.id],
-      });
-      const links = res.rows.map((r) => ({
-        token: String(r.token),
-        courseId: String(r.course_id),
-        studentId: String(r.student_id),
-        studentName: String(r.student_name),
-        courseName: String(r.course_name),
-        includeGrades: Number(r.include_grades) === 1,
-        includeFitness: Number(r.include_fitness) === 1,
-        includeAttendance: Number(r.include_attendance) === 1,
-        createdAt: String(r.created_at),
-        expiresAt: r.expires_at ? String(r.expires_at) : null,
-      }));
-      return jsonResponse({ links });
-    }
-
-    if (pathname === '/api/progress-links' && method === 'POST') {
-      const caps = getPlanCapabilities(user.subscriptionTier);
-      if (!caps.canUseClientPortal && user.systemRole !== 'admin') {
-        return jsonResponse(
-          { error: 'El Portal Privado de Progreso está disponible en Plan Entrenador y PRO.' },
-          403
-        );
-      }
-
-      const activeCountRes = await client.execute({
-        sql: `SELECT COUNT(*) AS cnt FROM progress_share_links WHERE owner_user_id = ? AND revoked_at IS NULL`,
-        args: [user.id],
-      });
-      const activeCount = Number(activeCountRes.rows[0]?.cnt ?? 0);
-      if (user.systemRole !== 'admin' && activeCount >= caps.maxClientPortals) {
-        return jsonResponse(
-          {
-            error: `Alcanzaste el límite de ${caps.maxClientPortals} portales activos de tu plan. Revoca enlaces antiguos o pasa a PRO para portales ilimitados.`,
-          },
-          403
-        );
-      }
-
-      const body = await readJsonBody(request);
-      const courseId = String(body.courseId || '').trim().slice(0, 80);
-      const studentId = String(body.studentId || '').trim().slice(0, 80);
-      const studentName = String(body.studentName || '').trim().slice(0, 80);
-      const courseName = String(body.courseName || '').trim().slice(0, 100);
-      if (!courseId || !studentId || !studentName || !courseName) {
-        return jsonResponse({ error: 'Faltan datos del estudiante o grupo para generar el portal.' }, 400);
-      }
-
-      const includeGrades = body.includeGrades !== false;
-      const includeFitness = body.includeFitness !== false;
-      const includeAttendance = body.includeAttendance !== false;
-
-      // Strictly allowlist safe non-medical fields only (never store health/notes/RUT/payments)
-      const rawSnap = (body.snapshot && typeof body.snapshot === 'object'
-        ? body.snapshot
-        : {}) as Record<string, unknown>;
-      const safeGrades = Array.isArray(rawSnap.grades)
-        ? rawSnap.grades.slice(0, 40).map((g) => {
-            const item = g as Record<string, unknown>;
-            return {
-              title: String(item.title || 'Evaluación').slice(0, 80),
-              score: Math.max(1, Math.min(7, Number(item.score || 0))),
-              date: String(item.date || '').slice(0, 10),
-              category: String(item.category || 'Práctica').slice(0, 30),
-            };
-          })
-        : [];
-      const safeFitness = Array.isArray(rawSnap.fitnessRecords)
-        ? rawSnap.fitnessRecords.slice(0, 40).map((f) => {
-            const item = f as Record<string, unknown>;
-            return {
-              testId: String(item.testId || 'circuito_oa').slice(0, 40),
-              phase: String(item.phase || 'diagnostica').slice(0, 20),
-              value: Number(item.value || 0),
-              grade: Math.max(1, Math.min(7, Number(item.grade || 0))),
-              date: String(item.date || '').slice(0, 10),
-            };
-          })
-        : [];
-      const safeWeeklyLoad = Array.isArray(rawSnap.recentWeeklyLoad)
-        ? rawSnap.recentWeeklyLoad.slice(0, 8).map((w) => {
-            const item = w as Record<string, unknown>;
-            return {
-              weekLabel: String(item.weekLabel || '').slice(0, 24),
-              totalLoad: Math.max(0, Math.round(Number(item.totalLoad || 0))),
-              avgRpe: Math.max(0, Math.min(10, Number(item.avgRpe || 0))),
-              sessionsCount: Math.max(0, Math.round(Number(item.sessionsCount || 0))),
-            };
-          })
-        : [];
-
-      const safeSnapshot = {
-        attendancePct:
-          typeof rawSnap.attendancePct === 'number'
-            ? Math.max(0, Math.min(100, Math.round(rawSnap.attendancePct)))
-            : undefined,
-        averageGrade:
-          typeof rawSnap.averageGrade === 'number'
-            ? Math.max(1, Math.min(7, Math.round(rawSnap.averageGrade * 10) / 10))
-            : null,
-        grades: safeGrades,
-        fitnessRecords: safeFitness,
-        recentWeeklyLoad: safeWeeklyLoad,
-      };
-
-      const token = crypto.randomBytes(24).toString('base64url');
-      const now = new Date().toISOString();
-      const expiresAt = computeNextMonthlyRenewalISO(now, 6); // 6-month default validity
-
-      await client.execute({
-        sql: `INSERT INTO progress_share_links (
-                token, owner_user_id, course_id, student_id, student_name, course_name,
-                include_grades, include_fitness, include_attendance, snapshot_json, created_at, expires_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [
-          token,
-          user.id,
-          courseId,
-          studentId,
-          studentName,
-          courseName,
-          includeGrades ? 1 : 0,
-          includeFitness ? 1 : 0,
-          includeAttendance ? 1 : 0,
-          JSON.stringify(safeSnapshot),
-          now,
-          expiresAt,
-        ],
-      });
-
-      const origin = resolvePublicOrigin(request, ctx.env);
-      const portalUrl = `${origin}/progreso/${encodeURIComponent(token)}`;
-      return jsonResponse(
-        {
-          link: {
-            token,
-            courseId,
-            studentId,
-            studentName,
-            courseName,
-            includeGrades,
-            includeFitness,
-            includeAttendance,
-            createdAt: now,
-            expiresAt,
-          },
-          portalUrl,
-        },
-        201
-      );
-    }
-
-    const revokeProgressMatch = pathname.match(/^\/api\/progress-links\/([A-Za-z0-9_-]{16,80})$/);
-    if (revokeProgressMatch && method === 'DELETE') {
-      const token = revokeProgressMatch[1];
-      const now = new Date().toISOString();
-      const res = await client.execute({
-        sql: `UPDATE progress_share_links
-              SET revoked_at = ?
-              WHERE token = ? AND owner_user_id = ? AND revoked_at IS NULL`,
-        args: [now, token, user.id],
-      });
-      if ((res.rowsAffected ?? 0) === 0) {
-        return jsonResponse({ error: 'Enlace no encontrado o ya revocado.' }, 404);
-      }
-      return jsonResponse({ ok: true });
-    }
+    // PRIVATE PROGRESS PORTAL LINKS (MODULARIZED)
+    const authPortalRes = await handleAuthenticatedProgressPortalRoutes({
+      request,
+      pathname,
+      method,
+      user,
+      client,
+      helpers: {
+        jsonResponse,
+        readJsonBody,
+        checkRateLimit,
+        resolvePublicOrigin: (req) => resolvePublicOrigin(req, ctx.env),
+      },
+    });
+    if (authPortalRes) return authPortalRes;
 
     if (pathname === '/api/admin/feedback' && method === 'GET') {
       if (user.systemRole !== 'admin') {
@@ -4635,133 +4753,85 @@ export async function handleApiRequest(
       return jsonResponse({ ok: true, status: 'none' });
     }
 
-    // REAL FEED BACKED BY TURSO
+    // REAL FEED BACKED BY TURSO (posts, plans, reposts, quotes, delete)
     if (pathname === '/api/social/feed' && method === 'GET') {
-      const postsRes = await client.execute({
-        sql: `SELECT fp.id, fp.author_id, fp.commentary, fp.plan_snapshot_json, fp.created_at,
-                     u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
-                     u.role_title AS author_role_title, u.institution AS author_institution,
-                     u.avatar_initials AS author_initials, u.avatar_color AS author_color,
-                     u.avatar_url AS author_avatar_url,
-                     (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = fp.author_id) AS author_followers_count,
-                     (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = fp.author_id) AS author_is_following,
-                     (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id) AS likes_count,
-                     (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id AND fl.user_id = ?) AS liked_by_me
-              FROM feed_posts fp
-              INNER JOIN users u ON u.id = fp.author_id
-              ORDER BY fp.created_at DESC
-              LIMIT 50`,
-        args: [user.id, user.id],
-      });
-
-      const postIds = postsRes.rows.map((p) => String(p.id)).filter(Boolean);
-      const commentsByPost = new Map<string, FeedComment[]>();
-
-      if (postIds.length > 0) {
-        const placeholders = postIds.map(() => '?').join(', ');
-        const commentsRes = await client.execute({
-          sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
-                       u.name AS author_name, u.handle AS author_handle,
-                       u.avatar_initials AS author_initials, u.avatar_color AS author_color,
-                       u.avatar_url AS author_avatar_url
-                FROM feed_comments fc
-                INNER JOIN users u ON u.id = fc.author_id
-                WHERE fc.post_id IN (${placeholders})
-                ORDER BY fc.created_at ASC`,
-          args: postIds,
-        });
-
-        for (const c of commentsRes.rows) {
-          const postId = String(c.post_id);
-          const list = commentsByPost.get(postId) ?? [];
-          list.push({
-            id: String(c.id),
-            authorId: String(c.author_id),
-            authorName: String(c.author_name),
-            authorHandle: String(c.author_handle),
-            authorInitials: String(c.author_initials || 'PE'),
-            authorColor: String(c.author_color || '#111214'),
-            authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
-            text: String(c.text),
-            createdAt: formatRelativeTimeEs(String(c.created_at)),
-          });
-          commentsByPost.set(postId, list);
-        }
-      }
-
-      const posts: FeedPost[] = [];
-      for (const p of postsRes.rows) {
-        try {
-          const snapshot = JSON.parse(String(p.plan_snapshot_json)) as LessonPlan;
-          const roleMode = (
-            p.author_role_mode === 'estudiante' || p.author_role_mode === 'entrenador'
-              ? p.author_role_mode
-              : 'docente'
-          ) as UserRoleMode;
-          posts.push({
-            id: String(p.id),
-            authorId: String(p.author_id),
-            authorName: String(p.author_name),
-            authorHandle: String(p.author_handle),
-            authorRole: String(p.author_role_title || defaultRoleTitleForMode(roleMode)),
-            authorInstitution: String(p.author_institution || 'PlanEFIcador'),
-            authorInitials: String(p.author_initials || 'PE'),
-            authorColor: String(p.author_color || '#111214'),
-            authorAvatarUrl: p.author_avatar_url ? String(p.author_avatar_url) : null,
-            authorFollowersCount: Number(p.author_followers_count || 0),
-            authorIsFollowing: Number(p.author_is_following || 0) > 0,
-            createdAt: formatRelativeTimeEs(String(p.created_at)),
-            commentary: String(p.commentary || ''),
-            planSnapshot: snapshot,
-            likes: Number(p.likes_count || 0),
-            likedByMe: Number(p.liked_by_me || 0) > 0,
-            savedByMe: false,
-            comments: commentsByPost.get(String(p.id)) ?? [],
-          });
-        } catch {
-          // Skip malformed row
-        }
-      }
-
+      const posts = await loadFeedPostsHydrated(client, user.id, { limit: 80 });
       return jsonResponse({ posts });
     }
 
     if (pathname === '/api/social/feed' && method === 'POST') {
       const body = await readJsonBody(request);
-      const rawPlan = body.plan as Partial<LessonPlan> | undefined;
-      if (!rawPlan || !rawPlan.title) {
-        return jsonResponse({ error: 'Selecciona una planificación válida para publicar.' }, 400);
+      const rawPlan = body.plan as Partial<LessonPlan> | null | undefined;
+      const rawCommentary = String(body.commentary ?? '').trim().slice(0, 800);
+      const rawTopics = Array.isArray(body.topics)
+        ? body.topics.map((t) => String(t ?? '')).slice(0, 8)
+        : [];
+
+      let plan: LessonPlan | null = null;
+      if (rawPlan && typeof rawPlan === 'object' && String(rawPlan.title ?? '').trim()) {
+        plan = sanitizePlanPayload({ ...rawPlan, isPublic: true });
+        const ownerCheck = await client.execute({
+          sql: 'SELECT user_id FROM lesson_plans WHERE id = ? LIMIT 1',
+          args: [plan.id],
+        });
+        if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
+          const userPrefix = user.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12);
+          plan.id = `${userPrefix}_${crypto.randomUUID()}`.slice(0, 120);
+        }
       }
-      const plan = sanitizePlanPayload({ ...rawPlan, isPublic: true });
-      const ownerCheck = await client.execute({
-        sql: 'SELECT user_id FROM lesson_plans WHERE id = ? LIMIT 1',
-        args: [plan.id],
-      });
-      if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
-        const userPrefix = user.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12);
-        plan.id = `${userPrefix}_${crypto.randomUUID()}`.slice(0, 120);
+
+      if (!plan && !rawCommentary) {
+        return jsonResponse(
+          { error: 'Escribe un mensaje o adjunta una planificación para publicar.' },
+          400
+        );
       }
+
       const commentary =
-        String(body.commentary ?? '').trim().slice(0, 600) ||
-        `Comparto esta planificación de ${plan.level}.`;
+        rawCommentary || (plan ? `Comparto esta planificación de ${plan.level}.` : '');
+      const topics = extractHashtags(commentary, rawTopics);
+      const postType: 'post' | 'plan' = plan ? 'plan' : 'post';
       const postId = `post_${crypto.randomUUID()}`;
       const now = new Date().toISOString();
 
-      await client.batch(
-        [
-          buildUpsertPlanStatement(user.id, plan),
-          {
-            sql: `INSERT INTO feed_posts (id, author_id, plan_id, commentary, plan_snapshot_json, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?)`,
-            args: [postId, user.id, plan.id, commentary, JSON.stringify(plan), now],
-          },
+      const batchStatements: Array<{ sql: string; args: unknown[] }> = [];
+      if (plan) {
+        batchStatements.push(buildUpsertPlanStatement(user.id, plan));
+      }
+      batchStatements.push({
+        sql: `INSERT INTO feed_posts (id, author_id, plan_id, commentary, plan_snapshot_json, post_type, topics_json, repost_of_id, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+        args: [
+          postId,
+          user.id,
+          plan?.id ?? '',
+          commentary,
+          plan ? JSON.stringify(plan) : '',
+          postType,
+          JSON.stringify(topics),
+          now,
         ],
-        'write'
-      );
-      await maybeQualifyReferralAndReward(client, user.id, ctx.env);
+      });
+
+      await client.batch(batchStatements as Parameters<Client['batch']>[0], 'write');
+      if (plan) {
+        await maybeQualifyReferralAndReward(client, user.id, ctx.env);
+      }
+
+      if (commentary) {
+        await notifyMentionedUsers(client, {
+          actor: user,
+          text: commentary,
+          kind: 'mention_feed',
+          referenceId: postId,
+          contextLabel: 'en una publicación del Feed',
+          createdAtIso: now,
+        });
+      }
 
       const post: FeedPost = {
         id: postId,
+        postType,
         authorId: user.id,
         authorName: user.name,
         authorHandle: user.handle,
@@ -4772,7 +4842,12 @@ export async function handleApiRequest(
         authorAvatarUrl: user.avatarUrl || null,
         createdAt: 'Ahora',
         commentary,
+        topics,
         planSnapshot: plan,
+        repostOfId: null,
+        repostedPost: null,
+        repostsCount: 0,
+        repostedByMe: false,
         likes: 0,
         likedByMe: false,
         savedByMe: false,
@@ -4788,6 +4863,276 @@ export async function handleApiRequest(
       );
 
       return jsonResponse({ post }, 201);
+    }
+
+    const feedDeleteMatch = pathname.match(/^\/api\/social\/feed\/([^/]+)$/);
+    if (feedDeleteMatch && method === 'DELETE') {
+      const postId = decodeURIComponent(feedDeleteMatch[1]).trim();
+      const postRes = await client.execute({
+        sql: 'SELECT id, author_id, repost_of_id FROM feed_posts WHERE id = ? LIMIT 1',
+        args: [postId],
+      });
+      if (postRes.rows.length === 0) {
+        return jsonResponse({ error: 'Publicación no encontrada.' }, 404);
+      }
+      const row = postRes.rows[0];
+      const authorId = String(row.author_id || '');
+      const repostOfId = row.repost_of_id ? String(row.repost_of_id) : null;
+      if (authorId !== user.id && user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el autor puede eliminar esta publicación.' }, 403);
+      }
+
+      await client.batch(
+        [
+          {
+            sql: "DELETE FROM feed_posts WHERE repost_of_id = ? AND TRIM(COALESCE(commentary, '')) = ''",
+            args: [postId],
+          },
+          {
+            sql: 'DELETE FROM feed_posts WHERE id = ?',
+            args: [postId],
+          },
+        ],
+        'write'
+      );
+
+      let updatedParentRepostsCount: number | undefined;
+      if (repostOfId) {
+        const cntRes = await client.execute({
+          sql: 'SELECT COUNT(*) AS cnt FROM feed_posts WHERE repost_of_id = ?',
+          args: [repostOfId],
+        });
+        updatedParentRepostsCount = Number(cntRes.rows[0]?.cnt || 0);
+      }
+
+      broadcastRealtimeEvent(
+        {
+          type: 'feed:post_deleted',
+          postId,
+          repostOfId,
+          repostsCount: updatedParentRepostsCount,
+        },
+        user.id
+      );
+
+      return jsonResponse({
+        ok: true,
+        postId,
+        repostOfId,
+        repostsCount: updatedParentRepostsCount,
+      });
+    }
+
+    const feedRepostMatch = pathname.match(/^\/api\/social\/feed\/([^/]+)\/repost$/);
+    if (feedRepostMatch && method === 'POST') {
+      const requestedPostId = decodeURIComponent(feedRepostMatch[1]).trim();
+      const body = await readJsonBody(request);
+      const quoteText = String(body.quoteText ?? '').trim().slice(0, 600);
+      const rawTopics = Array.isArray(body.topics)
+        ? body.topics.map((t) => String(t ?? '')).slice(0, 8)
+        : [];
+
+      const targetRes = await client.execute({
+        sql: `SELECT id, author_id, commentary, repost_of_id
+              FROM feed_posts WHERE id = ? LIMIT 1`,
+        args: [requestedPostId],
+      });
+      if (targetRes.rows.length === 0) {
+        return jsonResponse({ error: 'Publicación no encontrada.' }, 404);
+      }
+
+      const targetRow = targetRes.rows[0];
+      // If reposting a simple repost without quote, point cleanly to the root post
+      const rootPostId =
+        targetRow.repost_of_id && !String(targetRow.commentary || '').trim()
+          ? String(targetRow.repost_of_id)
+          : String(targetRow.id);
+
+      const rootRes = await client.execute({
+        sql: `SELECT fp.id, fp.author_id, fp.commentary, fp.plan_snapshot_json, fp.topics_json, fp.created_at,
+                     u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
+                     u.role_title AS author_role_title, u.institution AS author_institution,
+                     u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                     u.avatar_url AS author_avatar_url
+              FROM feed_posts fp
+              INNER JOIN users u ON u.id = fp.author_id
+              WHERE fp.id = ? LIMIT 1`,
+        args: [rootPostId],
+      });
+      if (rootRes.rows.length === 0) {
+        return jsonResponse({ error: 'La publicación original ya no está disponible.' }, 404);
+      }
+
+      // Toggle off if simple repost already exists for this user
+      if (!quoteText) {
+        const existingSimple = await client.execute({
+          sql: `SELECT id FROM feed_posts
+                WHERE author_id = ? AND repost_of_id = ? AND TRIM(COALESCE(commentary, '')) = ''
+                LIMIT 1`,
+          args: [user.id, rootPostId],
+        });
+        if (existingSimple.rows.length > 0) {
+          const removedId = String(existingSimple.rows[0].id);
+          await client.execute({
+            sql: 'DELETE FROM feed_posts WHERE id = ?',
+            args: [removedId],
+          });
+          const cntRes = await client.execute({
+            sql: 'SELECT COUNT(*) AS cnt FROM feed_posts WHERE repost_of_id = ?',
+            args: [rootPostId],
+          });
+          const repostsCount = Number(cntRes.rows[0]?.cnt || 0);
+
+          broadcastRealtimeEvent(
+            {
+              type: 'feed:post_deleted',
+              postId: removedId,
+              repostOfId: rootPostId,
+              repostsCount,
+            },
+            user.id
+          );
+          broadcastRealtimeEvent(
+            {
+              type: 'feed:post_reposted',
+              postId: rootPostId,
+              repostsCount,
+              actorId: user.id,
+              reposted: false,
+            },
+            user.id
+          );
+
+          return jsonResponse({
+            reposted: false,
+            targetPostId: rootPostId,
+            removedPostId: removedId,
+            repostsCount,
+          });
+        }
+      }
+
+      const rootRow = rootRes.rows[0];
+      const originPlan = safeParseLessonPlanJson(rootRow.plan_snapshot_json);
+      const originTopics = safeParseStringArrayJson(rootRow.topics_json);
+      const originRoleMode = (
+        rootRow.author_role_mode === 'estudiante' || rootRow.author_role_mode === 'entrenador'
+          ? rootRow.author_role_mode
+          : 'docente'
+      ) as UserRoleMode;
+
+      const repostedOrigin: FeedRepostOrigin = {
+        id: String(rootRow.id),
+        authorId: String(rootRow.author_id),
+        authorName: String(rootRow.author_name),
+        authorHandle: String(rootRow.author_handle),
+        authorRole: String(rootRow.author_role_title || defaultRoleTitleForMode(originRoleMode)),
+        authorInstitution: String(rootRow.author_institution || 'PlanEFIcador'),
+        authorInitials: String(rootRow.author_initials || 'PE'),
+        authorColor: String(rootRow.author_color || '#111214'),
+        authorAvatarUrl: rootRow.author_avatar_url ? String(rootRow.author_avatar_url) : null,
+        createdAt: formatRelativeTimeEs(String(rootRow.created_at)),
+        commentary: String(rootRow.commentary || ''),
+        topics: originTopics,
+        planSnapshot: originPlan,
+      };
+
+      const repostId = `post_${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      const topics = extractHashtags(quoteText, rawTopics);
+
+      await client.execute({
+        sql: `INSERT INTO feed_posts (id, author_id, plan_id, commentary, plan_snapshot_json, post_type, topics_json, repost_of_id, created_at)
+              VALUES (?, ?, '', ?, '', 'repost', ?, ?, ?)`,
+        args: [repostId, user.id, quoteText, JSON.stringify(topics), rootPostId, now],
+      });
+
+      const cntRes = await client.execute({
+        sql: 'SELECT COUNT(*) AS cnt FROM feed_posts WHERE repost_of_id = ?',
+        args: [rootPostId],
+      });
+      const repostsCount = Number(cntRes.rows[0]?.cnt || 0);
+
+      const createdRepost: FeedPost = {
+        id: repostId,
+        postType: 'repost',
+        authorId: user.id,
+        authorName: user.name,
+        authorHandle: user.handle,
+        authorRole: user.roleTitle,
+        authorInstitution: user.institution || 'PlanEFIcador',
+        authorInitials: user.avatarInitials,
+        authorColor: user.avatarColor,
+        authorAvatarUrl: user.avatarUrl || null,
+        createdAt: 'Ahora',
+        commentary: quoteText,
+        topics,
+        planSnapshot: null,
+        repostOfId: rootPostId,
+        repostedPost: repostedOrigin,
+        repostsCount: 0,
+        repostedByMe: false,
+        likes: 0,
+        likedByMe: false,
+        savedByMe: false,
+        comments: [],
+      };
+
+      const rootAuthorId = String(rootRow.author_id || '');
+      if (rootAuthorId && rootAuthorId !== user.id) {
+        const notif = await createUserNotification(client, {
+          userId: rootAuthorId,
+          actor: user,
+          kind: 'feed_comment',
+          referenceId: repostId,
+          title: quoteText
+            ? `${user.name} citó tu publicación`
+            : `${user.name} reposteó tu publicación`,
+          body: (quoteText || repostedOrigin.commentary || originPlan?.title || '').slice(0, 120),
+          createdAtIso: now,
+        });
+        emitRealtimeEvent([rootAuthorId], {
+          type: 'feed:post_created',
+          post: createdRepost,
+        });
+        if (notif) {
+          emitRealtimeEvent([rootAuthorId], {
+            type: 'feed:post_reposted',
+            postId: rootPostId,
+            repostsCount,
+            actorId: user.id,
+            reposted: true,
+          });
+        }
+      }
+
+      broadcastRealtimeEvent(
+        {
+          type: 'feed:post_created',
+          post: createdRepost,
+        },
+        user.id
+      );
+      broadcastRealtimeEvent(
+        {
+          type: 'feed:post_reposted',
+          postId: rootPostId,
+          repostsCount,
+          actorId: user.id,
+          reposted: true,
+        },
+        user.id
+      );
+
+      return jsonResponse(
+        {
+          reposted: true,
+          targetPostId: rootPostId,
+          post: createdRepost,
+          repostsCount,
+        },
+        201
+      );
     }
 
     const feedLikeMatch = pathname.match(/^\/api\/social\/feed\/([^/]+)\/like$/);
@@ -4930,14 +5275,14 @@ export async function handleApiRequest(
         user.subscriptionTier === 'pro';
       if (!hasBasicGemini) {
         return jsonResponse(
-          { error: 'Las herramientas de Google Gemini requieren tener Plan PLUS o PRO activo. El Motor Pedagógico Local sigue disponible gratis con 0 tokens.' },
+          { error: 'El Asistente Pedagógico IA requiere tener Plan PLUS o PRO activo. El Diagnóstico Curricular sigue disponible gratis.' },
           403
         );
       }
 
       if (!checkRateLimit(`gemini_plan:${user.id}:${ctx.clientIp}`, 35)) {
         return jsonResponse(
-          { error: 'Has alcanzado el límite temporal de análisis con Gemini. Espera unos minutos.' },
+          { error: 'Has alcanzado el límite temporal de análisis IA. Espera unos minutos.' },
           429
         );
       }
@@ -4951,7 +5296,7 @@ export async function handleApiRequest(
 
       if (!authorized) {
         return jsonResponse(
-          { error: 'Debes autorizar explícitamente el uso de Google Gemini antes de analizar tu planificación.' },
+          { error: 'Activa primero el permiso del Asistente Pedagógico IA antes de analizar tu planificación.' },
           403
         );
       }
@@ -4975,6 +5320,7 @@ export async function handleApiRequest(
         cierre: plan.cierre || '',
         evaluacion: plan.evaluacion || '',
         adaptacionesDUA: plan.adaptacionesDUA || '',
+        extra: `fmt:v2|sc:${plan.studentCount ?? ''}|b:${plan.inicioMinutes ?? ''}-${plan.desarrolloMinutes ?? ''}-${plan.cierreMinutes ?? ''}`,
       });
 
       const cachedData = await getCachedAiResponse(client, cacheKey);
@@ -5001,7 +5347,7 @@ export async function handleApiRequest(
         return jsonResponse(
           {
             error:
-              'Alcanzaste tu cuota mensual de tokens IA para este mes. Puedes seguir usando gratis el Motor Pedagógico Local (0 tokens) o mejorar tu plan.',
+              'Alcanzaste tu cuota mensual de análisis IA para este mes. Puedes seguir usando gratis el Diagnóstico Curricular o mejorar tu plan.',
             usage: currentQuota,
           },
           429
@@ -5011,7 +5357,7 @@ export async function handleApiRequest(
       const ai = getGeminiClient(ctx.env);
       if (!ai) {
         return jsonResponse(
-          { error: 'El servicio de Google Gemini no cuenta con una clave configurada en el servidor.' },
+          { error: 'El Asistente Pedagógico IA no está disponible en este entorno por el momento.' },
           503
         );
       }
@@ -5024,30 +5370,41 @@ export async function handleApiRequest(
           ? 'El usuario trabaja en MODO ENTRENADOR (academia o club deportivo). Evalúa periodización, progresión de carga (RPE/volumen), prevención de lesiones, densidad motriz y transferencia técnico-táctica.'
           : 'El usuario es un PROFESOR DE EDUCACIÓN FÍSICA en establecimiento educacional. Sé preciso, práctico, respetuoso y directamente útil para la clase en cancha o gimnasio.';
 
-      if (action === 'review') {
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: `Revisa rigurosamente la siguiente planificación contra las Bases Curriculares y Planes de Estudio del nivel declarado.\n\n${planPrompt}`,
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      try {
+        if (action === 'review') {
+          const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+            verdict: string;
+            verdictLabel: string;
+            summary: string;
+            curriculumAlignment: string;
+            strengths: string[];
+            gaps: string[];
+            missingElements: string[];
+            baseReference: string;
+          }>({
+            ai,
+            model: MODEL_NAME,
+            thinkingLevel: 'low',
+            fallbackTotalTokens: 2200,
+            input: `Revisa rigurosamente la siguiente planificación contra las Bases Curriculares y Planes de Estudio del nivel declarado.\n\n${planPrompt}`,
             systemInstruction: `Eres un especialista en currículum chileno de Educación Física y Salud (MINEDUC, desde Sala Cuna hasta IV° Medio) y metodología del entrenamiento deportivo. ${modeContext}
 Evalúa si la planificación:
 1) "cumple": Cumple un estándar de calidad suficiente, coherente con el nivel, OA, progresión motriz, seguridad y evaluación.
 2) "requiere_complementar": Corresponde al nivel pero tiene vacíos, incoherencias de tiempo/evaluación, falta de progresión o DUA.
 3) "no_corresponde": Las actividades, cargas o exigencias no corresponden al nivel ni a los OA estipulados.
+${EDITORIAL_FORMAT_RULES}
 Responde estrictamente en español de Chile y solo en el esquema JSON solicitado.`,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
+            schema: {
+              type: 'object',
               properties: {
-                verdict: { type: Type.STRING },
-                verdictLabel: { type: Type.STRING },
-                summary: { type: Type.STRING },
-                curriculumAlignment: { type: Type.STRING },
-                strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
-                gaps: { type: Type.ARRAY, items: { type: Type.STRING } },
-                missingElements: { type: Type.ARRAY, items: { type: Type.STRING } },
-                baseReference: { type: Type.STRING },
+                verdict: { type: 'string' },
+                verdictLabel: { type: 'string' },
+                summary: { type: 'string' },
+                curriculumAlignment: { type: 'string' },
+                strengths: { type: 'array', items: { type: 'string' } },
+                gaps: { type: 'array', items: { type: 'string' } },
+                missingElements: { type: 'array', items: { type: 'string' } },
+                baseReference: { type: 'string' },
               },
               required: [
                 'verdict',
@@ -5060,47 +5417,64 @@ Responde estrictamente en español de Chile y solo en el esquema JSON solicitado
                 'baseReference',
               ],
             },
-          },
-        });
-        const parsed = JSON.parse((response.text ?? '{}').trim());
-        const meta = response.usageMetadata;
-        const totalTokens = meta?.totalTokenCount ?? 2200;
-        await recordAiTokenUsage(client, {
-          userId: user.id,
-          action: 'review',
-          model: MODEL_NAME,
-          promptTokens: meta?.promptTokenCount,
-          outputTokens: meta?.candidatesTokenCount,
-          thoughtTokens: meta?.thoughtsTokenCount,
-          totalTokens,
-        });
-        await saveCachedAiResponse(client, cacheKey, 'review', parsed);
-        const usage = await getUserAiTokenSummary(client, user, true);
-        return jsonResponse({ action: 'review', data: parsed, cached: false, tokensCharged: totalTokens, usage });
-      }
+          });
 
-      if (action === 'suggest') {
-        const response = await ai.models.generateContent({
-          model: FAST_MODEL_NAME,
-          contents: `Analiza la planificación y entrega sugerencias accionables de mejora metodológica, curricular, de seguridad e inclusión (DUA), detectando también posibles errores.\n\n${planPrompt}`,
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+          const parsed = {
+            ...rawParsed,
+            summary: formatPlanFieldText(rawParsed.summary || ''),
+            curriculumAlignment: formatPlanFieldText(rawParsed.curriculumAlignment || ''),
+            strengths: Array.isArray(rawParsed.strengths) ? rawParsed.strengths : [],
+            gaps: Array.isArray(rawParsed.gaps) ? rawParsed.gaps : [],
+            missingElements: Array.isArray(rawParsed.missingElements) ? rawParsed.missingElements : [],
+          };
+
+          await recordAiTokenUsage(client, {
+            userId: user.id,
+            action: 'review',
+            model: MODEL_NAME,
+            promptTokens: aiUsage.promptTokens,
+            outputTokens: aiUsage.outputTokens,
+            thoughtTokens: aiUsage.thoughtTokens,
+            totalTokens: aiUsage.totalTokens,
+          });
+          await saveCachedAiResponse(client, cacheKey, 'review', parsed);
+          const usage = await getUserAiTokenSummary(client, user, true);
+          return jsonResponse({ action: 'review', data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
+        }
+
+        if (action === 'suggest') {
+          const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+            overview: string;
+            suggestions: Array<{
+              section: string;
+              issue: string;
+              recommendation: string;
+              priority: string;
+            }>;
+          }>({
+            ai,
+            model: FAST_MODEL_NAME,
+            thinkingLevel: 'minimal',
+            fallbackTotalTokens: 1200,
+            input: `Analiza la planificación y entrega sugerencias accionables de mejora metodológica, curricular, de seguridad e inclusión (DUA), detectando también posibles errores.\n\n${planPrompt}`,
             systemInstruction: `Eres un mentor pedagógico experto en Educación Física y Salud (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
-Entrega entre 3 y 5 sugerencias concretas, priorizadas (alta, media, baja), evitando clichés genéricos y apuntando a cambios reales aplicables en cancha o gimnasio. Responde en español de Chile en el esquema JSON solicitado.`,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
+Entrega entre 3 y 5 sugerencias concretas, priorizadas (alta, media, baja), evitando clichés genéricos y apuntando a cambios reales aplicables en cancha o gimnasio.
+${EDITORIAL_FORMAT_RULES}
+En cada "recommendation", redacta con claridad y separa pasos o focos con "\\n\\n" cuando corresponda.
+Responde en español de Chile en el esquema JSON solicitado.`,
+            schema: {
+              type: 'object',
               properties: {
-                overview: { type: Type.STRING },
+                overview: { type: 'string' },
                 suggestions: {
-                  type: Type.ARRAY,
+                  type: 'array',
                   items: {
-                    type: Type.OBJECT,
+                    type: 'object',
                     properties: {
-                      section: { type: Type.STRING },
-                      issue: { type: Type.STRING },
-                      recommendation: { type: Type.STRING },
-                      priority: { type: Type.STRING },
+                      section: { type: 'string' },
+                      issue: { type: 'string' },
+                      recommendation: { type: 'string' },
+                      priority: { type: 'string' },
                     },
                     required: ['section', 'issue', 'recommendation', 'priority'],
                   },
@@ -5108,53 +5482,75 @@ Entrega entre 3 y 5 sugerencias concretas, priorizadas (alta, media, baja), evit
               },
               required: ['overview', 'suggestions'],
             },
-          },
-        });
-        const parsed = JSON.parse((response.text ?? '{}').trim());
-        const meta = response.usageMetadata;
-        const totalTokens = meta?.totalTokenCount ?? 1200;
-        await recordAiTokenUsage(client, {
-          userId: user.id,
-          action: 'suggest',
-          model: FAST_MODEL_NAME,
-          promptTokens: meta?.promptTokenCount,
-          outputTokens: meta?.candidatesTokenCount,
-          thoughtTokens: meta?.thoughtsTokenCount,
-          totalTokens,
-        });
-        await saveCachedAiResponse(client, cacheKey, 'suggest', parsed);
-        const usage = await getUserAiTokenSummary(client, user, true);
-        return jsonResponse({ action: 'suggest', data: parsed, cached: false, tokensCharged: totalTokens, usage });
-      }
+          });
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: `Reflexiona sobre las Bases Curriculares del nivel y sobre la forma exacta en que escribe el usuario (su extensión, vocabulario, registro y estilo personal). Luego corrige y mejora la planificación conservando su voz natural y evitando redacción robótica o excesivamente extensa.\n\n${planPrompt}`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+          const parsed = {
+            overview: formatPlanFieldText(rawParsed.overview || ''),
+            suggestions: (Array.isArray(rawParsed.suggestions) ? rawParsed.suggestions : []).map((item) => ({
+              ...item,
+              issue: formatPlanFieldText(item.issue || ''),
+              recommendation: formatPlanFieldText(item.recommendation || ''),
+            })),
+          };
+
+          await recordAiTokenUsage(client, {
+            userId: user.id,
+            action: 'suggest',
+            model: FAST_MODEL_NAME,
+            promptTokens: aiUsage.promptTokens,
+            outputTokens: aiUsage.outputTokens,
+            thoughtTokens: aiUsage.thoughtTokens,
+            totalTokens: aiUsage.totalTokens,
+          });
+          await saveCachedAiResponse(client, cacheKey, 'suggest', parsed);
+          const usage = await getUserAiTokenSummary(client, user, true);
+          return jsonResponse({ action: 'suggest', data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
+        }
+
+        const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+          rationale: string;
+          tonePreservationNotes: string;
+          correctedFields: {
+            objetivoClase: string;
+            aptitudesHabilidades: string;
+            actitudes: string;
+            inicio: string;
+            desarrollo: string;
+            cierre: string;
+            evaluacion: string;
+            adaptacionesDUA: string;
+          };
+        }>({
+          ai,
+          model: MODEL_NAME,
+          thinkingLevel: 'medium',
+          fallbackTotalTokens: 2600,
+          input: `Reflexiona sobre las Bases Curriculares del nivel y sobre la forma exacta en que escribe el usuario (su extensión, vocabulario, registro y estilo personal). Luego corrige y mejora la planificación conservando su voz natural, con párrafos bien espaciados y fáciles de leer en cancha.\n\n${planPrompt}`,
           systemInstruction: `Eres un editor pedagógico de Educación Física (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
-REGLA FUNDAMENTAL DE CORRECCIÓN NATURAL:
+REGLAS FUNDAMENTALES DE CORRECCIÓN NATURAL Y FORMATO EDITORIAL:
 - Analiza el estilo de escritura del usuario y MANTÉN ese mismo tono natural.
 - NO reescribas innecesariamente lo que ya está bien ni infles el texto con lenguaje artificial.
 - Corrige errores de alineación curricular, progresión motriz, tiempos, seguridad, inclusión o evaluación.
+- En "objetivoClase", redacta 1 párrafo claro y directo (Habilidad observable + Contenido del OA + Contexto motriz + Actitud).
+- En "inicio", "desarrollo", "cierre", "evaluacion" y "adaptacionesDUA", separa SIEMPRE cada sub-bloque, actividad o criterio con doble salto de línea ("\\n\\n") para dar aire visual. Usa pasos numerados ("1. ...", "2. ...") o viñetas ("• ...") limpias cuando enumeres tareas o indicadores.
+${EDITORIAL_FORMAT_RULES}
 Responde en español de Chile y solo en el esquema JSON solicitado.`,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
+          schema: {
+            type: 'object',
             properties: {
-              rationale: { type: Type.STRING },
-              tonePreservationNotes: { type: Type.STRING },
+              rationale: { type: 'string' },
+              tonePreservationNotes: { type: 'string' },
               correctedFields: {
-                type: Type.OBJECT,
+                type: 'object',
                 properties: {
-                  objetivoClase: { type: Type.STRING },
-                  aptitudesHabilidades: { type: Type.STRING },
-                  actitudes: { type: Type.STRING },
-                  inicio: { type: Type.STRING },
-                  desarrollo: { type: Type.STRING },
-                  cierre: { type: Type.STRING },
-                  evaluacion: { type: Type.STRING },
-                  adaptacionesDUA: { type: Type.STRING },
+                  objetivoClase: { type: 'string' },
+                  aptitudesHabilidades: { type: 'string' },
+                  actitudes: { type: 'string' },
+                  inicio: { type: 'string' },
+                  desarrollo: { type: 'string' },
+                  cierre: { type: 'string' },
+                  evaluacion: { type: 'string' },
+                  adaptacionesDUA: { type: 'string' },
                 },
                 required: [
                   'objetivoClase',
@@ -5170,23 +5566,26 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
             },
             required: ['rationale', 'tonePreservationNotes', 'correctedFields'],
           },
-        },
-      });
-      const parsed = JSON.parse((response.text ?? '{}').trim());
-      const meta = response.usageMetadata;
-      const totalTokens = meta?.totalTokenCount ?? 2600;
-      await recordAiTokenUsage(client, {
-        userId: user.id,
-        action: 'correct',
-        model: MODEL_NAME,
-        promptTokens: meta?.promptTokenCount,
-        outputTokens: meta?.candidatesTokenCount,
-        thoughtTokens: meta?.thoughtsTokenCount,
-        totalTokens,
-      });
-      await saveCachedAiResponse(client, cacheKey, 'correct', parsed);
-      const usage = await getUserAiTokenSummary(client, user, true);
-      return jsonResponse({ action: 'correct', data: parsed, cached: false, tokensCharged: totalTokens, usage });
+        });
+
+        const parsed = formatGeminiCorrectionResult(rawParsed);
+        await recordAiTokenUsage(client, {
+          userId: user.id,
+          action: 'correct',
+          model: MODEL_NAME,
+          promptTokens: aiUsage.promptTokens,
+          outputTokens: aiUsage.outputTokens,
+          thoughtTokens: aiUsage.thoughtTokens,
+          totalTokens: aiUsage.totalTokens,
+        });
+        await saveCachedAiResponse(client, cacheKey, 'correct', parsed);
+        const usage = await getUserAiTokenSummary(client, user, true);
+        return jsonResponse({ action: 'correct', data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
+      } catch (aiErr: unknown) {
+        console.error('Gemini /api/gemini/plan error:', aiErr);
+        const formatted = formatAiUpstreamError(aiErr);
+        return jsonResponse({ error: formatted.message }, formatted.status);
+      }
     }
 
     if (pathname === '/api/gemini/realtime' && method === 'POST') {
@@ -5194,14 +5593,14 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
         user.systemRole === 'admin' || user.subscriptionTier === 'pro';
       if (!hasRealtimeGemini) {
         return jsonResponse(
-          { error: 'El pulso IA avanzado requiere tener Plan PRO activo. El Motor Pedagógico Local funciona gratis con 0 tokens.' },
+          { error: 'El Pulso Pedagógico IA requiere tener Plan PRO activo. El Diagnóstico Curricular sigue disponible gratis.' },
           403
         );
       }
 
       if (!checkRateLimit(`gemini_realtime:${user.id}:${ctx.clientIp}`, 40)) {
         return jsonResponse(
-          { error: 'Has alcanzado el límite temporal del asistente IA. Espera unos minutos.' },
+          { error: 'Has alcanzado el límite temporal del Asistente IA. Espera unos minutos.' },
           429
         );
       }
@@ -5215,7 +5614,7 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
 
       if (!authorized) {
         return jsonResponse(
-          { error: 'Autoriza primero a Google Gemini para consultar el pulso IA.' },
+          { error: 'Activa primero el permiso del Asistente Pedagógico IA para consultar el pulso rápido.' },
           403
         );
       }
@@ -5236,7 +5635,7 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
         cierre: plan.cierre || '',
         evaluacion: plan.evaluacion || '',
         adaptacionesDUA: plan.adaptacionesDUA || '',
-        extra: activeField,
+        extra: `${activeField}|fmt:v2|sc:${plan.studentCount ?? ''}`,
       });
 
       const cachedData = await getCachedAiResponse(client, cacheKey);
@@ -5256,7 +5655,7 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
       if (!currentQuota.canRunAi) {
         return jsonResponse(
           {
-            error: 'Alcanzaste tu cuota mensual de tokens IA. El Motor Pedagógico Local (0 tokens) sigue activo sin límite.',
+            error: 'Alcanzaste tu cuota mensual de análisis IA. El Diagnóstico Curricular sigue activo sin límite.',
             usage: currentQuota,
           },
           429
@@ -5266,7 +5665,7 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
       const ai = getGeminiClient(ctx.env);
       if (!ai) {
         return jsonResponse(
-          { error: 'El servicio de Google Gemini no cuenta con una clave configurada en el servidor.' },
+          { error: 'El Asistente Pedagógico IA no está disponible en este entorno por el momento.' },
           503
         );
       }
@@ -5279,33 +5678,44 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
           ? 'Modo Estudiante de Pedagogía: sugiere mejoras claras y formativas alineadas a MINEDUC.'
           : 'Modo Docente escolar MINEDUC: prioriza alineación con OA, tiempos de sesión, inclusión DUA y seguridad.';
 
-      const response = await ai.models.generateContent({
-        model: FAST_MODEL_NAME,
-        contents: `El usuario solicitó un pulso rápido sobre su planificación${activeField ? ` (foco actual: ${activeField})` : ''}. Entrega un pulso breve y entre 2 y 3 cambios puntuales listos para aplicar con un clic.\n\n${planPrompt}`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      try {
+        const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+          pulseSummary: string;
+          coherenceLevel: 'alta' | 'media' | 'baja';
+          liveTips: Array<{
+            id: string;
+            field: 'objetivoClase' | 'aptitudesHabilidades' | 'inicio' | 'desarrollo' | 'cierre' | 'evaluacion' | 'adaptacionesDUA';
+            fieldLabel: string;
+            reason: string;
+            suggestedText: string;
+          }>;
+        }>({
+          ai,
+          model: FAST_MODEL_NAME,
+          thinkingLevel: 'minimal',
+          fallbackTotalTokens: 1000,
+          input: `El usuario solicitó un pulso rápido sobre su planificación${activeField ? ` (foco actual: ${activeField})` : ''}. Entrega un pulso breve y entre 2 y 3 cambios puntuales listos para aplicar con un clic.\n\n${planPrompt}`,
           systemInstruction: `Eres un asistente rápido para profesores de Educación Física y entrenadores en Chile. ${modeContext}
 REGLAS ESTRICTAS:
-- Sé ultra conciso: cada motivo máximo 1 oración corta.
+- Sé claro y conciso: cada motivo máximo 1 oración corta.
 - Cada sugerencia debe apuntar a uno de estos campos exactos: objetivoClase, aptitudesHabilidades, inicio, desarrollo, cierre, evaluacion, adaptacionesDUA.
-- "suggestedText" debe ser el texto concreto mejorado y listo para reemplazar ese campo manteniendo el tono del usuario.
+- "suggestedText" debe ser el texto concreto mejorado y listo para reemplazar ese campo manteniendo el tono del usuario, usando párrafos cortos separados por "\\n\\n" (doble salto de línea) y viñetas o pasos limpios cuando haya más de una actividad o criterio.
 - Responde solo en español de Chile en el esquema JSON pedido.`,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
+          schema: {
+            type: 'object',
             properties: {
-              pulseSummary: { type: Type.STRING },
-              coherenceLevel: { type: Type.STRING },
+              pulseSummary: { type: 'string' },
+              coherenceLevel: { type: 'string' },
               liveTips: {
-                type: Type.ARRAY,
+                type: 'array',
                 items: {
-                  type: Type.OBJECT,
+                  type: 'object',
                   properties: {
-                    id: { type: Type.STRING },
-                    field: { type: Type.STRING },
-                    fieldLabel: { type: Type.STRING },
-                    reason: { type: Type.STRING },
-                    suggestedText: { type: Type.STRING },
+                    id: { type: 'string' },
+                    field: { type: 'string' },
+                    fieldLabel: { type: 'string' },
+                    reason: { type: 'string' },
+                    suggestedText: { type: 'string' },
                   },
                   required: ['id', 'field', 'fieldLabel', 'reason', 'suggestedText'],
                 },
@@ -5313,23 +5723,34 @@ REGLAS ESTRICTAS:
             },
             required: ['pulseSummary', 'coherenceLevel', 'liveTips'],
           },
-        },
-      });
-      const parsed = JSON.parse((response.text ?? '{}').trim());
-      const meta = response.usageMetadata;
-      const totalTokens = meta?.totalTokenCount ?? 1000;
-      await recordAiTokenUsage(client, {
-        userId: user.id,
-        action: 'realtime',
-        model: FAST_MODEL_NAME,
-        promptTokens: meta?.promptTokenCount,
-        outputTokens: meta?.candidatesTokenCount,
-        thoughtTokens: meta?.thoughtsTokenCount,
-        totalTokens,
-      });
-      await saveCachedAiResponse(client, cacheKey, 'realtime', parsed);
-      const usage = await getUserAiTokenSummary(client, user, true);
-      return jsonResponse({ data: parsed, cached: false, tokensCharged: totalTokens, usage });
+        });
+
+        const parsed = {
+          pulseSummary: formatPlanFieldText(rawParsed.pulseSummary || ''),
+          coherenceLevel:
+            rawParsed.coherenceLevel === 'alta' || rawParsed.coherenceLevel === 'baja'
+              ? rawParsed.coherenceLevel
+              : 'media',
+          liveTips: formatGeminiRealtimeTips(Array.isArray(rawParsed.liveTips) ? rawParsed.liveTips : []),
+        };
+
+        await recordAiTokenUsage(client, {
+          userId: user.id,
+          action: 'realtime',
+          model: FAST_MODEL_NAME,
+          promptTokens: aiUsage.promptTokens,
+          outputTokens: aiUsage.outputTokens,
+          thoughtTokens: aiUsage.thoughtTokens,
+          totalTokens: aiUsage.totalTokens,
+        });
+        await saveCachedAiResponse(client, cacheKey, 'realtime', parsed);
+        const usage = await getUserAiTokenSummary(client, user, true);
+        return jsonResponse({ data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
+      } catch (aiErr: unknown) {
+        console.error('Gemini /api/gemini/realtime error:', aiErr);
+        const formatted = formatAiUpstreamError(aiErr);
+        return jsonResponse({ error: formatted.message }, formatted.status);
+      }
     }
 
     if (pathname === '/api/gemini/autocomplete' && method === 'POST') {
@@ -5337,7 +5758,7 @@ REGLAS ESTRICTAS:
         user.systemRole === 'admin' || user.subscriptionTier === 'pro';
       if (!hasRealtimeGemini) {
         return jsonResponse(
-          { error: 'El autocompletado con Gemini requiere Plan PRO. Usa el autocompletado local gratis (0 tokens).' },
+          { error: 'El autocompletado IA requiere Plan PRO. El autocompletado rápido sigue disponible gratis.' },
           403
         );
       }
@@ -5353,7 +5774,7 @@ REGLAS ESTRICTAS:
       const authorized = Boolean(body.authorized);
       if (!authorized) {
         return jsonResponse(
-          { error: 'Autoriza primero a Google Gemini para usar el autocompletado IA.' },
+          { error: 'Activa primero el permiso del Asistente Pedagógico IA para usar el autocompletado.' },
           403
         );
       }
@@ -5376,7 +5797,7 @@ REGLAS ESTRICTAS:
       const ai = getGeminiClient(ctx.env);
       if (!ai) {
         return jsonResponse(
-          { error: 'El servicio de Google Gemini no cuenta con una clave configurada en el servidor.' },
+          { error: 'El Asistente Pedagógico IA no está disponible en este entorno por el momento.' },
           503
         );
       }
@@ -5391,47 +5812,41 @@ REGLAS ESTRICTAS:
           ? 'Modo Estudiante de Pedagogía en EF: redacta con claridad didáctica y alineación a las Bases Curriculares MINEDUC.'
           : 'Modo Docente de Educación Física en Chile: redacta de forma natural, clara y práctica para el patio o gimnasio.';
 
-      const response = await ai.models.generateContent({
-        model: FAST_MODEL_NAME,
-        contents: `Campo: "${fieldLabel}" (${fieldName}). ${compactContext}\nTexto actual:\n${currentText}\nSugiere SOLO la continuación inmediata (6 a 20 palabras).`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-          systemInstruction: `Eres el motor de autocompletado inline de PlanEFIcador en Chile. ${modeContext}
+      try {
+        const { data: parsed, usage: aiUsage } = await runStructuredInteraction<{ completion?: string }>({
+          ai,
+          model: FAST_MODEL_NAME,
+          thinkingLevel: 'minimal',
+          fallbackTotalTokens: 350,
+          input: `Campo: "${fieldLabel}" (${fieldName}). ${compactContext}\nTexto actual:\n${currentText}\nSugiere SOLO la continuación inmediata (6 a 20 palabras).`,
+          systemInstruction: `Eres el asistente de autocompletado inline de PlanEFIcador en Chile. ${modeContext}
 Devuelve SOLO la continuación en "completion" (JSON), sin repetir el texto previo, en español de Chile.`,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
+          schema: {
+            type: 'object',
             properties: {
-              completion: { type: Type.STRING },
+              completion: { type: 'string' },
             },
             required: ['completion'],
           },
-        },
-      });
+        });
 
-      let rawCompletion = '';
-      try {
-        const parsed = JSON.parse((response.text ?? '{}').trim()) as { completion?: unknown };
-        if (typeof parsed.completion === 'string') {
-          rawCompletion = parsed.completion;
-        }
-      } catch {
-        rawCompletion = '';
+        await recordAiTokenUsage(client, {
+          userId: user.id,
+          action: 'autocomplete',
+          model: FAST_MODEL_NAME,
+          promptTokens: aiUsage.promptTokens,
+          outputTokens: aiUsage.outputTokens,
+          thoughtTokens: aiUsage.thoughtTokens,
+          totalTokens: aiUsage.totalTokens,
+        });
+
+        const rawCompletion = typeof parsed.completion === 'string' ? parsed.completion : '';
+        const completion = sanitizeAutocompleteSuggestion(currentText, rawCompletion);
+        return jsonResponse({ data: { completion } });
+      } catch (aiErr: unknown) {
+        console.error('Gemini /api/gemini/autocomplete error:', aiErr);
+        return jsonResponse({ data: { completion: '' } });
       }
-
-      const meta = response.usageMetadata;
-      await recordAiTokenUsage(client, {
-        userId: user.id,
-        action: 'autocomplete',
-        model: FAST_MODEL_NAME,
-        promptTokens: meta?.promptTokenCount,
-        outputTokens: meta?.candidatesTokenCount,
-        thoughtTokens: meta?.thoughtsTokenCount,
-        totalTokens: meta?.totalTokenCount ?? 350,
-      });
-
-      const completion = sanitizeAutocompleteSuggestion(currentText, rawCompletion);
-      return jsonResponse({ data: { completion } });
     }
 
     return jsonResponse({ error: 'Ruta API no encontrada.' }, 404);

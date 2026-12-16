@@ -141,16 +141,74 @@ export async function fetchCommunityFeed(): Promise<FeedPost[]> {
 
 export async function publishPlanToTursoFeed(
   plan: LessonPlan,
-  commentary: string
+  commentary: string,
+  topics: string[] = []
 ): Promise<FeedPost> {
   const res = await fetch('/api/social/feed', {
     method: 'POST',
     headers: getAuthHeaders(),
     credentials: 'include',
-    body: JSON.stringify({ plan, commentary }),
+    body: JSON.stringify({ plan, commentary, topics }),
   });
   const data = await parseJson<{ post: FeedPost }>(res);
   return data.post;
+}
+
+export async function createCommunityPost(payload: {
+  commentary: string;
+  plan?: LessonPlan | null;
+  topics?: string[];
+}): Promise<FeedPost> {
+  const res = await fetch('/api/social/feed', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJson<{ post: FeedPost }>(res);
+  return data.post;
+}
+
+export async function deleteTursoFeedPost(
+  postId: string
+): Promise<{ ok: boolean; postId: string; repostOfId?: string | null; repostsCount?: number }> {
+  const res = await fetch(`/api/social/feed/${encodeURIComponent(postId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  return parseJson<{
+    ok: boolean;
+    postId: string;
+    repostOfId?: string | null;
+    repostsCount?: number;
+  }>(res);
+}
+
+export async function repostTursoFeedPost(
+  postId: string,
+  quoteText = '',
+  topics: string[] = []
+): Promise<{
+  reposted: boolean;
+  targetPostId: string;
+  post?: FeedPost;
+  removedPostId?: string;
+  repostsCount: number;
+}> {
+  const res = await fetch(`/api/social/feed/${encodeURIComponent(postId)}/repost`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify({ quoteText, topics }),
+  });
+  return parseJson<{
+    reposted: boolean;
+    targetPostId: string;
+    post?: FeedPost;
+    removedPostId?: string;
+    repostsCount: number;
+  }>(res);
 }
 
 export async function toggleTursoFeedLike(

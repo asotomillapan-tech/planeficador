@@ -6,6 +6,7 @@ import type {
 } from '../types';
 import { normalizeSpanishText } from './curriculumLogic';
 import { sanitizeAutocompleteSuggestion } from './autocompleteLogic';
+import { mergePlanFieldWithSpacing } from './planTextFormatter';
 
 export type LocalPedagogicalCategory =
   | 'tiempos'
@@ -766,8 +767,8 @@ export function analyzePlanLocally(
         issue: 'El bloque de Inicio está vacío o muy breve.',
         recommendation: `Define una activación de ${targetInicio} min que presente el objetivo en lenguaje claro y conecte el calentamiento con ${objectiveStructure.breakdown.contenido}.`,
         suggestedPatch: isCoach
-          ? `(${targetInicio} min) Presentación del objetivo técnico-táctico de la sesión, movilidad articular dinámica y activación neuromuscular progresiva vinculada al bloque principal.`
-          : `(${targetInicio} min) Saludo inicial, presentación clara del objetivo de la clase (${objectiveStructure.breakdown.habilidad.toLowerCase()} ${objectiveStructure.breakdown.contenido}), indagación de saberes previos, movilidad articular guiada y juego lúdico de activación vinculado al contenido.`,
+          ? `Calentamiento y Activación (${targetInicio} min):\n\n• Encuadre técnico-táctico: presentar brevemente el objetivo de la sesión y la carga esperada.\n\n• Movilidad articular dinámica: recorrido progresivo de tobillo, cadera, columna torácica y hombros.\n\n• Activación neuromuscular: desplazamientos progresivos vinculados directamente al bloque principal.`
+          : `Inicio y Activación (${targetInicio} min):\n\n• Encuadre pedagógico: saludo inicial, presentación clara del objetivo de la clase (${objectiveStructure.breakdown.habilidad.toLowerCase()} ${objectiveStructure.breakdown.contenido}) e indagación breve de saberes previos.\n\n• Movilidad articular guiada: recorrido céfalo-caudal preventivo (5 min).\n\n• Activación lúdica: juego dinámico sin eliminación vinculado al contenido principal.`,
         applyMode: plan.inicio.trim() ? 'append' : 'replace',
       });
     }
@@ -782,8 +783,8 @@ export function analyzePlanLocally(
         issue: 'El bloque de Desarrollo está vacío o sin progresión didáctica detallada.',
         recommendation: `Diseña una progresión de ${targetDesarrollo} min de lo simple a lo complejo organizada en ${groupContext.stationPlan} para maximizar el tiempo de compromiso motor.`,
         suggestedPatch: isCoach
-          ? `(${targetDesarrollo} min) Progresión de carga en ${groupContext.stationPlan}: 1) Tarea analítica de técnica base con feedback inmediato; 2) Situación condicionada con oposición progresiva; 3) Juego aplicado controlando densidad trabajo-pausa, hidratación y RPE.`
-          : `(${targetDesarrollo} min) Secuencia progresiva orientada a ${objectiveStructure.breakdown.contenido}, organizada en ${groupContext.stationPlan}: 1) Práctica guiada de lo simple a lo complejo con modelamiento docente; 2) Estaciones simultáneas con retroalimentación específica sobre la ejecución; 3) Aplicación en juego modificado cooperativo con pausas de hidratación.`,
+          ? `Bloque Principal de Carga (${targetDesarrollo} min) — ${groupContext.stationPlan}:\n\n1. Tarea analítica base:\nEjecución técnica controlada con foco en calidad de movimiento y retroalimentación inmediata.\n\n2. Situación condicionada:\nIncorporación progresiva de oposición y toma de decisiones manteniendo densidad trabajo-pausa.\n\n3. Juego aplicado:\nTransferencia a situación real controlando pausas de hidratación y percepción de esfuerzo (RPE).`
+          : `Desarrollo / Parte Principal (${targetDesarrollo} min) — Orientado a ${objectiveStructure.breakdown.contenido}:\n\n1. Práctica guiada:\nProgresión de lo simple a lo complejo con modelamiento docente y consignas breves.\n\n2. Estaciones simultáneas (${groupContext.stationPlan}):\nTrabajo rotativo sin filas de espera, entregando retroalimentación específica sobre la ejecución.\n\n3. Aplicación en juego modificado:\nTransferencia cooperativa en zonas demarcadas con pausas breves de hidratación.`,
         applyMode: plan.desarrollo.trim() ? 'append' : 'replace',
       });
     }
@@ -798,8 +799,8 @@ export function analyzePlanLocally(
         issue: 'El bloque de Cierre no detalla vuelta a la calma ni metacognición.',
         recommendation: `Reserva ${targetCierre} min para elongación guiada, hidratación y preguntas de metacognición vinculadas al objetivo.`,
         suggestedPatch: isCoach
-          ? `(${targetCierre} min) Trote regenerativo suave, elongación de grupos musculares solicitados, registro de RPE (1-10) y retroalimentación grupal respecto al objetivo.`
-          : `(${targetCierre} min) Vuelta a la calma con respiración consciente y elongación guiada, hidratación/orden de materiales y preguntas de metacognición: "¿Qué estrategia nos ayudó a lograr el objetivo hoy y qué podemos mejorar la próxima clase?".`,
+          ? `Cierre y Vuelta a la calma (${targetCierre} min):\n\n• Descenso progresivo: trote regenerativo suave y elongación de los grupos musculares solicitados.\n\n• Control de carga: registro de percepción subjetiva de esfuerzo (RPE 1–10) e hidratación.\n\n• Retroalimentación grupal: síntesis breve respecto al objetivo de la sesión.`
+          : `Cierre y Vuelta a la calma (${targetCierre} min):\n\n• Vuelta a la calma: respiración consciente, elongación guiada de grupos musculares trabajados, hidratación y orden del material.\n\n• Cierre metacognitivo: preguntas guiadas al grupo ("¿Qué estrategia nos ayudó a lograr el objetivo hoy y qué podemos mejorar en la próxima clase?").`,
         applyMode: plan.cierre.trim() ? 'append' : 'replace',
       });
     }
@@ -815,7 +816,7 @@ export function analyzePlanLocally(
       priority: 'media',
       issue: 'No se indican minutos por bloque (Inicio, Desarrollo y Cierre).',
       recommendation: `Ajusta los minutos de cada bloque para cuadrar ${splits.total} min: ~${splits.inicio} min Inicio, ~${splits.desarrollo} min Desarrollo y ~${splits.cierre} min Cierre.`,
-      suggestedPatch: `Distribución del bloque principal (${splits.desarrollo} min): progresión en ${groupContext.stationPlan} con pausas breves de hidratación y transición ágil sin tiempos muertos.`,
+      suggestedPatch: `Distribución del bloque principal (${splits.desarrollo} min):\n\n• Organización en ${groupContext.stationPlan} con transiciones ágiles sin tiempos muertos.\n\n• Pausas breves de hidratación cada 15–20 min para sostener la intensidad.`,
       applyMode: 'append',
     });
   } else if (totalDetected !== null) {
@@ -832,7 +833,7 @@ export function analyzePlanLocally(
         priority: 'alta',
         issue: `Desfase de ${diff} min entre la duración total (${splits.total} min) y la suma de bloques (${totalDetected} min).`,
         recommendation: `Ajusta los tiempos de Inicio, Desarrollo y Cierre para sumar exactamente ${splits.total} min (referencia: ${splits.inicio} / ${splits.desarrollo} / ${splits.cierre} min).`,
-        suggestedPatch: `Ajuste horario para cumplir ${splits.total} min totales: bloque principal de ${splits.desarrollo} min (manteniendo ${splits.inicio} min de activación y ${splits.cierre} min de vuelta a la calma).`,
+        suggestedPatch: `Ajuste horario (${splits.total} min totales):\n\n• Inicio: ${splits.inicio} min · Desarrollo: ${splits.desarrollo} min · Cierre: ${splits.cierre} min.\n\n• Mantener rotación fluida para aprovechar al máximo el bloque principal.`,
         applyMode: 'append',
       });
     } else if (minDesarrollo !== null && minDesarrollo < Math.round(splits.total * 0.5)) {
@@ -847,7 +848,7 @@ export function analyzePlanLocally(
         priority: 'media',
         issue: `El Desarrollo tiene ${minDesarrollo} min (menos del 50% de la sesión).`,
         recommendation: `Para cumplir criterios de compromiso motor (MBE Dominio C), amplía el Desarrollo hacia ~${splits.desarrollo} min usando ${groupContext.stationPlan}.`,
-        suggestedPatch: `Ampliación de tiempo de compromiso motor (~${splits.desarrollo} min): reduce filas de espera organizando ${groupContext.stationPlan}.`,
+        suggestedPatch: `Ampliación de compromiso motor (~${splits.desarrollo} min):\n\n• Organizar al grupo en ${groupContext.stationPlan} para reducir filas de espera y aumentar el tiempo activo real.`,
         applyMode: 'append',
       });
     } else {
@@ -886,7 +887,7 @@ export function analyzePlanLocally(
       priority: 'alta',
       issue: `Para un grupo numeroso (${groupContext.studentCount} estudiantes) no se detalla organización en estaciones o subgrupos.`,
       recommendation: `${groupContext.organizationHint}`,
-      suggestedPatch: `Organización para ${groupContext.studentCount} estudiantes (MBE): dividir el curso en ${groupContext.stationPlan}, evitando filas de espera y asegurando rotación fluida cada 6–8 min con turnos breves de hidratación.`,
+      suggestedPatch: `Organización del grupo (${groupContext.studentCount} estudiantes):\n\n• Dividir al curso en ${groupContext.stationPlan} para evitar filas de espera.\n\n• Rotación fluida cada 6–8 min con turnos escalonados de hidratación.`,
       applyMode: 'append',
     });
   }
@@ -902,7 +903,7 @@ export function analyzePlanLocally(
       priority: 'baja',
       issue: `Duración de ${splits.total} min es extensa para ${plan.level}.`,
       recommendation: 'Divide la experiencia en micro-bloques lúdicos de 10-12 min con pausas de descanso e hidratación.',
-      suggestedPatch: 'Organizar en bloques lúdicos breves de 10-12 min con pausas de descanso, agua y exploración libre respetuosa.',
+      suggestedPatch: 'Organización en micro-bloques lúdicos (10–12 min):\n\n• Alternar actividades breves de exploración con pausas de descanso, agua y juego libre respetuoso.',
       applyMode: 'append',
     });
   }
@@ -939,15 +940,15 @@ export function analyzePlanLocally(
     duaScore = 25;
     duaSummary = 'Falta definir adaptaciones DUA concretas para la diversidad del grupo.';
     const groupSuffix = groupContext.studentCount
-      ? ` Pensado para ${groupContext.studentCount} ${isCoach ? 'deportistas' : 'estudiantes'} organizados en ${groupContext.stationPlan}.`
+      ? `\n\n• Contexto del grupo: pensado para ${groupContext.studentCount} ${isCoach ? 'deportistas' : 'estudiantes'} organizados en ${groupContext.stationPlan}.`
       : '';
     const duaPatch = isCoach
-      ? `Regresiones y progresiones por nivel/fatiga: reducir volumen o impacto en deportistas con sobrecarga, ofrecer variantes de menor distancia y apoyo técnico individualizado.${groupSuffix}`
+      ? `Regresiones y progresiones por nivel/fatiga:\n\n• Control de volumen e impacto: reducir series o distancia en deportistas con sobrecarga o retorno de lesión.\n\n• Apoyo técnico: entregar variantes de menor complejidad y feedback individualizado.${groupSuffix}`
       : isParvulariaLevel(plan.level)
-      ? `DUA (Decreto 83): apoyos visuales y modelamiento corporal previo, implementos blandos de distinto tamaño/peso, circuitos sin eliminación y respeto por el ritmo motriz de cada párvulo.${groupSuffix}`
+      ? `DUA (Decreto 83):\n\n• Representación visual: modelamiento corporal previo y consignas breves y concretas.\n\n• Implementos y participación: materiales blandos de distinto tamaño/peso, circuitos sin eliminación y respeto por el ritmo motriz de cada párvulo.${groupSuffix}`
       : isMediaOrUpperLevel(plan.level)
-      ? `DUA (Decreto 83): múltiples niveles de exigencia por estación (básico/intermedio/desafío), demostración visual + consigna breve, ajuste de reglas/espacios y roles rotativos (arbitraje, registro o apoyo táctico) para garantizar participación plena.${groupSuffix}`
-      : `DUA (Decreto 83): modelamiento visual de cada ejercicio, balones e implementos livianos alternativos, distancias graduables en 2 niveles de dificultad y actividades cooperativas sin eliminación.${groupSuffix}`;
+      ? `DUA (Decreto 83):\n\n• Niveles de exigencia graduables: ofrecer opciones básico, intermedio y desafío por estación.\n\n• Representación y apoyo: demostración visual junto a consignas breves.\n\n• Participación plena: ajustar reglas/espacios e incluir roles rotativos (arbitraje, registro o apoyo táctico).${groupSuffix}`
+      : `DUA (Decreto 83):\n\n• Apoyos visuales: modelamiento previo de cada ejercicio antes de iniciar la rotación.\n\n• Ajuste de implementos y espacio: balones livianos alternativos y dos distancias graduables de dificultad.\n\n• Inclusión activa: dinámicas cooperativas sin eliminación.${groupSuffix}`;
 
     suggestions.push({
       id: 'local-dua-missing',
@@ -977,7 +978,7 @@ export function analyzePlanLocally(
       priority: 'media',
       issue: 'Las adaptaciones escritas son generales y no detallan ajustes prácticos en cancha.',
       recommendation: 'Especifica al menos un apoyo visual/modelamiento y una variante de distancia, regla o implemento.',
-      suggestedPatch: 'Incluir modelamiento visual previo, variantes de implemento más liviano y dos distancias/niveles de exigencia para asegurar participación inclusiva.',
+      suggestedPatch: 'Adaptaciones DUA en cancha:\n\n• Modelamiento visual previo de cada tarea.\n\n• Implementos más livianos y dos niveles de distancia o exigencia para asegurar participación inclusiva.',
       applyMode: 'append',
     });
   }
@@ -1038,7 +1039,7 @@ export function analyzePlanLocally(
       priority: 'alta',
       issue: 'No se identifica movilidad articular o activación preventiva en el Inicio.',
       recommendation: 'Incorpora movilidad articular progresiva y activación cardiovascular vinculada al objetivo antes de la carga principal.',
-      suggestedPatch: 'Movilidad articular céfalo-caudal (5 min) y activación cardiovascular progresiva en zona demarcada para prevenir lesiones.',
+      suggestedPatch: 'Activación preventiva:\n\n• Movilidad articular céfalo-caudal (5 min) y activación cardiovascular progresiva en zona demarcada para prevenir lesiones.',
       applyMode: 'append',
     });
   }
@@ -1059,10 +1060,10 @@ export function analyzePlanLocally(
           ? `Con ${groupContext.studentCount} estudiantes es clave delimitar subzonas con conos, ordenar el material y definir turnos de hidratación.`
           : 'Explicita demarcación con conos, manejo seguro de implementos y pausas breves de hidratación.',
       suggestedPatch: isCoach
-        ? 'Resguardos de seguridad: delimitar zonas con conos, supervisar alineación articular en frenados/cambios de dirección y asegurar pausas de hidratación y control RPE cada 15 min.'
+        ? 'Resguardos de seguridad:\n\n• Delimitar zonas de trabajo con conos y supervisar la alineación articular en frenados y cambios de dirección.\n\n• Asegurar pausas de hidratación y control de esfuerzo (RPE) cada 15 min.'
         : groupContext.sizeBand === 'numeroso'
-        ? `Seguridad en cancha (${groupContext.studentCount} estudiantes): delimitar zonas independientes con conos para evitar cruces, revisar superficie libre de obstáculos, asignar responsables de orden de materiales y realizar pausas escalonadas de hidratación.`
-        : 'Seguridad en cancha: delimitar zonas de trabajo con conos, verificar superficie libre de obstáculos, reforzar manejo seguro de materiales y realizar pausas breves de hidratación.',
+        ? `Seguridad en cancha (${groupContext.studentCount} estudiantes):\n\n• Delimitar zonas independientes con conos para evitar cruces y verificar superficie libre de obstáculos.\n\n• Asignar responsables de orden de materiales y realizar pausas escalonadas de hidratación.`
+        : 'Seguridad en cancha:\n\n• Delimitar zonas de trabajo con conos y verificar superficie libre de obstáculos.\n\n• Reforzar manejo seguro de materiales y realizar pausas breves de hidratación.',
       applyMode: 'append',
     });
   }
@@ -1079,7 +1080,7 @@ export function analyzePlanLocally(
       priority: 'media',
       issue: 'No se menciona vuelta a la calma, respiración o elongación en el Cierre.',
       recommendation: 'Incluye descenso progresivo de la frecuencia cardíaca, elongación suave e higiene/hidratación final.',
-      suggestedPatch: 'Descenso progresivo con respiración guiada, elongación de principales grupos musculares (5 min) e hidratación/hábitos de higiene al cierre.',
+      suggestedPatch: 'Vuelta a la calma:\n\n• Descenso progresivo con respiración guiada y elongación de principales grupos musculares (5 min).\n\n• Hidratación y hábitos de higiene al cierre de la sesión.',
       applyMode: 'append',
     });
   }
@@ -1142,10 +1143,10 @@ export function analyzePlanLocally(
     evaluacionScore = 25;
     evaluacionSummary = 'Falta redactar indicadores concretos de evaluación para la clase.';
     const indicatorSeed = primaryOA
-      ? primaryOA.indicadores.slice(0, 2).map((ind) => `- ${ind}`).join('\n')
+      ? primaryOA.indicadores.slice(0, 2).map((ind) => `• ${ind}`).join('\n\n')
       : isCoach
-      ? '- Mantiene calidad técnica bajo fatiga moderada.\n- Registra percepción de esfuerzo (RPE 1-10) al finalizar.'
-      : '- Ejecuta la habilidad motriz principal con control corporal.\n- Participa respetando normas de seguridad y juego limpio.';
+      ? '• Mantiene calidad técnica bajo fatiga moderada.\n\n• Registra percepción de esfuerzo (RPE 1–10) al finalizar.'
+      : '• Ejecuta la habilidad motriz principal con control corporal.\n\n• Participa respetando normas de seguridad y juego limpio.';
 
     suggestions.push({
       id: 'local-eval-missing',
@@ -1158,7 +1159,7 @@ export function analyzePlanLocally(
       recommendation: primaryOA
         ? `Alinea la evaluación con los indicadores oficiales de ${primaryOA.code} usando ${plan.instrumentoEvaluacion || 'lista de cotejo'} y retroalimentación oportuna.`
         : 'Agrega 2 o 3 indicadores observables vinculados directamente al objetivo de la clase.',
-      suggestedPatch: `Evaluación formativa mediante ${plan.instrumentoEvaluacion || 'Lista de cotejo formativa'} (con retroalimentación específica durante el desarrollo):\n${indicatorSeed}`,
+      suggestedPatch: `Evaluación formativa (${plan.instrumentoEvaluacion || 'Lista de cotejo formativa'}):\n\n${indicatorSeed}\n\n• Retroalimentación específica durante las estaciones de desarrollo.`,
       applyMode: plan.evaluacion.trim() ? 'append' : 'replace',
     });
   } else {
@@ -1179,7 +1180,7 @@ export function analyzePlanLocally(
         priority: 'alta',
         issue: `Los indicadores escritos no reflejan explícitamente los criterios de ${selectedOAs[0].code}.`,
         recommendation: `Integra evidencia observable directa del OA: "${oaInd}".`,
-        suggestedPatch: `Indicador alineado a ${selectedOAs[0].code} (${plan.instrumentoEvaluacion || 'Lista de cotejo'}): ${oaInd}`,
+        suggestedPatch: `Indicador alineado a ${selectedOAs[0].code} (${plan.instrumentoEvaluacion || 'Lista de cotejo'}):\n\n• ${oaInd}`,
         applyMode: 'append',
       });
     }
@@ -1196,7 +1197,7 @@ export function analyzePlanLocally(
       priority: 'media',
       issue: 'El Cierre no incluye instancia de metacognición o verificación del objetivo (criterio clave en Evaluación Docente).',
       recommendation: 'Agrega 1 o 2 preguntas guiadas para que los estudiantes evalúen qué aprendieron respecto al objetivo.',
-      suggestedPatch: `Cierre metacognitivo: preguntas abiertas vinculadas a ${objectiveStructure.breakdown.contenido} ("¿Qué estrategia funcionó mejor hoy y cómo cuidamos la seguridad del grupo?") y síntesis docente del objetivo.`,
+      suggestedPatch: `Cierre metacognitivo:\n\n• Preguntas abiertas vinculadas a ${objectiveStructure.breakdown.contenido}: "¿Qué estrategia funcionó mejor hoy y cómo cuidamos la seguridad del grupo?"\n\n• Síntesis final conectando los logros observados con el objetivo de la clase.`,
       applyMode: 'append',
     });
   }
@@ -1282,7 +1283,7 @@ export function analyzePlanLocally(
       priority: 'baja',
       issue: 'En el Inicio no se explicita la presentación del objetivo ni la activación de conocimientos previos.',
       recommendation: 'Comunicar el objetivo en lenguaje cercano al iniciar la clase es un indicador directo del Marco para la Buena Enseñanza.',
-      suggestedPatch: 'Socialización del objetivo de la clase en lenguaje cercano y breve activación de conocimientos previos antes de iniciar la movilidad articular.',
+      suggestedPatch: 'Socialización del objetivo:\n\n• Comunicar la meta de la clase en lenguaje cercano y activar brevemente conocimientos previos antes de la movilidad articular.',
       applyMode: 'append',
     });
   }
@@ -1300,8 +1301,9 @@ export function analyzePlanLocally(
       issue: 'Las actitudes transversales (OAA/OAT) están vacías.',
       recommendation: 'Las Bases Curriculares articulan habilidades motrices con actitudes de respeto, equidad, autocuidado y esfuerzo.',
       suggestedPatch:
-        primaryOA?.actitudes.join(' ') ||
-        'Demostrar disposición al esfuerzo personal, respeto por las normas de seguridad y participación equitativa en equipo.',
+        primaryOA?.actitudes.length
+          ? primaryOA.actitudes.map((a) => `• ${a}`).join('\n\n')
+          : '• Demostrar disposición al esfuerzo personal, respeto por las normas de seguridad y participación equitativa en equipo.',
       applyMode: plan.actitudes.trim() ? 'append' : 'replace',
     });
   }
@@ -1410,16 +1412,16 @@ export function applyLocalSuggestionToPlan(
   suggestion: LocalPedagogicalSuggestion
 ): LessonPlan {
   const field = suggestion.field;
-  const current = String(plan[field] ?? '').trim();
+  const current = String(plan[field] ?? '');
   const patch = suggestion.suggestedPatch.trim();
   if (!patch) return plan;
 
-  const nextValue =
-    suggestion.applyMode === 'replace' || !current
-      ? patch
-      : current.includes(patch)
-      ? current
-      : `${current}\n${patch}`;
+  const nextValue = mergePlanFieldWithSpacing({
+    currentText: current,
+    patchText: patch,
+    applyMode: suggestion.applyMode,
+    fieldName: String(field),
+  });
 
   return {
     ...plan,

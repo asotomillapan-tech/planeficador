@@ -398,6 +398,16 @@ export async function exportIndividualStudentReportPDF(params: {
   doc.setTextColor(107, 114, 128);
   doc.text('Firma Docente', margin + 18, footerY - 3);
   doc.text('Firma Apoderado/a', pageWidth - margin - 46, footerY - 3);
+  if (!branding?.institutionName?.trim()) {
+    doc.setFontSize(7.5);
+    doc.setTextColor(142, 146, 155);
+    doc.text(
+      'Generado con PlanEFIcador Beta · planeficador.cl',
+      pageWidth / 2,
+      footerY + 6,
+      { align: 'center' }
+    );
+  }
 
   const safeSlug = student.name
     .toLowerCase()

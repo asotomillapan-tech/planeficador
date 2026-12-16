@@ -230,6 +230,15 @@ export async function updateMyProfile(params: {
   return parseJsonResponse<{ user: AuthUser }>(res);
 }
 
+export async function exportMyAccountData(): Promise<Record<string, unknown>> {
+  const res = await fetch('/api/auth/account/export', {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  return parseJsonResponse<Record<string, unknown>>(res);
+}
+
 export async function deleteMyAccount(password: string): Promise<{ ok: boolean }> {
   const res = await fetch('/api/auth/account', {
     method: 'DELETE',

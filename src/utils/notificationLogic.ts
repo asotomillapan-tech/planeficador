@@ -73,13 +73,15 @@ export function computeNotificationBadgeCount(params: {
   pendingCollabInvites: CollabInvitation[];
   recentActivity: UserNotificationItem[];
   calendarRemindersCount?: number;
+  billingAlertsCount?: number;
 }): number {
   const unreadRecent = params.recentActivity.filter((n) => !n.isRead).length;
   return (
     params.pendingFriendRequests.length +
     params.pendingCollabInvites.length +
     unreadRecent +
-    Math.max(0, params.calendarRemindersCount ?? 0)
+    Math.max(0, params.calendarRemindersCount ?? 0) +
+    Math.max(0, params.billingAlertsCount ?? 0)
   );
 }
 

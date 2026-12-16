@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Search,
   Share2,
+  ShieldCheck,
   Trash2,
   UserCheck,
   UserMinus,
@@ -34,12 +35,14 @@ import {
   ReferralSummary,
   TeacherProfile,
 } from '../types';
+import { exportMyAccountData } from '../services/authClient';
 import { searchUsersByName } from '../services/socialClient';
 import { fetchMyReferrals } from '../services/workspaceCloudClient';
 import { exportPlanToPDF } from '../utils/exporters';
 import { processImageFileToDataUrl } from '../utils/imageUpload';
-import { publicProfilePath } from '../utils/routingAndOnboarding';
-import { filterPeopleList, groupFriendsByStatus } from '../utils/socialLogic';
+import { PRIVACY_ROUTE, TERMS_ROUTE, publicProfilePath } from '../utils/routingAndOnboarding';
+import { filterPeopleList, getUserProfilePosts, groupFriendsByStatus } from '../utils/socialLogic';
+import { FeedPostCard } from './FeedPostCard';
 import { UserAvatar } from './UserAvatar';
 
 interface ProfileViewProps {
@@ -57,6 +60,16 @@ interface ProfileViewProps {
   onTogglePlanPublic: (planId: string) => void;
   onOpenPlan: (planId: string) => void;
   onPublishToFeed: (planId: string) => void;
+  onCreatePost?: (payload: {
+    commentary: string;
+    planId?: string | null;
+    topics?: string[];
+  }) => Promise<void>;
+  onDeletePost?: (postId: string) => Promise<void>;
+  onRepostPost?: (postId: string, quoteText?: string) => Promise<void>;
+  onToggleLike?: (postId: string) => void;
+  onAddComment?: (postId: string, text: string) => void;
+  onClonePlan?: (plan: LessonPlan) => void;
   onSendFriendRequest: (targetUserId: string) => Promise<void>;
   onRespondFriendRequest: (targetUserId: string, action: 'accept' | 'decline') => Promise<void>;
   onRemoveFriend: (targetUserId: string) => Promise<void>;
@@ -84,6 +97,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onTogglePlanPublic,
   onOpenPlan,
   onPublishToFeed,
+  onCreatePost,
+  onDeletePost,
+  onRepostPost,
+  onToggleLike,
+  onAddComment,
+  onClonePlan,
   onSendFriendRequest,
   onRespondFriendRequest,
   onRemoveFriend,
@@ -92,7 +111,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenFeed,
   onNotify,
 }) => {
-  const [section, setSection] = useState<'public_plans' | 'friends' | 'branding' | 'referrals'>('public_plans');
+  const [section, setSection] = useState<'posts' | 'public_plans' | 'friends' | 'branding' | 'referrals'>('posts');
+  const [profilePostsTab, setProfilePostsTab] = useState<'all' | 'plans' | 'reposts'>('all');
+  const [quickPostText, setQuickPostText] = useState('');
+  const [publishingQuickPost, setPublishingQuickPost] = useState(false);
   const [networkTab, setNetworkTab] = useState<
     'friends' | 'incoming' | 'outgoing' | 'following' | 'followers' | 'discover'
   >('friends');
@@ -120,6 +142,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [deleteConfirmWord, setDeleteConfirmWord] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [exportDataFeedback, setExportDataFeedback] = useState('');
 
   // Real Turso friend search by name
   const [friendSearchQuery, setFriendSearchQuery] = useState('');
@@ -201,13 +224,33 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     };
   }, [friendSearchQuery, section, friends, followingIds]);
 
-  const likesReceived = useMemo(
-    () =>
-      feedPosts
-        .filter((p) => p.authorId === profile.id)
-        .reduce((sum, p) => sum + p.likes, 0),
+  const myAllPosts = useMemo(
+    () => getUserProfilePosts(feedPosts, profile.id, 'all'),
     [feedPosts, profile.id]
   );
+
+  const visibleProfilePosts = useMemo(
+    () => getUserProfilePosts(feedPosts, profile.id, profilePostsTab),
+    [feedPosts, profile.id, profilePostsTab]
+  );
+
+  const likesReceived = useMemo(
+    () => myAllPosts.reduce((sum, p) => sum + p.likes, 0),
+    [myAllPosts]
+  );
+
+  const handleQuickProfilePost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickPostText.trim();
+    if (!trimmed || !onCreatePost || publishingQuickPost) return;
+    setPublishingQuickPost(true);
+    try {
+      await onCreatePost({ commentary: trimmed });
+      setQuickPostText('');
+    } finally {
+      setPublishingQuickPost(false);
+    }
+  };
 
   const publicUrlPath = publicProfilePath(profile.handle);
 
@@ -508,12 +551,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Clean Unboxed Stats Bar */}
         <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#E6E8EE] pt-4 text-xs text-[#525866]">
-          <span>
+          <button
+            type="button"
+            onClick={() => setSection('posts')}
+            className="hover:text-[#111214] transition-colors"
+          >
+            <strong className="font-display text-base text-[#111214] tabular-nums">
+              {myAllPosts.length}
+            </strong>{' '}
+            publicaciones
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('public_plans')}
+            className="hover:text-[#111214] transition-colors"
+          >
             <strong className="font-display text-base text-[#111214] tabular-nums">
               {publicPlans.length}
             </strong>{' '}
             planificaciones públicas
-          </span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -728,8 +785,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#F4F5F7] p-1 w-fit">
         <button
           type="button"
+          data-testid="profile-posts-tab"
+          onClick={() => setSection('posts')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+            section === 'posts'
+              ? 'bg-[#111214] text-white'
+              : 'text-[#525866] hover:text-[#111214]'
+          }`}
+        >
+          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Publicaciones ({myAllPosts.length})</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setSection('public_plans')}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'public_plans'
               ? 'bg-[#111214] text-white'
               : 'text-[#525866] hover:text-[#111214]'
@@ -747,7 +817,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               setNetworkTab('incoming');
             }
           }}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'friends'
               ? 'bg-[#111214] text-white'
               : 'text-[#525866] hover:text-[#111214]'
@@ -765,7 +835,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           type="button"
           data-testid="profile-branding-tab"
           onClick={() => setSection('branding')}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'branding'
               ? 'bg-[#111214] text-white'
               : 'text-[#525866] hover:text-[#111214]'
@@ -778,7 +848,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           type="button"
           data-testid="profile-referrals-tab"
           onClick={() => setSection('referrals')}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'referrals'
               ? 'bg-[#111214] text-[#E8EE63]'
               : 'text-[#525866] hover:text-[#111214]'
@@ -788,6 +858,106 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span>Referidos</span>
         </button>
       </div>
+
+      {/* TAB 0: MY POSTS & REPOSTS TIMELINE */}
+      {section === 'posts' && (
+        <div className="space-y-4">
+          {/* Sub-filter + Quick Post Composer */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 rounded-xl bg-[#F4F5F7] p-1">
+              {(
+                [
+                  { id: 'all', label: `Todos (${myAllPosts.length})` },
+                  {
+                    id: 'plans',
+                    label: `Con clase (${getUserProfilePosts(feedPosts, profile.id, 'plans').length})`,
+                  },
+                  {
+                    id: 'reposts',
+                    label: `Reposts (${getUserProfilePosts(feedPosts, profile.id, 'reposts').length})`,
+                  },
+                ] as const
+              ).map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setProfilePostsTab(sub.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    profilePostsTab === sub.id
+                      ? 'bg-white text-[#111214] shadow-xs'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenFeed}
+              className="text-xs font-semibold text-[#525866] hover:text-[#111214] hover:underline"
+            >
+              Ir al Feed completo
+            </button>
+          </div>
+
+          {onCreatePost && (
+            <form
+              onSubmit={(e) => void handleQuickProfilePost(e)}
+              className="rounded-3xl border border-[#ECEEF2] bg-white p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+            >
+              <input
+                type="text"
+                maxLength={800}
+                value={quickPostText}
+                onChange={(e) => setQuickPostText(e.target.value)}
+                placeholder="Publica algo rápido desde tu perfil... (puedes usar #temas)"
+                className="flex-1 rounded-2xl border border-[#E5E7EB] bg-[#F8F9FB] px-4 py-2.5 text-xs sm:text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={publishingQuickPost || !quickPostText.trim()}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-white hover:bg-[#26282E] disabled:opacity-40 whitespace-nowrap"
+              >
+                {publishingQuickPost && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Publicar</span>
+              </button>
+            </form>
+          )}
+
+          {visibleProfilePosts.length === 0 ? (
+            <div className="rounded-3xl border border-[#ECEEF2] bg-[#F8F9FB] p-10 text-center space-y-2">
+              <p className="font-display text-sm font-bold text-[#111214]">
+                {profilePostsTab === 'reposts'
+                  ? 'Aún no has reposteado publicaciones'
+                  : profilePostsTab === 'plans'
+                  ? 'Aún no has publicado planificaciones en tu muro'
+                  : 'Aún no tienes publicaciones en tu perfil'}
+              </p>
+              <p className="text-xs text-[#6B7280]">
+                Publica ideas, comparte clases o repostea aportes de colegas y aparecerán aquí.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-[#ECEEF2] bg-white overflow-hidden divide-y divide-[#ECEEF2]">
+              {visibleProfilePosts.map((post) => (
+                <FeedPostCard
+                  key={post.id}
+                  post={post}
+                  currentUserId={profile.id}
+                  isAdmin={isAdmin}
+                  onToggleLike={onToggleLike}
+                  onAddComment={onAddComment}
+                  onRepost={onRepostPost}
+                  onDeletePost={onDeletePost}
+                  onClonePlan={onClonePlan}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: PUBLIC PLANS */}
       {section === 'public_plans' && (
@@ -1867,6 +2037,77 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : null}
         </section>
       )}
+
+      {/* Data Portability & Privacy Controls (Ley 19.628 / 21.719 Chile) */}
+      <section
+        data-testid="privacy-data-portability-card"
+        className="rounded-[28px] border border-[#ECEEF2] bg-white p-6 space-y-4 shadow-[0_4px_20px_rgba(17,18,20,0.03)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#166534]">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="font-display text-base font-bold text-[#111214]">
+                Privacidad y portabilidad de tus datos
+              </h3>
+              <p className="text-xs text-[#6B7280] max-w-xl">
+                Descarga una copia completa y portable (JSON) de tu cuenta, planificaciones, cursos/planteles, fichas y portales compartidos en cualquier momento.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="export-my-data-btn"
+            onClick={async () => {
+              try {
+                const payload = await exportMyAccountData();
+                const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                  type: 'application/json;charset=utf-8',
+                });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const dateStamp = new Date().toISOString().slice(0, 10);
+                link.href = url;
+                link.download = `planeficador-mis-datos-${dateStamp}.json`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                setExportDataFeedback('Copia completa de tus datos descargada en formato JSON.');
+                window.setTimeout(() => setExportDataFeedback(''), 3500);
+              } catch (err) {
+                setExportDataFeedback(
+                  err instanceof Error
+                    ? err.message
+                    : 'No se pudo descargar el respaldo de datos.'
+                );
+              }
+            }}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+          >
+            <Download className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+            <span>Descargar mis datos (JSON)</span>
+          </button>
+        </div>
+        {exportDataFeedback && (
+          <p className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-xs font-medium text-[#166534]">
+            {exportDataFeedback}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-4 border-t border-[#F1F2F5] pt-3 text-[11px] text-[#6B7280]">
+          <span>Tus fichas físicas/médicas son estrictamente privadas y nunca se exponen en enlaces públicos.</span>
+          <div className="flex items-center gap-3 ml-auto">
+            <Link to={PRIVACY_ROUTE} className="font-semibold text-[#111214] hover:underline">
+              Política de Privacidad
+            </Link>
+            <Link to={TERMS_ROUTE} className="font-semibold text-[#111214] hover:underline">
+              Términos de Uso
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* Danger Zone: Self-Delete Account (Hidden for Admin) */}
       {!isAdmin && onDeleteAccount && (

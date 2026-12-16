@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -68,6 +68,7 @@ interface CoursesViewProps {
   onDeleteCourse: (courseId: string) => void;
   onScheduleExam: (event: Omit<CalendarEvent, 'id'>) => void;
   onOpenPricing?: () => void;
+  initialInnerTab?: 'students' | 'coach_hub' | 'fitness' | 'indicators' | 'schedule' | 'exams';
 }
 
 export const CoursesView: React.FC<CoursesViewProps> = ({
@@ -83,11 +84,20 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   onDeleteCourse,
   onScheduleExam,
   onOpenPricing,
+  initialInnerTab,
 }) => {
-  const [innerTab, setInnerTab] = useState<'students' | 'coach_hub' | 'fitness' | 'indicators' | 'schedule' | 'exams'>('students');
+  const [innerTab, setInnerTab] = useState<'students' | 'coach_hub' | 'fitness' | 'indicators' | 'schedule' | 'exams'>(
+    initialInnerTab ?? 'students'
+  );
   const [showNewCourse, setShowNewCourse] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [portalStudent, setPortalStudent] = useState<Student | null>(null);
+
+  useEffect(() => {
+    if (initialInnerTab) {
+      setInnerTab(initialInnerTab);
+    }
+  }, [initialInnerTab]);
 
   const caps = useMemo(() => getPlanCapabilities(subscriptionTier), [subscriptionTier]);
   const isCoachMode = roleMode === 'entrenador' && caps.canUseCoachMode;
@@ -288,17 +298,25 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     <div className="space-y-6">
       {/* Top Toolbar */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        {/* Segmented Control (horizontally scrollable on mobile) */}
+        {/* Segmented Control (horizontally scrollable on mobile, adapted to Coach vs School profile) */}
         <div className="flex w-full md:w-fit flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F5F7] p-1">
-          {(
-            [
-              ['students', isCoachMode ? 'Atletas y Nómina' : 'Nómina y Notas', false],
-              ['coach_hub', 'Pagos, Ficha y RPE', !caps.canUseClientBillingAndHealth],
-              ['fitness', 'Pruebas Físicas', !caps.canUseFitnessBattery],
-              ['indicators', 'Indicadores', !caps.canUseCoursesAndGrades],
-              ['schedule', isCoachMode ? 'Entrenamientos' : 'Horarios', !caps.canUseCoursesAndGrades],
-              ['exams', isCoachMode ? 'Tests y Partidos' : 'Evaluaciones', !caps.canUseCoursesAndGrades],
-            ] as const
+          {(isCoachMode
+            ? ([
+                ['students', 'Atletas y Nómina', false],
+                ['coach_hub', 'Pagos, Ficha y RPE', !caps.canUseClientBillingAndHealth],
+                ['fitness', 'Pruebas Físicas', !caps.canUseFitnessBattery],
+                ['schedule', 'Entrenamientos', !caps.canUseCoursesAndGrades],
+                ['exams', 'Tests y Partidos', !caps.canUseCoursesAndGrades],
+                ['indicators', 'Indicadores', !caps.canUseCoursesAndGrades],
+              ] as const)
+            : ([
+                ['students', 'Nómina y Notas', false],
+                ['indicators', 'Indicadores', !caps.canUseCoursesAndGrades],
+                ['schedule', 'Horarios', !caps.canUseCoursesAndGrades],
+                ['exams', 'Evaluaciones', !caps.canUseCoursesAndGrades],
+                ['fitness', 'Pruebas Físicas', !caps.canUseFitnessBattery],
+                ['coach_hub', 'Pagos, Ficha y RPE', !caps.canUseClientBillingAndHealth],
+              ] as const)
           ).map(([tabKey, label, isLocked]) => (
             <button
               key={tabKey}

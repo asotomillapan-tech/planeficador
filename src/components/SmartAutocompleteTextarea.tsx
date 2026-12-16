@@ -243,13 +243,13 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
       data-has-suggestion={showOverlay ? 'true' : 'false'}
       className={`mt-1 overflow-hidden rounded-2xl transition-colors ${containerSurface}`}
     >
-      <div className="max-h-[360px] overflow-y-auto">
+      <div className="max-h-[420px] overflow-y-auto">
         <div className="grid">
           {/* Synchronized mirror layer rendering inline ghost text right after user's typed text */}
           <div
             aria-hidden="true"
             data-testid={`ghost-overlay-${fieldName}`}
-            className="col-start-1 row-start-1 pointer-events-none whitespace-pre-wrap break-words p-3.5 text-sm leading-relaxed select-none"
+            className="col-start-1 row-start-1 pointer-events-none whitespace-pre-wrap break-words px-4 py-3.5 text-sm leading-[1.7] select-none"
           >
             <span className="text-transparent">{value}</span>
             {showOverlay && (
@@ -275,7 +275,7 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
             onFocus={handleFocus}
             onBlur={handleBlur}
             placeholder={placeholder}
-            className="col-start-1 row-start-1 relative z-10 block w-full resize-none overflow-hidden bg-transparent p-3.5 text-sm leading-relaxed text-[#111214] placeholder:text-[#9CA3AF] focus:outline-none"
+            className="col-start-1 row-start-1 relative z-10 block w-full resize-none overflow-hidden bg-transparent px-4 py-3.5 text-sm leading-[1.7] text-[#111214] placeholder:text-[#9CA3AF] focus:outline-none"
           />
         </div>
       </div>
