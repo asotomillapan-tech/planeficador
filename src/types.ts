@@ -102,6 +102,7 @@ export interface AdminPromoCode {
   kind: PromoCodeKind;
   targetTier: PaidSubscriptionTier;
   discountPercent: number | null;
+  durationMonths: number | null;
   maxUses: number;
   usesCount: number;
   isActive: boolean;
@@ -117,6 +118,7 @@ export interface UserRedeemedBenefit {
   kind: PromoCodeKind;
   targetTier: PaidSubscriptionTier;
   discountPercent: number | null;
+  durationMonths?: number | null;
   redeemedAt: string;
 }
 
@@ -125,6 +127,25 @@ export interface RedeemCodeResponse {
   message: string;
   benefit: UserRedeemedBenefit;
   user: AuthUser;
+}
+
+export type UserFeedbackCategory = 'sugerencia' | 'error';
+export type UserFeedbackStatus = 'nuevo' | 'en_revision' | 'resuelto' | 'descartado';
+
+export interface UserFeedbackItem {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  category: UserFeedbackCategory;
+  section: string;
+  subject: string;
+  description: string;
+  pagePath: string;
+  status: UserFeedbackStatus;
+  adminNote: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type PaymentProvider = 'mercadopago' | 'bank_transfer';

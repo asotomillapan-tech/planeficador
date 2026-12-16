@@ -3,13 +3,17 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
+  Bug,
+  CalendarClock,
   Check,
   Copy,
   CreditCard,
   Database,
   ExternalLink,
   KeyRound,
+  Lightbulb,
   Loader2,
+  MessageSquareText,
   Pause,
   Play,
   Plus,
@@ -31,6 +35,8 @@ import type {
   PaymentOrderSummary,
   PromoCodeKind,
   SubscriptionTier,
+  UserFeedbackItem,
+  UserFeedbackStatus,
   UserRoleMode,
 } from '../types';
 import {
@@ -49,9 +55,16 @@ import {
   fetchAdminPaymentOrders,
   resolveAdminPaymentOrder,
 } from '../services/paymentsClient';
+import {
+  deleteAdminFeedback,
+  fetchAdminFeedback,
+  updateAdminFeedback,
+} from '../services/feedbackClient';
 import { fetchAdminMetrics } from '../services/workspaceCloudClient';
 import { isTestAccountEmail } from '../utils/authValidation';
 import { formatExactCLP, formatShortDateEs } from '../utils/paymentLogic';
+import { formatPromoDurationLabel } from '../utils/promoCodeLogic';
+import { FEEDBACK_STATUS_LABELS } from '../utils/feedbackLogic';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
 
 interface AdminUsersViewProps {
@@ -83,10 +96,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   currentUserId,
   onSelfUpdated,
 }) => {
-  const [section, setSection] = useState<'users' | 'payments' | 'keys' | 'metrics'>('users');
+  const [section, setSection] = useState<'users' | 'payments' | 'keys' | 'feedback' | 'metrics'>('users');
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [codes, setCodes] = useState<AdminPromoCode[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrderSummary[]>([]);
+  const [feedbackItems, setFeedbackItems] = useState<UserFeedbackItem[]>([]);
+  const [feedbackFilter, setFeedbackFilter] = useState<'all' | 'error' | 'sugerencia' | 'nuevo'>('all');
+  const [feedbackNoteDrafts, setFeedbackNoteDrafts] = useState<Record<string, string>>({});
+  const [busyFeedbackId, setBusyFeedbackId] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<AdminMetricsResponse | null>(null);
   const [mercadopagoEnabled, setMercadopagoEnabled] = useState(false);
   const [storageEngine, setStorageEngine] = useState<'turso' | 'local-sqlite'>('turso');
@@ -103,6 +120,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const [kind, setKind] = useState<PromoCodeKind>('activate_plan');
   const [targetTier, setTargetTier] = useState<PaidSubscriptionTier>('plus');
   const [discountPercent, setDiscountPercent] = useState<number>(30);
+  const [durationMonths, setDurationMonths] = useState<number | null>(1);
   const [maxUses, setMaxUses] = useState<number>(1);
   const [expiresAt, setExpiresAt] = useState<string>('');
   const [customCode, setCustomCode] = useState<string>('');
@@ -116,10 +134,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [usersData, codesData, paymentsData, metricsData] = await Promise.all([
+      const [usersData, codesData, paymentsData, feedbackData, metricsData] = await Promise.all([
         fetchAdminUsers(),
         fetchAdminPromoCodes(),
         fetchAdminPaymentOrders(),
+        fetchAdminFeedback().catch(() => []),
         fetchAdminMetrics().catch(() => null),
       ]);
       setUsers(usersData.users);
@@ -127,6 +146,10 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setCodes(codesData);
       setPaymentOrders(paymentsData.orders);
       setMercadopagoEnabled(paymentsData.mercadopagoEnabled);
+      setFeedbackItems(feedbackData);
+      setFeedbackNoteDrafts(
+        Object.fromEntries(feedbackData.map((f) => [f.id, f.adminNote || '']))
+      );
       if (metricsData) setMetrics(metricsData);
     } catch (err) {
       setError(
@@ -238,6 +261,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         kind,
         targetTier,
         discountPercent: kind === 'discount' ? discountPercent : undefined,
+        durationMonths: kind === 'activate_plan' ? durationMonths : null,
         maxUses,
         expiresAt: expiresAt.trim() || undefined,
         customCode: customCode.trim() || undefined,
@@ -251,6 +275,38 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       setError(err instanceof Error ? err.message : 'No se pudo generar la key.');
     } finally {
       setCreatingKey(false);
+    }
+  };
+
+  const handleUpdateFeedback = async (
+    feedbackId: string,
+    updates: { status?: UserFeedbackStatus; adminNote?: string }
+  ) => {
+    setBusyFeedbackId(feedbackId);
+    setError(null);
+    try {
+      const updated = await updateAdminFeedback(feedbackId, updates);
+      setFeedbackItems((prev) => prev.map((f) => (f.id === feedbackId ? updated : f)));
+      setFeedbackNoteDrafts((prev) => ({ ...prev, [feedbackId]: updated.adminNote }));
+      setStatusNotice('Estado del reporte actualizado correctamente.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo actualizar el reporte.');
+    } finally {
+      setBusyFeedbackId(null);
+    }
+  };
+
+  const handleDeleteFeedback = async (feedbackId: string) => {
+    setBusyFeedbackId(feedbackId);
+    setError(null);
+    try {
+      await deleteAdminFeedback(feedbackId);
+      setFeedbackItems((prev) => prev.filter((f) => f.id !== feedbackId));
+      setStatusNotice('Reporte eliminado.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el reporte.');
+    } finally {
+      setBusyFeedbackId(null);
     }
   };
 
@@ -376,6 +432,25 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         >
           <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Códigos y Keys ({codes.length})</span>
+        </button>
+        <button
+          type="button"
+          data-testid="admin-feedback-tab"
+          onClick={() => setSection('feedback')}
+          className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            section === 'feedback'
+              ? 'bg-[#111214] text-[#E8EE63]'
+              : 'text-[#525866] hover:text-[#111214]'
+          }`}
+        >
+          <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>
+            Sugerencias y Errores ({feedbackItems.length}
+            {feedbackItems.filter((f) => f.status === 'nuevo').length > 0
+              ? ` · ${feedbackItems.filter((f) => f.status === 'nuevo').length} nuevos`
+              : ''}
+            )
+          </span>
         </button>
         <button
           type="button"
@@ -861,20 +936,57 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 ) : (
                   <div>
                     <label
-                      htmlFor="admin-key-maxuses"
-                      className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                      htmlFor="admin-key-duration"
+                      className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-[#525866]"
                     >
-                      Límite de usos
+                      <CalendarClock className="h-3.5 w-3.5 text-[#6F59DF]" aria-hidden="true" />
+                      <span>Duración de la suscripción (meses)</span>
                     </label>
-                    <input
-                      id="admin-key-maxuses"
-                      type="number"
-                      min={1}
-                      max={500}
-                      value={maxUses}
-                      onChange={(e) => setMaxUses(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-mono text-xs font-bold text-[#111214]"
-                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        id="admin-key-duration"
+                        data-testid="admin-key-duration-input"
+                        type="number"
+                        min={1}
+                        max={36}
+                        placeholder="∞"
+                        value={durationMonths ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          if (!raw) {
+                            setDurationMonths(null);
+                            return;
+                          }
+                          const num = Number(raw);
+                          if (Number.isFinite(num)) {
+                            setDurationMonths(Math.max(1, Math.min(36, Math.round(num))));
+                          }
+                        }}
+                        className="w-16 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-2 font-mono text-xs font-bold text-[#111214] placeholder:text-[#9CA3AF]"
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {[
+                          { label: '1m', value: 1 },
+                          { label: '3m', value: 3 },
+                          { label: '6m', value: 6 },
+                          { label: '12m', value: 12 },
+                          { label: 'Sin límite', value: null },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setDurationMonths(preset.value)}
+                            className={`rounded-lg px-2 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                              durationMonths === preset.value
+                                ? 'bg-[#111214] text-[#E8EE63]'
+                                : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -883,7 +995,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     htmlFor="admin-key-expires"
                     className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
                   >
-                    Vencimiento (opcional)
+                    Fecha límite de canje (opcional)
                   </label>
                   <input
                     id="admin-key-expires"
@@ -896,25 +1008,23 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                {kind === 'discount' && (
-                  <div>
-                    <label
-                      htmlFor="admin-key-maxuses-desc"
-                      className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
-                    >
-                      Límite de usos
-                    </label>
-                    <input
-                      id="admin-key-maxuses-desc"
-                      type="number"
-                      min={1}
-                      max={500}
-                      value={maxUses}
-                      onChange={(e) => setMaxUses(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-mono text-xs font-bold text-[#111214]"
-                    />
-                  </div>
-                )}
+                <div>
+                  <label
+                    htmlFor="admin-key-maxuses"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                  >
+                    Límite de usos
+                  </label>
+                  <input
+                    id="admin-key-maxuses"
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={maxUses}
+                    onChange={(e) => setMaxUses(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-mono text-xs font-bold text-[#111214]"
+                  />
+                </div>
 
                 <div>
                   <label
@@ -933,7 +1043,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   />
                 </div>
 
-                <div className={kind === 'discount' ? '' : 'md:col-span-2'}>
+                <div>
                   <label
                     htmlFor="admin-key-note"
                     className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
@@ -953,7 +1063,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <p className="text-[11px] text-[#6B7280]">
-                  Cada usuario solo puede canjear un mismo código una vez.
+                  {kind === 'activate_plan'
+                    ? durationMonths
+                      ? `Al canjear esta key, la cuenta recibirá Plan ${targetTier.toUpperCase()} por ${formatPromoDurationLabel(durationMonths)} y luego volverá a Gratis automáticamente.`
+                      : `Al canjear esta key, la cuenta recibirá Plan ${targetTier.toUpperCase()} sin fecha de vencimiento.`
+                    : 'Cada usuario solo puede canjear un mismo código una vez.'}
                 </p>
                 <button
                   type="submit"
@@ -975,7 +1089,10 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F9FBD8] border border-[#E8EE63] px-4 py-3.5">
                 <div className="space-y-0.5">
                   <p className="text-[11px] font-semibold text-[#5C5E12]">
-                    Key generada y guardada en Turso:
+                    Key generada y guardada:
+                    {lastCreatedKey.kind === 'activate_plan'
+                      ? ` Plan ${lastCreatedKey.targetTier.toUpperCase()} · ${formatPromoDurationLabel(lastCreatedKey.durationMonths)}`
+                      : ` -${lastCreatedKey.discountPercent}% en ${lastCreatedKey.targetTier.toUpperCase()}`}
                   </p>
                   <p
                     data-testid="newly-generated-key"
@@ -1030,8 +1147,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     <tr className="bg-[#F6F7F9] text-[#525866]">
                       <th className="py-3.5 pl-6 pr-4 font-semibold">Código</th>
                       <th className="py-3.5 px-4 font-semibold">Beneficio</th>
+                      <th className="py-3.5 px-4 font-semibold">Duración</th>
                       <th className="py-3.5 px-4 font-semibold">Usos</th>
-                      <th className="py-3.5 px-4 font-semibold">Vencimiento</th>
+                      <th className="py-3.5 px-4 font-semibold">Canje hasta</th>
                       <th className="py-3.5 px-4 font-semibold">Estado</th>
                       <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Acciones</th>
                     </tr>
@@ -1063,6 +1181,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             {c.kind === 'activate_plan'
                               ? `Activa Plan ${c.targetTier.toUpperCase()}`
                               : `-${c.discountPercent}% en ${c.targetTier.toUpperCase()}`}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-[11px] font-semibold text-[#525866]">
+                            {c.kind === 'activate_plan'
+                              ? formatPromoDurationLabel(c.durationMonths)
+                              : '—'}
                           </td>
                           <td className="py-3.5 px-4 font-mono tabular-nums text-[#111214]">
                             {c.usesCount} / {c.maxUses}
@@ -1118,6 +1241,168 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             )}
           </section>
         </div>
+      ) : section === 'feedback' ? (
+        <section
+          data-testid="admin-feedback-panel"
+          className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] px-6 py-4">
+            <div className="flex items-center gap-2">
+              <MessageSquareText className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+              <h3 className="font-display text-sm font-bold text-[#111214]">
+                Sugerencias y reportes de errores ({feedbackItems.length})
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'Todos' },
+                  { id: 'nuevo', label: 'Nuevos' },
+                  { id: 'error', label: 'Errores' },
+                  { id: 'sugerencia', label: 'Sugerencias' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFeedbackFilter(f.id)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    feedbackFilter === f.id
+                      ? 'bg-[#111214] text-white'
+                      : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(() => {
+            const visibleFeedback = feedbackItems.filter((item) => {
+              if (feedbackFilter === 'nuevo') return item.status === 'nuevo';
+              if (feedbackFilter === 'error') return item.category === 'error';
+              if (feedbackFilter === 'sugerencia') return item.category === 'sugerencia';
+              return true;
+            });
+
+            if (visibleFeedback.length === 0) {
+              return (
+                <div className="px-6 py-12 text-center text-xs text-[#6B7280]">
+                  No hay sugerencias ni reportes de errores en esta vista.
+                </div>
+              );
+            }
+
+            return (
+              <div className="divide-y divide-[#F1F2F5]">
+                {visibleFeedback.map((item) => {
+                  const isBusy = busyFeedbackId === item.id;
+                  const draftNote = feedbackNoteDrafts[item.id] ?? item.adminNote ?? '';
+                  return (
+                    <article key={item.id} className="p-5 sm:px-6 space-y-3 hover:bg-[#FAFAFB]">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
+                                item.category === 'error'
+                                  ? 'bg-[#FCEEEC] text-[#B84A47]'
+                                  : 'bg-[#F3F0FF] text-[#503BB0]'
+                              }`}
+                            >
+                              {item.category === 'error' ? (
+                                <Bug className="h-3 w-3" aria-hidden="true" />
+                              ) : (
+                                <Lightbulb className="h-3 w-3" aria-hidden="true" />
+                              )}
+                              <span>{item.category === 'error' ? 'Error' : 'Sugerencia'}</span>
+                            </span>
+                            <span className="font-semibold text-[#525866]">{item.section}</span>
+                            <span className="font-mono text-[#8E929B]">
+                              · {item.createdAt.replace('T', ' ').slice(0, 16)}
+                            </span>
+                          </div>
+                          <h4 className="font-display text-sm font-bold text-[#111214]">
+                            {item.subject}
+                          </h4>
+                          <p className="text-xs leading-relaxed text-[#374151] whitespace-pre-wrap">
+                            {item.description}
+                          </p>
+                          <p className="text-[11px] text-[#6B7280]">
+                            Enviado por <span className="font-semibold text-[#111214]">{item.userName}</span> ({item.userEmail}) · Ruta:{' '}
+                            <span className="font-mono">{item.pagePath}</span>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <select
+                            aria-label={`Estado de ${item.subject}`}
+                            disabled={isBusy}
+                            value={item.status}
+                            onChange={(e) =>
+                              void handleUpdateFeedback(item.id, {
+                                status: e.target.value as UserFeedbackStatus,
+                              })
+                            }
+                            className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-1.5 text-xs font-semibold text-[#111214]"
+                          >
+                            {(Object.keys(FEEDBACK_STATUS_LABELS) as UserFeedbackStatus[]).map(
+                              (st) => (
+                                <option key={st} value={st}>
+                                  {FEEDBACK_STATUS_LABELS[st]}
+                                </option>
+                              )
+                            )}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            aria-label={`Eliminar reporte ${item.subject}`}
+                            onClick={() => void handleDeleteFeedback(item.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#FCEEEC] text-[#B84A47] hover:bg-[#FADFD9] disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={draftNote}
+                          onChange={(e) =>
+                            setFeedbackNoteDrafts((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Escribe una respuesta o nota visible para el usuario..."
+                          className="min-w-[240px] flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#111214] placeholder:text-[#9CA3AF]"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy || draftNote.trim() === (item.adminNote || '').trim()}
+                          onClick={() =>
+                            void handleUpdateFeedback(item.id, { adminNote: draftNote })
+                          }
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#24262C] disabled:opacity-40"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Check className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+                          )}
+                          <span>Guardar respuesta</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </section>
       ) : (
         <div className="space-y-6" data-testid="admin-metrics-panel">
           {!metrics ? (

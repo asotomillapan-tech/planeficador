@@ -30,13 +30,19 @@ import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
 import {
   BASE_MONTHLY_PRICE_CLP,
   REGULAR_MONTHLY_PRICE_CLP,
+  canRedeemActivationKey,
   canTierUpgradeTo,
+  formatPromoDurationLabel,
   formatRandomKeyFromBytes,
   isPromoCodeExpired,
   isValidPromoCodeFormat,
   normalizePromoCode,
   validateCreatePromoCodeInput,
 } from '../src/utils/promoCodeLogic.ts';
+import {
+  validateCreateFeedbackInput,
+  validateUpdateFeedbackInput,
+} from '../src/utils/feedbackLogic.ts';
 import {
   ANNUAL_LAUNCH_PRICE_CLP,
   buildMercadoPagoPreapprovalPayload,
@@ -97,6 +103,9 @@ import type {
   SubscriptionStatus,
   SubscriptionTier,
   SystemRole,
+  UserFeedbackCategory,
+  UserFeedbackItem,
+  UserFeedbackStatus,
   UserRedeemedBenefit,
   UserRoleMode,
 } from '../src/types.ts';
@@ -412,6 +421,7 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
           kind TEXT NOT NULL,
           target_tier TEXT NOT NULL,
           discount_percent INTEGER,
+          duration_months INTEGER,
           max_uses INTEGER NOT NULL DEFAULT 1,
           uses_count INTEGER NOT NULL DEFAULT 0,
           is_active INTEGER NOT NULL DEFAULT 1,
@@ -429,12 +439,31 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
           kind TEXT NOT NULL,
           target_tier TEXT NOT NULL,
           discount_percent INTEGER,
+          duration_months INTEGER,
           redeemed_at TEXT NOT NULL,
           UNIQUE(code_id, user_id),
           FOREIGN KEY (code_id) REFERENCES promo_codes(id) ON DELETE CASCADE,
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )`,
         `CREATE INDEX IF NOT EXISTS idx_code_redemptions_user ON code_redemptions(user_id, redeemed_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS user_feedback (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          user_name TEXT NOT NULL DEFAULT '',
+          user_email TEXT NOT NULL DEFAULT '',
+          category TEXT NOT NULL,
+          section TEXT NOT NULL DEFAULT 'Otro / General',
+          subject TEXT NOT NULL,
+          description TEXT NOT NULL,
+          page_path TEXT NOT NULL DEFAULT '/app',
+          status TEXT NOT NULL DEFAULT 'nuevo',
+          admin_note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_user_feedback_created ON user_feedback(created_at DESC)`,
+        `CREATE INDEX IF NOT EXISTS idx_user_feedback_user ON user_feedback(user_id, created_at DESC)`,
         `CREATE TABLE IF NOT EXISTS payment_orders (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -481,6 +510,8 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
       `ALTER TABLE payment_orders ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'recurring_monthly'`,
       `ALTER TABLE payment_orders ADD COLUMN provider_preapproval_id TEXT`,
       `ALTER TABLE payment_orders ADD COLUMN next_payment_date TEXT`,
+      `ALTER TABLE promo_codes ADD COLUMN duration_months INTEGER`,
+      `ALTER TABLE code_redemptions ADD COLUMN duration_months INTEGER`,
       `CREATE INDEX IF NOT EXISTS idx_payment_orders_preapproval ON payment_orders(provider_preapproval_id)`,
     ];
     for (const stmt of schemaMigrations) {
@@ -2946,7 +2977,7 @@ export async function handleApiRequest(
       }
       const res = await client.execute({
         sql: `SELECT c.id, c.code, c.kind, c.target_tier, c.discount_percent,
-                     c.max_uses, c.uses_count, c.is_active, c.expires_at,
+                     c.duration_months, c.max_uses, c.uses_count, c.is_active, c.expires_at,
                      c.note, c.created_at, u.email AS created_by_email
               FROM promo_codes c
               LEFT JOIN users u ON u.id = c.created_by_id
@@ -2964,6 +2995,10 @@ export async function handleApiRequest(
           r.discount_percent === null || r.discount_percent === undefined
             ? null
             : Number(r.discount_percent),
+        durationMonths:
+          r.duration_months === null || r.duration_months === undefined
+            ? null
+            : Number(r.duration_months),
         maxUses: Number(r.max_uses || 1),
         usesCount: Number(r.uses_count || 0),
         isActive: Number(r.is_active) === 1,
@@ -2985,6 +3020,7 @@ export async function handleApiRequest(
         kind: body.kind,
         targetTier: body.targetTier,
         discountPercent: body.discountPercent,
+        durationMonths: body.durationMonths,
         maxUses: body.maxUses,
         expiresAt: body.expiresAt,
         customCode: body.customCode,
@@ -2994,8 +3030,16 @@ export async function handleApiRequest(
         return jsonResponse({ error: parsed.reason }, 400);
       }
 
-      const { kind, targetTier, discountPercent, maxUses, expiresAt, customCode, note } =
-        parsed.data;
+      const {
+        kind,
+        targetTier,
+        discountPercent,
+        durationMonths,
+        maxUses,
+        expiresAt,
+        customCode,
+        note,
+      } = parsed.data;
 
       let finalCode = customCode;
       if (finalCode) {
@@ -3028,16 +3072,17 @@ export async function handleApiRequest(
       const now = new Date().toISOString();
       await client.execute({
         sql: `INSERT INTO promo_codes (
-                id, code, kind, target_tier, discount_percent,
+                id, code, kind, target_tier, discount_percent, duration_months,
                 max_uses, uses_count, is_active, expires_at,
                 note, created_by_id, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)`,
         args: [
           id,
           finalCode,
           kind,
           targetTier,
           discountPercent,
+          durationMonths,
           maxUses,
           expiresAt,
           note,
@@ -3052,6 +3097,7 @@ export async function handleApiRequest(
         kind,
         targetTier,
         discountPercent,
+        durationMonths,
         maxUses,
         usesCount: 0,
         isActive: true,
@@ -3101,7 +3147,9 @@ export async function handleApiRequest(
     // 3C. USER CODE REDEMPTION & ACTIVE BENEFITS
     if (pathname === '/api/codes/my-benefits' && method === 'GET') {
       const res = await client.execute({
-        sql: `SELECT r.id, c.code, r.kind, r.target_tier, r.discount_percent, r.redeemed_at
+        sql: `SELECT r.id, c.code, r.kind, r.target_tier, r.discount_percent,
+                     COALESCE(r.duration_months, c.duration_months) AS duration_months,
+                     r.redeemed_at
               FROM code_redemptions r
               JOIN promo_codes c ON c.id = r.code_id
               WHERE r.user_id = ?
@@ -3118,6 +3166,10 @@ export async function handleApiRequest(
           r.discount_percent === null || r.discount_percent === undefined
             ? null
             : Number(r.discount_percent),
+        durationMonths:
+          r.duration_months === null || r.duration_months === undefined
+            ? null
+            : Number(r.duration_months),
         redeemedAt: String(r.redeemed_at),
       }));
 
@@ -3140,7 +3192,7 @@ export async function handleApiRequest(
       }
 
       const lookup = await client.execute({
-        sql: `SELECT id, code, kind, target_tier, discount_percent,
+        sql: `SELECT id, code, kind, target_tier, discount_percent, duration_months,
                      max_uses, uses_count, is_active, expires_at
               FROM promo_codes
               WHERE code = ?
@@ -3161,6 +3213,10 @@ export async function handleApiRequest(
         row.discount_percent === null || row.discount_percent === undefined
           ? null
           : Number(row.discount_percent);
+      const durationMonths =
+        row.duration_months === null || row.duration_months === undefined
+          ? null
+          : Number(row.duration_months);
       const maxUses = Number(row.max_uses || 1);
       const usesCount = Number(row.uses_count || 0);
       const isActive = Number(row.is_active) === 1;
@@ -3187,13 +3243,21 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'Ya canjeaste este código anteriormente en tu cuenta.' }, 409);
       }
 
-      if (kind === 'activate_plan' && !canTierUpgradeTo(user.subscriptionTier, targetTier)) {
+      if (
+        kind === 'activate_plan' &&
+        !canRedeemActivationKey({
+          currentTier: user.subscriptionTier,
+          currentRenewsAt: user.subscriptionRenewsAt,
+          targetTier,
+          durationMonths,
+        })
+      ) {
         return jsonResponse(
           {
             error:
               user.subscriptionTier === 'pro'
-                ? 'Tu cuenta ya tiene el Plan PRO activo.'
-                : 'Tu cuenta ya tiene este plan activo.',
+                ? 'Tu cuenta ya tiene el Plan PRO activo sin vencimiento.'
+                : 'Tu cuenta ya tiene este plan activo sin vencimiento.',
           },
           400
         );
@@ -3215,17 +3279,39 @@ export async function handleApiRequest(
 
       let nextTier: SubscriptionTier = user.subscriptionTier;
       let nextRole: UserRoleMode = user.roleMode;
+      let nextRenewsAt: string | null = user.subscriptionRenewsAt ?? null;
 
       if (kind === 'activate_plan') {
         nextTier = targetTier;
         nextRole = resolveEffectiveRoleMode(user.roleMode, nextTier);
+        if (durationMonths && durationMonths > 0) {
+          const baseFrom =
+            user.subscriptionTier === targetTier &&
+            user.subscriptionRenewsAt &&
+            !isSubscriptionExpired(user.subscriptionRenewsAt, now)
+              ? user.subscriptionRenewsAt
+              : now;
+          nextRenewsAt = computeNextMonthlyRenewalISO(baseFrom, durationMonths);
+        } else {
+          nextRenewsAt = null;
+        }
+
         await client.batch(
           [
             {
               sql: `INSERT INTO code_redemptions (
-                      id, code_id, user_id, kind, target_tier, discount_percent, redeemed_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-              args: [redemptionId, codeId, user.id, kind, targetTier, discountPercent, now],
+                      id, code_id, user_id, kind, target_tier, discount_percent, duration_months, redeemed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+              args: [
+                redemptionId,
+                codeId,
+                user.id,
+                kind,
+                targetTier,
+                discountPercent,
+                durationMonths,
+                now,
+              ],
             },
             {
               sql: `UPDATE users
@@ -3233,11 +3319,11 @@ export async function handleApiRequest(
                         role_mode = ?,
                         subscription_status = 'active',
                         subscription_provider = 'promo_key',
-                        subscription_renews_at = NULL,
+                        subscription_renews_at = ?,
                         subscription_auto_renew = 0,
                         updated_at = ?
                     WHERE id = ?`,
-              args: [nextTier, nextRole, now, user.id],
+              args: [nextTier, nextRole, nextRenewsAt, now, user.id],
             },
           ],
           'write'
@@ -3245,9 +3331,18 @@ export async function handleApiRequest(
       } else {
         await client.execute({
           sql: `INSERT INTO code_redemptions (
-                  id, code_id, user_id, kind, target_tier, discount_percent, redeemed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          args: [redemptionId, codeId, user.id, kind, targetTier, discountPercent, now],
+                  id, code_id, user_id, kind, target_tier, discount_percent, duration_months, redeemed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            redemptionId,
+            codeId,
+            user.id,
+            kind,
+            targetTier,
+            discountPercent,
+            null,
+            now,
+          ],
         });
       }
 
@@ -3257,6 +3352,7 @@ export async function handleApiRequest(
         kind,
         targetTier,
         discountPercent,
+        durationMonths,
         redeemedAt: now,
       };
 
@@ -3268,7 +3364,7 @@ export async function handleApiRequest(
               roleMode: nextRole,
               subscriptionStatus: 'active',
               subscriptionProvider: 'promo_key',
-              subscriptionRenewsAt: null,
+              subscriptionRenewsAt: nextRenewsAt,
               subscriptionAutoRenew: false,
             }
           : {
@@ -3278,12 +3374,217 @@ export async function handleApiRequest(
             };
 
       const planLabel = targetTier === 'pro' ? 'PRO' : 'PLUS';
+      const durationText =
+        durationMonths && durationMonths > 0
+          ? ` por ${formatPromoDurationLabel(durationMonths)}`
+          : '';
       const message =
         kind === 'activate_plan'
-          ? `¡Código canjeado! Activaste el Plan ${planLabel} en tu cuenta.`
+          ? `¡Código canjeado! Activaste el Plan ${planLabel}${durationText} en tu cuenta.`
           : `¡Descuento aplicado! Obtuviste ${discountPercent}% de descuento para el Plan ${planLabel}.`;
 
       return jsonResponse({ ok: true, message, benefit, user: updatedUser }, 200);
+    }
+
+    // 3D. USER FEEDBACK & BUG REPORTS
+    if (pathname === '/api/feedback' && method === 'POST') {
+      if (!checkRateLimit(`feedback:${ctx.clientIp}:${user.id}`)) {
+        return jsonResponse(
+          { error: 'Enviaste demasiados reportes en poco tiempo. Espera unos minutos.' },
+          429
+        );
+      }
+      const body = await readJsonBody(request);
+      const parsed = validateCreateFeedbackInput({
+        category: body.category,
+        section: body.section,
+        subject: body.subject,
+        description: body.description,
+        pagePath: body.pagePath,
+      });
+      if (!parsed.valid) {
+        return jsonResponse({ error: parsed.reason }, 400);
+      }
+
+      const id = `fb_${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      const { category, section, subject, description, pagePath } = parsed.data;
+
+      await client.execute({
+        sql: `INSERT INTO user_feedback (
+                id, user_id, user_name, user_email, category, section,
+                subject, description, page_path, status, admin_note, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'nuevo', '', ?, ?)`,
+        args: [
+          id,
+          user.id,
+          user.name,
+          user.email,
+          category,
+          section,
+          subject,
+          description,
+          pagePath,
+          now,
+          now,
+        ],
+      });
+
+      const item: UserFeedbackItem = {
+        id,
+        userId: user.id,
+        userName: user.name,
+        userEmail: user.email,
+        category,
+        section,
+        subject,
+        description,
+        pagePath,
+        status: 'nuevo',
+        adminNote: '',
+        createdAt: now,
+        updatedAt: now,
+      };
+      return jsonResponse({ ok: true, item }, 201);
+    }
+
+    if (pathname === '/api/feedback/mine' && method === 'GET') {
+      const res = await client.execute({
+        sql: `SELECT id, user_id, user_name, user_email, category, section,
+                     subject, description, page_path, status, admin_note, created_at, updated_at
+              FROM user_feedback
+              WHERE user_id = ?
+              ORDER BY created_at DESC
+              LIMIT 50`,
+        args: [user.id],
+      });
+
+      const items: UserFeedbackItem[] = res.rows.map((r) => ({
+        id: String(r.id),
+        userId: String(r.user_id),
+        userName: String(r.user_name || ''),
+        userEmail: String(r.user_email || ''),
+        category: (r.category === 'error' ? 'error' : 'sugerencia') as UserFeedbackCategory,
+        section: String(r.section || 'Otro / General'),
+        subject: String(r.subject || ''),
+        description: String(r.description || ''),
+        pagePath: String(r.page_path || '/app'),
+        status: (['nuevo', 'en_revision', 'resuelto', 'descartado'].includes(String(r.status))
+          ? String(r.status)
+          : 'nuevo') as UserFeedbackStatus,
+        adminNote: String(r.admin_note || ''),
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+      }));
+      return jsonResponse({ items });
+    }
+
+    if (pathname === '/api/admin/feedback' && method === 'GET') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede ver los reportes.' }, 403);
+      }
+      const res = await client.execute({
+        sql: `SELECT id, user_id, user_name, user_email, category, section,
+                     subject, description, page_path, status, admin_note, created_at, updated_at
+              FROM user_feedback
+              ORDER BY created_at DESC
+              LIMIT 200`,
+        args: [],
+      });
+
+      const items: UserFeedbackItem[] = res.rows.map((r) => ({
+        id: String(r.id),
+        userId: String(r.user_id),
+        userName: String(r.user_name || ''),
+        userEmail: String(r.user_email || ''),
+        category: (r.category === 'error' ? 'error' : 'sugerencia') as UserFeedbackCategory,
+        section: String(r.section || 'Otro / General'),
+        subject: String(r.subject || ''),
+        description: String(r.description || ''),
+        pagePath: String(r.page_path || '/app'),
+        status: (['nuevo', 'en_revision', 'resuelto', 'descartado'].includes(String(r.status))
+          ? String(r.status)
+          : 'nuevo') as UserFeedbackStatus,
+        adminNote: String(r.admin_note || ''),
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+      }));
+      return jsonResponse({ items });
+    }
+
+    const adminFeedbackMatch = pathname.match(/^\/api\/admin\/feedback\/([^/]+)$/);
+    if (adminFeedbackMatch && method === 'PATCH') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede gestionar reportes.' }, 403);
+      }
+      const feedbackId = decodeURIComponent(adminFeedbackMatch[1]).trim();
+      const body = await readJsonBody(request);
+      const parsed = validateUpdateFeedbackInput({
+        status: body.status,
+        adminNote: body.adminNote,
+      });
+      if (!parsed.valid) {
+        return jsonResponse({ error: parsed.reason }, 400);
+      }
+
+      const existingRes = await client.execute({
+        sql: `SELECT id, user_id, user_name, user_email, category, section,
+                     subject, description, page_path, status, admin_note, created_at, updated_at
+              FROM user_feedback
+              WHERE id = ?
+              LIMIT 1`,
+        args: [feedbackId],
+      });
+      if (existingRes.rows.length === 0) {
+        return jsonResponse({ error: 'Reporte no encontrado.' }, 404);
+      }
+      const existing = existingRes.rows[0];
+      const nextStatus: UserFeedbackStatus =
+        parsed.data.status ??
+        ((['nuevo', 'en_revision', 'resuelto', 'descartado'].includes(String(existing.status))
+          ? String(existing.status)
+          : 'nuevo') as UserFeedbackStatus);
+      const nextNote =
+        parsed.data.adminNote !== undefined
+          ? parsed.data.adminNote
+          : String(existing.admin_note || '');
+      const now = new Date().toISOString();
+
+      await client.execute({
+        sql: `UPDATE user_feedback
+              SET status = ?, admin_note = ?, updated_at = ?
+              WHERE id = ?`,
+        args: [nextStatus, nextNote, now, feedbackId],
+      });
+
+      const updated: UserFeedbackItem = {
+        id: String(existing.id),
+        userId: String(existing.user_id),
+        userName: String(existing.user_name || ''),
+        userEmail: String(existing.user_email || ''),
+        category: (existing.category === 'error' ? 'error' : 'sugerencia') as UserFeedbackCategory,
+        section: String(existing.section || 'Otro / General'),
+        subject: String(existing.subject || ''),
+        description: String(existing.description || ''),
+        pagePath: String(existing.page_path || '/app'),
+        status: nextStatus,
+        adminNote: nextNote,
+        createdAt: String(existing.created_at),
+        updatedAt: now,
+      };
+      return jsonResponse({ ok: true, item: updated });
+    }
+
+    if (adminFeedbackMatch && method === 'DELETE') {
+      if (user.systemRole !== 'admin') {
+        return jsonResponse({ error: 'Solo el administrador puede eliminar reportes.' }, 403);
+      }
+      const feedbackId = decodeURIComponent(adminFeedbackMatch[1]).trim();
+      await client.execute({
+        sql: 'DELETE FROM user_feedback WHERE id = ?',
+        args: [feedbackId],
+      });
+      return jsonResponse({ ok: true, id: feedbackId });
     }
 
     // 4. PLANS ROUTES

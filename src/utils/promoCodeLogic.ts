@@ -49,6 +49,7 @@ export function validateCreatePromoCodeInput(input: {
   kind: unknown;
   targetTier: unknown;
   discountPercent?: unknown;
+  durationMonths?: unknown;
   maxUses?: unknown;
   expiresAt?: unknown;
   customCode?: unknown;
@@ -60,6 +61,7 @@ export function validateCreatePromoCodeInput(input: {
         kind: PromoCodeKind;
         targetTier: PaidSubscriptionTier;
         discountPercent: number | null;
+        durationMonths: number | null;
         maxUses: number;
         expiresAt: string | null;
         customCode: string | null;
@@ -89,6 +91,23 @@ export function validateCreatePromoCodeInput(input: {
       };
     }
     discountPercent = parsedDiscount;
+  }
+
+  let durationMonths: number | null = null;
+  if (
+    kind === 'activate_plan' &&
+    input.durationMonths !== undefined &&
+    input.durationMonths !== null &&
+    input.durationMonths !== ''
+  ) {
+    const parsedDuration = Number(input.durationMonths);
+    if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 36) {
+      return {
+        valid: false,
+        reason: 'La duración de la suscripción debe ser un número entero entre 1 y 36 meses.',
+      };
+    }
+    durationMonths = parsedDuration;
   }
 
   const parsedMaxUses = input.maxUses === undefined || input.maxUses === '' ? 1 : Number(input.maxUses);
@@ -125,12 +144,18 @@ export function validateCreatePromoCodeInput(input: {
       kind,
       targetTier,
       discountPercent,
+      durationMonths,
       maxUses: parsedMaxUses,
       expiresAt,
       customCode,
       note,
     },
   };
+}
+
+export function formatPromoDurationLabel(durationMonths: number | null | undefined): string {
+  if (!durationMonths || durationMonths <= 0) return 'Sin límite';
+  return durationMonths === 1 ? '1 mes' : `${durationMonths} meses`;
 }
 
 export function isPromoCodeExpired(expiresAt: string | null, todayISO: string): boolean {
@@ -144,6 +169,26 @@ export function canTierUpgradeTo(
 ): boolean {
   const rank: Record<SubscriptionTier, number> = { free: 0, plus: 1, pro: 2 };
   return rank[targetTier] > rank[currentTier];
+}
+
+/**
+ * Allows upgrading to a higher tier OR extending the same tier when the user's current
+ * subscription has a finite end date (non-permanent) and the key grants defined months
+ * or upgrades to permanent.
+ */
+export function canRedeemActivationKey(params: {
+  currentTier: SubscriptionTier;
+  currentRenewsAt: string | null | undefined;
+  targetTier: PaidSubscriptionTier;
+  durationMonths: number | null;
+}): boolean {
+  if (canTierUpgradeTo(params.currentTier, params.targetTier)) {
+    return true;
+  }
+  if (params.currentTier === params.targetTier && Boolean(params.currentRenewsAt)) {
+    return true;
+  }
+  return false;
 }
 
 export function calculateDiscountedCLP(

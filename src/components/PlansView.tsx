@@ -32,6 +32,7 @@ import { PLAN_CATALOG } from '../utils/subscriptionLogic';
 import {
   canTierUpgradeTo,
   formatCLP,
+  formatPromoDurationLabel,
   getBestActiveDiscountForTier,
 } from '../utils/promoCodeLogic';
 import {
@@ -511,7 +512,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                 ) : currentUser.subscriptionRenewsAt ? (
                   <span className="font-mono text-[11px] text-[#525866]">
-                    Ciclo mensual vigente hasta {formatShortDateEs(currentUser.subscriptionRenewsAt)}
+                    Plan vigente hasta {formatShortDateEs(currentUser.subscriptionRenewsAt)}
                   </span>
                 ) : null}
               </div>
@@ -892,7 +893,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <span className="font-mono font-semibold text-[#111214]">{b.code}</span>
                   <span>
                     {b.kind === 'activate_plan'
-                      ? `· Activó ${b.targetTier.toUpperCase()}`
+                      ? `· Activó ${b.targetTier.toUpperCase()}${
+                          b.durationMonths ? ` (${formatPromoDurationLabel(b.durationMonths)})` : ''
+                        }`
                       : `· -${b.discountPercent}% en ${b.targetTier.toUpperCase()}`}
                   </span>
                 </span>

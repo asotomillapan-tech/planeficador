@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateDiscountedCLP,
+  canRedeemActivationKey,
   canTierUpgradeTo,
   formatCLP,
+  formatPromoDurationLabel,
   formatRandomKeyFromBytes,
   getBestActiveDiscountForTier,
   isPromoCodeExpired,
@@ -34,10 +36,11 @@ test('formatRandomKeyFromBytes generates prefixed keys using unambiguous alphabe
   assert.equal(isValidPromoCodeFormat(descKey), true);
 });
 
-test('validateCreatePromoCodeInput enforces discount range, max uses, and expiration format', () => {
+test('validateCreatePromoCodeInput enforces discount range, durationMonths, max uses, and expiration format', () => {
   const okActivate = validateCreatePromoCodeInput({
     kind: 'activate_plan',
     targetTier: 'pro',
+    durationMonths: 1,
     maxUses: 5,
     expiresAt: '2027-01-31',
     note: 'Beca UFRO',
@@ -45,8 +48,33 @@ test('validateCreatePromoCodeInput enforces discount range, max uses, and expira
   assert.equal(okActivate.valid, true);
   if (okActivate.valid) {
     assert.equal(okActivate.data.discountPercent, null);
+    assert.equal(okActivate.data.durationMonths, 1);
     assert.equal(okActivate.data.maxUses, 5);
   }
+
+  const okPermanent = validateCreatePromoCodeInput({
+    kind: 'activate_plan',
+    targetTier: 'pro',
+    durationMonths: null,
+  });
+  assert.equal(okPermanent.valid, true);
+  if (okPermanent.valid) {
+    assert.equal(okPermanent.data.durationMonths, null);
+  }
+
+  const badDurationZero = validateCreatePromoCodeInput({
+    kind: 'activate_plan',
+    targetTier: 'pro',
+    durationMonths: 0,
+  });
+  assert.equal(badDurationZero.valid, false);
+
+  const badDurationTooHigh = validateCreatePromoCodeInput({
+    kind: 'activate_plan',
+    targetTier: 'pro',
+    durationMonths: 40,
+  });
+  assert.equal(badDurationTooHigh.valid, false);
 
   const badDiscount = validateCreatePromoCodeInput({
     kind: 'discount',
@@ -68,6 +96,56 @@ test('validateCreatePromoCodeInput enforces discount range, max uses, and expira
     maxUses: 0,
   });
   assert.equal(badMaxUses.valid, false);
+});
+
+test('duration labels and timed activation key redemption rules work accurately', () => {
+  assert.equal(formatPromoDurationLabel(null), 'Sin límite');
+  assert.equal(formatPromoDurationLabel(1), '1 mes');
+  assert.equal(formatPromoDurationLabel(3), '3 meses');
+
+  // Upgrading from free -> pro is always allowed
+  assert.equal(
+    canRedeemActivationKey({
+      currentTier: 'free',
+      currentRenewsAt: null,
+      targetTier: 'pro',
+      durationMonths: 1,
+    }),
+    true
+  );
+
+  // Extending an existing timed PRO plan with another 1-month PRO key is allowed
+  assert.equal(
+    canRedeemActivationKey({
+      currentTier: 'pro',
+      currentRenewsAt: '2027-01-15T00:00:00.000Z',
+      targetTier: 'pro',
+      durationMonths: 1,
+    }),
+    true
+  );
+
+  // Permanent PRO account cannot redeem same-tier key
+  assert.equal(
+    canRedeemActivationKey({
+      currentTier: 'pro',
+      currentRenewsAt: null,
+      targetTier: 'pro',
+      durationMonths: 1,
+    }),
+    false
+  );
+
+  // Downgrade PRO -> PLUS is never allowed
+  assert.equal(
+    canRedeemActivationKey({
+      currentTier: 'pro',
+      currentRenewsAt: '2027-01-15T00:00:00.000Z',
+      targetTier: 'plus',
+      durationMonths: 3,
+    }),
+    false
+  );
 });
 
 test('expiration, upgrade rank, and CLP discount math work accurately', () => {

@@ -189,7 +189,7 @@ export function mapMercadoPagoPreapprovalStatus(mpStatus: string | null | undefi
 export function computeNextMonthlyRenewalISO(fromIso: string, months = 1): string {
   const baseTs = Date.parse(fromIso);
   const safeDate = Number.isFinite(baseTs) ? new Date(baseTs) : new Date();
-  const safeMonths = Math.max(1, Math.min(24, Math.round(months)));
+  const safeMonths = Math.max(1, Math.min(36, Math.round(months)));
 
   const year = safeDate.getUTCFullYear();
   const month = safeDate.getUTCMonth();

@@ -29,6 +29,7 @@ export async function createAdminPromoCode(params: {
   kind: PromoCodeKind;
   targetTier: PaidSubscriptionTier;
   discountPercent?: number;
+  durationMonths?: number | null;
   maxUses?: number;
   expiresAt?: string;
   customCode?: string;

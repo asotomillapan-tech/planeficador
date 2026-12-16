@@ -20,6 +20,7 @@ import {
   Lock,
   LogOut,
   MessageSquare,
+  MessageSquarePlus,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -265,6 +266,9 @@ const TutorialsHubModal = lazy(() =>
 const LiveCourtModeModal = lazy(() =>
   import('./components/LiveCourtModeModal').then((m) => ({ default: m.LiveCourtModeModal }))
 );
+const FeedbackModal = lazy(() =>
+  import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal }))
+);
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="min-h-[260px] flex items-center justify-center py-12">
@@ -395,6 +399,7 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingDismissedThisSession, setOnboardingDismissedThisSession] = useState(false);
   const [showTutorialsHub, setShowTutorialsHub] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [activeFeatureGuide, setActiveFeatureGuide] = useState<{
     tab: AppTab;
     isFirstVisit: boolean;
@@ -2870,6 +2875,22 @@ export default function App() {
               </button>
             )}
 
+            {/* Quick Suggestions & Bug Report Trigger */}
+            <button
+              type="button"
+              data-testid="header-feedback-btn"
+              onClick={() => {
+                setShowProfileMenu(false);
+                setShowAlertsMenu(false);
+                setShowFeedbackModal(true);
+              }}
+              aria-label="Enviar sugerencia o notificar error"
+              title="Enviar sugerencia o notificar un error"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F5F7] text-[#525866] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors shrink-0"
+            >
+              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+            </button>
+
             {/* Real-Time Notifications Bell (Friend Requests, Collab Invites, Mentions, Folders & Reminders) */}
             <NotificationsBell
               open={showAlertsMenu}
@@ -3102,6 +3123,17 @@ export default function App() {
                       >
                         <KeyRound className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
                         Cambiar contraseña
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          setShowFeedbackModal(true);
+                        }}
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                      >
+                        <MessageSquarePlus className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        Sugerencias o reportar error
                       </button>
                       <button
                         type="button"
@@ -3630,6 +3662,23 @@ export default function App() {
             courses={state.courses}
             onClose={() => setCourtModePlan(null)}
             onUpdateCourse={handleUpdateCourse}
+          />
+        )}
+
+        {showFeedbackModal && (
+          <FeedbackModal
+            open={showFeedbackModal}
+            activeTab={activeTab}
+            pagePath={location.pathname}
+            onClose={() => setShowFeedbackModal(false)}
+            onSubmitted={(cat) =>
+              pushToast(
+                'success',
+                cat === 'error'
+                  ? 'Reporte de error enviado. ¡Gracias por avisarnos!'
+                  : 'Sugerencia enviada correctamente. ¡Gracias por ayudarnos a mejorar!'
+              )
+            }
           />
         )}
       </Suspense>
