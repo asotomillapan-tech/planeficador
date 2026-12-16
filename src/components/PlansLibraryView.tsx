@@ -1,15 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   FilePlus2,
   FileSpreadsheet,
   FolderPlus,
   Search,
+  Sparkles,
   Timer,
   Trash2,
   Users,
 } from 'lucide-react';
+import {
+  STARTER_LESSON_TEMPLATES,
+  buildLessonPlanFromStarterTemplate,
+} from '../data/exerciseBank';
 import { CURRICULUM_OAS, EDUCATION_LEVELS } from '../data/curriculum';
 import {
   CollabRoom,
@@ -110,6 +117,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
   const [groupBy, setGroupBy] = useState<'none' | 'course' | 'unit'>('none');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [localCollectionId, setLocalCollectionId] = useState<string | null>(null);
+  const [showStarterTemplates, setShowStarterTemplates] = useState(plans.length < 2);
 
   const selectedCollectionId = onSelectCollection ? activeCollectionId : localCollectionId;
   const handleSelectCollection = (id: string | null) => {
@@ -223,8 +231,8 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
     <div className="space-y-6">
       {/* Top Toolbar */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex max-w-full w-fit flex-nowrap items-center overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F5F7] p-1">
             {(
               [
                 ['todas', `Todas (${totalLibraryCount})`],
@@ -237,7 +245,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 type="button"
                 data-testid={`lib-source-${src}`}
                 onClick={() => setSourceFilter(src)}
-                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                   sourceFilter === src
                     ? src === 'colaborativas'
                       ? 'bg-[#9884F4] text-white shadow-xs'
@@ -250,7 +258,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
             ))}
           </div>
 
-          <div className="inline-flex w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
+          <div className="flex max-w-full w-fit flex-nowrap items-center overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F5F7] p-1">
             {(
               [
                 ['none', 'Lista'],
@@ -262,7 +270,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 key={mode}
                 type="button"
                 onClick={() => setGroupBy(mode)}
-                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                   groupBy === mode
                     ? 'bg-[#111214] text-white shadow-xs'
                     : 'text-[#6B7280] hover:text-[#111214]'
@@ -274,14 +282,28 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+          <button
+            type="button"
+            data-testid="toggle-starter-templates-btn"
+            onClick={() => setShowStarterTemplates((v) => !v)}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F1FE] px-3.5 py-2 text-xs font-semibold text-[#503BB0] hover:bg-[#EAE3FD] whitespace-nowrap"
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Plantillas rápidas ({STARTER_LESSON_TEMPLATES.length})</span>
+            {showStarterTemplates ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
           <button
             type="button"
             disabled={filteredPlansForExport.length === 0}
             onClick={() =>
               void exportPlansToExcel(filteredPlansForExport, courses, 'biblioteca-planificaciones')
             }
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50 whitespace-nowrap"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
             Exportar Excel ({filteredPlansForExport.length})
@@ -289,13 +311,75 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           <button
             type="button"
             onClick={onStartNewPlan}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
           >
             <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
             Nueva Planificación
           </button>
         </div>
       </div>
+
+      {/* Collapsible Starter Lesson Templates */}
+      {showStarterTemplates && (
+        <section
+          aria-label="Plantillas rápidas por deporte y nivel"
+          data-testid="starter-templates-strip"
+          className="rounded-[26px] border border-[#E5E0FC] bg-[#FAF9FF] p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-mono text-[11px] font-semibold text-[#503BB0]">
+                PLANTILLAS RÁPIDAS · INCLUIDAS EN TODOS LOS PLANES
+              </p>
+              <h3 className="font-display text-sm sm:text-base font-bold text-[#111214]">
+                Comienza en 1 clic con una clase completa lista para editar
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowStarterTemplates(false)}
+              className="text-xs font-semibold text-[#6B7280] hover:text-[#111214]"
+            >
+              Ocultar
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {STARTER_LESSON_TEMPLATES.map((tpl) => (
+              <article
+                key={tpl.id}
+                className="flex flex-col justify-between rounded-2xl border border-[#ECEEF2] bg-white p-4 hover:border-[#9884F4] transition-colors"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#6B7280]">
+                    <span className="font-semibold text-[#503BB0]">{tpl.tag}</span>
+                    <span className="tabular-nums">{tpl.durationMinutes} min</span>
+                  </div>
+                  <h4 className="font-display text-sm font-bold text-[#111214] leading-snug">
+                    {tpl.title}
+                  </h4>
+                  <p className="text-xs text-[#525866] line-clamp-2">{tpl.objetivoClase}</p>
+                </div>
+                <button
+                  type="button"
+                  data-testid={`clone-starter-${tpl.id}`}
+                  onClick={() => {
+                    const cloned = buildLessonPlanFromStarterTemplate(tpl);
+                    if (onCopyCollabToPersonal) {
+                      onCopyCollabToPersonal(cloned);
+                    } else {
+                      onStartNewPlan();
+                    }
+                  }}
+                  className="mt-3.5 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Clonar en mi biblioteca</span>
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Shared Department Collections */}
       {onCreateCollection && onUpdateCollection && onDeleteCollection && onCloneCollection && (

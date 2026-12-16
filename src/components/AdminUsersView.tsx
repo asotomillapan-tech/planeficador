@@ -673,17 +673,17 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               </p>
               <p className="mt-1 text-[11px] text-[#6B7280]">
                 {mercadopagoEnabled
-                  ? 'Cobro mensual automático (Plus $2.490 / Entrenador $2.990 / Pro $4.990). Recuerda tener activos los eventos de Planes y suscripciones en Webhooks.'
-                  : 'Agrega MERCADOPAGO_ACCESS_TOKEN en Secrets y activa Webhooks -> Planes y suscripciones para cobro mensual automático.'}
+                  ? 'Cobro mensual o Pack 3 meses (Plus $2.990 · Entrenador $3.490 · Pro $5.490). Recuerda tener activos los eventos de Planes y suscripciones en Webhooks.'
+                  : 'Agrega MERCADOPAGO_ACCESS_TOKEN en Secrets y activa Webhooks -> Planes y suscripciones para cobro automático.'}
               </p>
             </div>
             <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
-              <p className="text-xs text-[#6B7280]">Transferencias mensuales por aprobar</p>
+              <p className="text-xs text-[#6B7280]">Transferencias por aprobar</p>
               <p className="mt-1.5 font-display text-2xl font-bold text-[#111214] tabular-nums">
                 {pendingReviewCount}
               </p>
               <p className="mt-1 text-[11px] text-[#6B7280]">
-                Al aprobar, el plan Plus, Entrenador o Pro se activa por 1 mes completo al instante.
+                Al aprobar, el plan Plus, Entrenador o Pro se activa al instante por 1 o 3 meses según la orden.
               </p>
             </div>
             <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
@@ -703,11 +703,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               <div className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
                 <h3 className="font-display text-sm font-bold text-[#111214]">
-                  Suscripciones y pagos mensuales ({paymentOrders.length})
+                  Suscripciones y pagos ({paymentOrders.length})
                 </h3>
               </div>
               <span className="text-xs text-[#6B7280]">
-                Tarifas Beta: Plus $2.490 · Entrenador $2.990 · Pro $4.990 / mes
+                Beta mensual: Plus $2.990 · Entrenador $3.490 · Pro $5.490 (Packs 3m: $6.990 / $8.970 / $12.990)
               </span>
             </div>
 
@@ -749,7 +749,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             </p>
                             <p className="text-[11px] text-[#6B7280]">
                               {order.provider === 'mercadopago'
-                                ? 'Mercado Pago · Mensual auto'
+                                ? order.billingMonths === 3
+                                  ? 'Mercado Pago · Pack 3 meses'
+                                  : 'Mercado Pago · Mensual auto'
+                                : order.billingMonths === 3
+                                ? 'Transferencia · 3 meses'
                                 : 'Transferencia · 1 mes'}
                             </p>
                           </td>
@@ -764,7 +768,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-[#111214] tabular-nums">
-                            {formatExactCLP(order.finalAmountCLP)} / mes
+                            {formatExactCLP(order.finalAmountCLP)} {order.billingMonths === 3 ? '/ 3m' : '/ mes'}
                             {order.discountPercent > 0 && (
                               <p className="text-[10px] font-normal text-[#1A6B40]">
                                 -{order.discountPercent}% ({order.discountCode})
@@ -784,7 +788,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                   className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-50 whitespace-nowrap"
                                 >
                                   <Check className="h-3 w-3" aria-hidden="true" />
-                                  <span>Aprobar 1 mes</span>
+                                  <span>Aprobar {order.billingMonths === 3 ? '3 meses' : '1 mes'}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -825,7 +829,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   Generar nueva Key
                 </h3>
                 <p className="text-xs text-[#6B7280]">
-                  Solo el administrador puede crear códigos de activación directa o descuento para Plus ($2.490), Entrenador ($2.990) y Pro ($4.990).
+                  Solo el administrador puede crear códigos de activación directa o descuento para Plus ($2.990), Entrenador ($3.490) y Pro ($5.490).
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#5C5E12]">

@@ -54,6 +54,12 @@ test('getPlanCapabilities enforces Free, Plus, Coach, and Pro tier boundaries ac
   assert.equal(free.canUseBasicGemini, false);
   assert.equal(free.canUseRealtimeGemini, false);
   assert.equal(free.canUseCoachMode, false);
+  assert.equal(free.canUseFullExerciseBank, false);
+  assert.equal(free.canUseRubricGenerator, false);
+  assert.equal(free.canUsePortfolioStudio, false);
+  assert.equal(free.canUseClientBillingAndHealth, false);
+  assert.equal(free.canUseClientPortal, false);
+  assert.equal(free.maxClientPortals, 0);
 
   const plus = getPlanCapabilities('plus');
   assert.equal(plus.canUseCoursesAndGrades, true);
@@ -62,6 +68,11 @@ test('getPlanCapabilities enforces Free, Plus, Coach, and Pro tier boundaries ac
   assert.equal(plus.canUseBasicGemini, true);
   assert.equal(plus.canUseRealtimeGemini, false);
   assert.equal(plus.canUseCoachMode, false);
+  assert.equal(plus.canUseFullExerciseBank, true);
+  assert.equal(plus.canUseRubricGenerator, true);
+  assert.equal(plus.canUsePortfolioStudio, true);
+  assert.equal(plus.canUseClientBillingAndHealth, false);
+  assert.equal(plus.canUseClientPortal, false);
 
   const coach = getPlanCapabilities('coach');
   assert.equal(coach.canUseCoachMode, true);
@@ -73,12 +84,24 @@ test('getPlanCapabilities enforces Free, Plus, Coach, and Pro tier boundaries ac
   assert.equal(coach.canUseRealtimeGemini, false);
   assert.equal(coach.canUseCollaborate, false);
   assert.equal(coach.canUseCoverageMap, false);
+  assert.equal(coach.canUseFullExerciseBank, true);
+  assert.equal(coach.canUseClientBillingAndHealth, true);
+  assert.equal(coach.canUseClientPortal, true);
+  assert.equal(coach.maxClientPortals, 30);
+  assert.equal(coach.canUseMesocycleOverloadAlerts, false);
 
   const pro = getPlanCapabilities('pro');
   assert.equal(pro.canUseRealtimeGemini, true);
   assert.equal(pro.canUseCoachMode, true);
   assert.equal(pro.canUseAdvancedIndicators, true);
   assert.equal(pro.canUseCoverageMap, true);
+  assert.equal(pro.canUseFullExerciseBank, true);
+  assert.equal(pro.canUseRubricGenerator, true);
+  assert.equal(pro.canUsePortfolioStudio, true);
+  assert.equal(pro.canUseClientBillingAndHealth, true);
+  assert.equal(pro.canUseClientPortal, true);
+  assert.ok(pro.maxClientPortals >= 999);
+  assert.equal(pro.canUseMesocycleOverloadAlerts, true);
 });
 
 test('canAccessTab enforces Free, Plus, Coach, and Pro module gating', () => {

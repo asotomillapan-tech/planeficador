@@ -15,42 +15,50 @@ import {
   validateCheckoutTarget,
 } from './paymentLogic.ts';
 
-test('Beta pricing and checkout quote calculate $2.490 Plus, $2.990 Coach, $4.990 Pro, and promo discounts accurately', () => {
-  assert.equal(computeLaunchSavingsPercent('plus'), 50);
-  assert.equal(computeLaunchSavingsPercent('coach'), 50);
-  assert.equal(computeLaunchSavingsPercent('pro'), 50);
+test('Beta monthly pricing and 3-month special pack quotes calculate Plus, Coach, and Pro accurately', () => {
+  assert.equal(computeLaunchSavingsPercent('plus'), 40);
+  assert.equal(computeLaunchSavingsPercent('coach'), 42);
+  assert.equal(computeLaunchSavingsPercent('pro'), 45);
 
-  const plusQuote = computeCheckoutQuote({ targetTier: 'plus' });
-  assert.equal(plusQuote.launchMonthlyCLP, 2490);
-  assert.equal(plusQuote.regularMonthlyCLP, 4990);
-  assert.equal(plusQuote.finalAmountCLP, 2490);
+  const plusMonthly = computeCheckoutQuote({ targetTier: 'plus', billingCycle: 'monthly' });
+  assert.equal(plusMonthly.launchMonthlyCLP, 2990);
+  assert.equal(plusMonthly.regularMonthlyCLP, 4990);
+  assert.equal(plusMonthly.billingMonths, 1);
+  assert.equal(plusMonthly.finalAmountCLP, 2990);
 
-  const coachQuote = computeCheckoutQuote({ targetTier: 'coach' });
-  assert.equal(coachQuote.launchMonthlyCLP, 2990);
-  assert.equal(coachQuote.regularMonthlyCLP, 5990);
-  assert.equal(coachQuote.finalAmountCLP, 2990);
+  const coachMonthly = computeCheckoutQuote({ targetTier: 'coach', billingCycle: 'monthly' });
+  assert.equal(coachMonthly.launchMonthlyCLP, 3490);
+  assert.equal(coachMonthly.regularMonthlyCLP, 5990);
+  assert.equal(coachMonthly.finalAmountCLP, 3490);
 
-  const proQuote = computeCheckoutQuote({
+  const proMonthlyPromo = computeCheckoutQuote({
     targetTier: 'pro',
+    billingCycle: 'monthly',
     promoDiscountPercent: 20,
     promoDiscountCode: 'PE-DESC-TEST-2026',
   });
-  assert.equal(proQuote.launchMonthlyCLP, 4990);
-  assert.equal(proQuote.finalAmountCLP, 3992);
-  assert.equal(proQuote.promoDiscountCode, 'PE-DESC-TEST-2026');
+  assert.equal(proMonthlyPromo.launchMonthlyCLP, 5490);
+  assert.equal(proMonthlyPromo.finalAmountCLP, 4392);
+  assert.equal(proMonthlyPromo.promoDiscountCode, 'PE-DESC-TEST-2026');
 
-  const annualPlus = computeCheckoutQuote({ targetTier: 'plus', billingCycle: 'annual' });
-  assert.equal(annualPlus.billingCycle, 'annual');
-  assert.equal(annualPlus.billingMonths, 12);
-  assert.equal(annualPlus.finalAmountCLP, 24900);
+  const plus3m = computeCheckoutQuote({ targetTier: 'plus', billingCycle: 'quarterly_3m' });
+  assert.equal(plus3m.billingCycle, 'quarterly_3m');
+  assert.equal(plus3m.billingMonths, 3);
+  assert.equal(plus3m.finalAmountCLP, 6990);
+  assert.equal(plus3m.effectiveMonthlyCLP, 2330);
+  assert.equal(plus3m.pack3mSavingsCLP, 2990 * 3 - 6990);
 
-  const annualCoach = computeCheckoutQuote({ targetTier: 'coach', billingCycle: 'annual' });
-  assert.equal(annualCoach.finalAmountCLP, 29900);
+  const coach3m = computeCheckoutQuote({ targetTier: 'coach', billingCycle: 'quarterly_3m' });
+  assert.equal(coach3m.billingMonths, 3);
+  assert.equal(coach3m.finalAmountCLP, 8970);
+  assert.equal(coach3m.effectiveMonthlyCLP, 2990);
 
-  const annualPro = computeCheckoutQuote({ targetTier: 'pro', billingCycle: 'annual' });
-  assert.equal(annualPro.finalAmountCLP, 49900);
+  const pro3m = computeCheckoutQuote({ targetTier: 'pro', billingCycle: 'quarterly_3m' });
+  assert.equal(pro3m.billingMonths, 3);
+  assert.equal(pro3m.finalAmountCLP, 12990);
+  assert.equal(pro3m.effectiveMonthlyCLP, 4330);
 
-  assert.ok(formatExactCLP(2490).includes('2'));
+  assert.ok(formatExactCLP(2990).includes('2'));
 });
 
 test('validateCheckoutTarget enforces upgrade-only paid plan checkout including Coach', () => {
@@ -65,35 +73,36 @@ test('validateCheckoutTarget enforces upgrade-only paid plan checkout including 
   assert.equal(validateCheckoutTarget('free', 'enterprise').valid, false);
 });
 
-test('buildMercadoPagoPreapprovalPayload configures monthly and annual recurring CLP billing', () => {
+test('buildMercadoPagoPreapprovalPayload configures monthly (1m) and 3-month pack (3m) CLP billing', () => {
   const payload = buildMercadoPagoPreapprovalPayload({
     targetTier: 'coach',
+    billingCycle: 'monthly',
     externalReference: 'SUB-COACH-ABC123',
     payerEmail: 'entrenador@club.cl',
-    monthlyAmountCLP: 2990,
+    monthlyAmountCLP: 3490,
     backUrl: 'https://planeficador.cl/app/planes?subscription_return=1&order_id=ord_1',
   });
 
   assert.equal(payload.auto_recurring.frequency, 1);
   assert.equal(payload.auto_recurring.frequency_type, 'months');
   assert.equal(payload.auto_recurring.currency_id, 'CLP');
-  assert.equal(payload.auto_recurring.transaction_amount, 2990);
+  assert.equal(payload.auto_recurring.transaction_amount, 3490);
   assert.equal(payload.status, 'pending');
   assert.equal(payload.external_reference, 'SUB-COACH-ABC123');
   assert.equal(payload.payer_email, 'entrenador@club.cl');
   assert.ok(payload.reason.includes('ENTRENADOR'));
 
-  const annualPayload = buildMercadoPagoPreapprovalPayload({
+  const pack3mPayload = buildMercadoPagoPreapprovalPayload({
     targetTier: 'pro',
-    billingCycle: 'annual',
-    externalReference: 'SUB-PRO-YEAR',
+    billingCycle: 'quarterly_3m',
+    externalReference: 'SUB-PRO-3M',
     payerEmail: 'docente@ufromail.cl',
-    monthlyAmountCLP: 49900,
+    monthlyAmountCLP: 12990,
     backUrl: 'https://planeficador.cl/app/planes?subscription_return=1&order_id=ord_2',
   });
-  assert.equal(annualPayload.auto_recurring.frequency, 12);
-  assert.equal(annualPayload.auto_recurring.transaction_amount, 49900);
-  assert.ok(annualPayload.reason.includes('anual'));
+  assert.equal(pack3mPayload.auto_recurring.frequency, 3);
+  assert.equal(pack3mPayload.auto_recurring.transaction_amount, 12990);
+  assert.ok(pack3mPayload.reason.includes('3 meses'));
 });
 
 test('Mercado Pago preapproval status mapping and monthly renewal date math handle edge cases', () => {
@@ -117,6 +126,11 @@ test('Mercado Pago preapproval status mapping and monthly renewal date math hand
   assert.equal(
     computeNextMonthlyRenewalISO('2026-01-31T12:00:00.000Z', 1),
     '2026-02-28T12:00:00.000Z'
+  );
+  // 3-month pack math
+  assert.equal(
+    computeNextMonthlyRenewalISO('2026-03-15T10:30:00.000Z', 3),
+    '2026-06-15T10:30:00.000Z'
   );
   // Year rollover: Dec 12 -> Jan 12 next year
   assert.equal(

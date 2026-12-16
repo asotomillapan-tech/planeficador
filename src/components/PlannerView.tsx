@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
+  Award,
   BookMarked,
   Check,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   Download,
   Dumbbell,
   FileSpreadsheet,
+  Layers,
   Lightbulb,
   Loader2,
   Lock,
@@ -59,6 +61,8 @@ import {
 import { trackProductEvent } from '../services/workspaceCloudClient';
 import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
 import { RubricGeneratorModal } from './RubricGeneratorModal';
+import { ExerciseBankModal } from './ExerciseBankModal';
+import type { ExerciseBankItem, ExerciseBlockTarget } from '../data/exerciseBank';
 import {
   evaluatePlanChecklist,
   getSubjectsForLevel,
@@ -117,9 +121,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [saveMessage, setSaveMessage] = useState('');
   const [validationError, setValidationError] = useState('');
 
-  // Custom template & rubric modals
+  // Custom template, exercise bank, rubric & portfolio modals
   const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [showExerciseBank, setShowExerciseBank] = useState(false);
   const [showRubricModal, setShowRubricModal] = useState(false);
+  const [rubricInitialTab, setRubricInitialTab] = useState<'rubrica' | 'portafolio'>('rubrica');
+  const [showExportFeedbackPulse, setShowExportFeedbackPulse] = useState(false);
   const [newTemplateName, setNewTemplateName] = useState('');
   const [newCustomFieldLabel, setNewCustomFieldLabel] = useState('');
 
@@ -762,28 +769,59 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </button>
           <button
             type="button"
-            data-testid="open-rubric-generator-btn"
-            onClick={() => setShowRubricModal(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F1FE] px-3.5 py-2 text-xs font-semibold text-[#503BB0] hover:bg-[#EAE3FD] whitespace-nowrap"
+            data-testid="open-exercise-bank-btn"
+            onClick={() => setShowExerciseBank(true)}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#ECFDF3] px-3.5 py-2 text-xs font-semibold text-[#166534] hover:bg-[#DCF9E6] whitespace-nowrap"
           >
-            <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            Rúbrica
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Banco de Juegos</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-rubric-generator-btn"
+            onClick={() => {
+              setRubricInitialTab('rubrica');
+              setShowRubricModal(true);
+            }}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F1FE] px-3.5 py-2 text-xs font-semibold text-[#503BB0] hover:bg-[#EAE3FD] whitespace-nowrap"
+          >
+            {!caps.canUseRubricGenerator ? (
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>Rúbrica</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-portfolio-mbe-btn"
+            onClick={() => {
+              setRubricInitialTab('portafolio');
+              setShowRubricModal(true);
+            }}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+          >
+            {!caps.canUsePortfolioStudio ? (
+              <Lock className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+            ) : (
+              <Award className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+            )}
+            <span>Portafolio MBE</span>
           </button>
           {onLaunchLiveCourtMode && (
             <button
               type="button"
               data-testid="planner-launch-court-mode-btn"
               onClick={() => onLaunchLiveCourtMode(draft)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#E8EE63] px-3.5 py-2 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#E8EE63] px-3.5 py-2 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
               title="Ejecutar esta clase en cancha con cronómetro, Tabata y asistencia"
             >
-              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Clase en Cancha</span>
-              {!caps.canUseLiveCourtMode && (
-                <span className="rounded bg-[#111214] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#E8EE63]">
-                  PRO
-                </span>
+              {!caps.canUseLiveCourtMode ? (
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Timer className="h-3.5 w-3.5" aria-hidden="true" />
               )}
+              <span>Clase en Cancha</span>
             </button>
           )}
           <button
@@ -799,8 +837,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               );
               trackProductEvent('plan_export_pdf', { level: draft.level });
               onNotify?.('info', 'PDF generado con tu plantilla institucional.');
+              setShowExportFeedbackPulse(true);
             }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
             PDF
@@ -812,7 +851,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               trackProductEvent('plan_export_excel', { level: draft.level });
               onNotify?.('info', 'Planilla Excel (.xlsx) descargada.');
             }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
             Excel
@@ -829,6 +868,49 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </button>
         </div>
       </div>
+
+      {showExportFeedbackPulse && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] px-4 py-2.5 text-xs text-[#525866]"
+        >
+          <span>
+            <strong className="text-[#111214]">Beta:</strong> ¿Cómo quedó tu PDF descargado?
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                trackProductEvent('beta_pdf_pulse', { helpful: true });
+                setShowExportFeedbackPulse(false);
+                onNotify?.('success', '¡Gracias por tu pulso Beta!');
+              }}
+              className="min-h-[32px] rounded-full bg-[#DCF9E6] px-3 py-1 text-[11px] font-semibold text-[#166534] hover:brightness-95"
+            >
+              Excelente
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                trackProductEvent('beta_pdf_pulse', { helpful: false });
+                setShowExportFeedbackPulse(false);
+                onNotify?.('info', 'Gracias por avisarnos. Puedes dejar el detalle en Sugerencias / Reportes.');
+              }}
+              className="min-h-[32px] rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866] hover:text-[#111214]"
+            >
+              Puede mejorar
+            </button>
+            <button
+              type="button"
+              aria-label="Cerrar pulso Beta"
+              onClick={() => setShowExportFeedbackPulse(false)}
+              className="p-1 text-[#8E929B] hover:text-[#111214]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {validationError && (
         <div
@@ -850,7 +932,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {/* Coach Mode Active Strip (PRO) */}
+      {/* Coach Mode Active Strip */}
       {isCoachMode && (
         <div
           data-testid="coach-mode-planner-bar"
@@ -862,7 +944,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </span>
             <div>
               <p className="font-display font-semibold text-white">
-                Modo Entrenador activo (PRO)
+                Modo Entrenador activo
               </p>
               <p className="text-[11px] text-white/70">
                 Estructura adaptada a microciclos, carga RPE y sesiones deportivas.
@@ -1909,7 +1991,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               <p className="text-xs leading-relaxed text-[#525866]">
-                Ya cuentas gratis con el <strong>Diagnóstico Curricular Instantáneo</strong> y sugerencias al escribir. Activa <strong>Plus ($2.490/mes)</strong> o <strong>Pro ($4.990/mes)</strong> para sumar corrección de estilo natural y revisión profunda con inteligencia artificial.
+                Ya cuentas gratis con el <strong>Diagnóstico Curricular Instantáneo</strong> y sugerencias al escribir. Activa <strong>Plus ($2.990/mes o $6.990 × 3m)</strong> o <strong>Pro ($5.490/mes o $12.990 × 3m)</strong> para sumar corrección de estilo natural y revisión profunda con inteligencia artificial.
               </p>
 
               <div
@@ -2447,12 +2529,47 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {/* Rubric & Grade Scale Generator Modal */}
+      {/* Exercise & Games Bank Modal */}
+      {showExerciseBank && (
+        <ExerciseBankModal
+          canUseFullBank={caps.canUseFullExerciseBank}
+          onInsertActivity={(block: ExerciseBlockTarget, item: ExerciseBankItem) => {
+            const snippet = `• ${item.title} (${item.durationMin} min): ${item.description}`;
+            setDraft((prev) => ({
+              ...prev,
+              [block]: prev[block].trim() ? `${prev[block].trim()}\n\n${snippet}` : snippet,
+              adaptacionesDUA: prev.adaptacionesDUA.includes(item.duaTip)
+                ? prev.adaptacionesDUA
+                : prev.adaptacionesDUA.trim()
+                ? `${prev.adaptacionesDUA.trim()}\n• ${item.title}: ${item.duaTip}`
+                : `• ${item.title}: ${item.duaTip}`,
+            }));
+            setShowExerciseBank(false);
+            setSaveMessage(`Actividad "${item.title}" añadida a ${block.toUpperCase()}`);
+            onNotify?.('success', `"${item.title}" insertada en ${block} + ajuste DUA.`);
+            window.setTimeout(() => setSaveMessage(''), 2800);
+          }}
+          onOpenPricing={() => {
+            setShowExerciseBank(false);
+            onOpenPricing();
+          }}
+          onClose={() => setShowExerciseBank(false)}
+        />
+      )}
+
+      {/* Rubric & Portfolio MBE Studio Modal */}
       {showRubricModal && (
         <RubricGeneratorModal
           plan={draft}
           matchingOAs={matchingOAs}
           branding={institutionalBranding}
+          subscriptionTier={subscriptionTier}
+          initialTab={rubricInitialTab}
+          onOpenPricing={onOpenPricing}
+          onTriggerPortfolioAi={() => {
+            setMobilePlannerPane('asistente');
+            void handleGeminiAction('review');
+          }}
           onInsertIntoPlan={(rubricText, instrumentName) => {
             setDraft((prev) => ({
               ...prev,

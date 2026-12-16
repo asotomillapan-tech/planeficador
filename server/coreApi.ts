@@ -53,7 +53,7 @@ import {
   validateUpdateFeedbackInput,
 } from '../src/utils/feedbackLogic.ts';
 import {
-  ANNUAL_LAUNCH_PRICE_CLP,
+  PROMO_3M_LAUNCH_PRICE_CLP,
   buildMercadoPagoPreapprovalPayload,
   buildMercadoPagoSignatureManifest,
   computeCheckoutQuote,
@@ -505,6 +505,23 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
         )`,
         `CREATE INDEX IF NOT EXISTS idx_user_feedback_created ON user_feedback(created_at DESC)`,
         `CREATE INDEX IF NOT EXISTS idx_user_feedback_user ON user_feedback(user_id, created_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS progress_share_links (
+          token TEXT PRIMARY KEY,
+          owner_user_id TEXT NOT NULL,
+          course_id TEXT NOT NULL,
+          student_id TEXT NOT NULL,
+          student_name TEXT NOT NULL,
+          course_name TEXT NOT NULL,
+          include_grades INTEGER NOT NULL DEFAULT 1,
+          include_fitness INTEGER NOT NULL DEFAULT 1,
+          include_attendance INTEGER NOT NULL DEFAULT 1,
+          snapshot_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT,
+          revoked_at TEXT,
+          FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_progress_links_owner ON progress_share_links(owner_user_id, created_at DESC)`,
         `CREATE TABLE IF NOT EXISTS payment_orders (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -753,17 +770,24 @@ function mapPaymentOrderRow(row: Record<string, unknown>): PaymentOrderSummary {
   const provider: PaymentProvider =
     row.provider === 'bank_transfer' ? 'bank_transfer' : 'mercadopago';
   const rawBillingMode = String(row.billing_mode || '');
+  const billingMonths = Number(row.billing_months || 1);
   const billingMode: PaymentBillingMode =
+    rawBillingMode === 'recurring_3m' ||
+    rawBillingMode === 'manual_3m' ||
     rawBillingMode === 'recurring_annual' ||
     rawBillingMode === 'manual_annual' ||
     rawBillingMode === 'manual_monthly' ||
     rawBillingMode === 'recurring_monthly'
       ? rawBillingMode
       : provider === 'bank_transfer'
-      ? Number(row.billing_months || 1) >= 12
+      ? billingMonths === 3
+        ? 'manual_3m'
+        : billingMonths >= 12
         ? 'manual_annual'
         : 'manual_monthly'
-      : Number(row.billing_months || 1) >= 12
+      : billingMonths === 3
+      ? 'recurring_3m'
+      : billingMonths >= 12
       ? 'recurring_annual'
       : 'recurring_monthly';
 
@@ -772,8 +796,8 @@ function mapPaymentOrderRow(row: Record<string, unknown>): PaymentOrderSummary {
     userId: String(row.user_id),
     userEmail: row.user_email ? String(row.user_email) : row.payer_email ? String(row.payer_email) : undefined,
     userName: row.user_name ? String(row.user_name) : undefined,
-    targetTier: row.target_tier === 'pro' ? 'pro' : 'plus',
-    billingMonths: Number(row.billing_months || 1),
+    targetTier: normalizePaidTier(row.target_tier),
+    billingMonths,
     billingMode,
     baseAmountCLP: Number(row.base_amount_clp || 0),
     discountCode: row.discount_code ? String(row.discount_code) : null,
@@ -790,6 +814,12 @@ function mapPaymentOrderRow(row: Record<string, unknown>): PaymentOrderSummary {
     createdAt: String(row.created_at),
     paidAt: row.paid_at ? String(row.paid_at) : null,
   };
+}
+
+function normalizePaidTier(raw: unknown): PaidSubscriptionTier {
+  if (raw === 'pro') return 'pro';
+  if (raw === 'coach') return 'coach';
+  return 'plus';
 }
 
 async function getBestUserDiscountForTier(
@@ -1043,7 +1073,7 @@ async function reconcileOrderWithMercadoPagoPreapproval(
   });
 
   const userId = String(orderRow.user_id);
-  const targetTier: PaidSubscriptionTier = orderRow.target_tier === 'pro' ? 'pro' : 'plus';
+  const targetTier: PaidSubscriptionTier = normalizePaidTier(orderRow.target_tier);
   const userRes = await client.execute({
     sql: `SELECT subscription_tier, role_mode, system_role, subscription_preapproval_id, subscription_renews_at
           FROM users WHERE id = ? LIMIT 1`,
@@ -1159,7 +1189,7 @@ async function reconcileOrderWithMercadoPago(
 
   if (nextStatus === 'paid') {
     const userId = String(orderRow.user_id);
-    const targetTier: PaidSubscriptionTier = orderRow.target_tier === 'pro' ? 'pro' : 'plus';
+    const targetTier: PaidSubscriptionTier = normalizePaidTier(orderRow.target_tier);
     const userRes = await client.execute({
       sql: 'SELECT subscription_tier, role_mode FROM users WHERE id = ? LIMIT 1',
       args: [userId],
@@ -1627,6 +1657,73 @@ export async function handleApiRequest(
     const publicCatalogResp = await handlePublicCatalogRequest(request, client, pathname);
     if (publicCatalogResp) {
       return publicCatalogResp;
+    }
+
+    // 1D. PUBLIC READ-ONLY PROGRESS PORTAL (TOKENIZED, NO LOGIN REQUIRED, ZERO MEDICAL/PII LEAK)
+    const publicProgressMatch = pathname.match(/^\/api\/public\/progress\/([A-Za-z0-9_-]{16,80})$/);
+    if (publicProgressMatch && method === 'GET') {
+      if (!checkRateLimit(`public-progress:${ctx.clientIp}`, 60)) {
+        return jsonResponse(
+          { error: 'Demasiadas consultas seguidas. Intenta nuevamente en unos momentos.' },
+          429
+        );
+      }
+      const token = publicProgressMatch[1];
+      const linkRes = await client.execute({
+        sql: `SELECT l.token, l.student_name, l.course_name, l.include_grades, l.include_fitness,
+                     l.include_attendance, l.snapshot_json, l.created_at, l.expires_at, l.revoked_at,
+                     u.name AS coach_name, u.institution, u.institution_subtitle, u.institution_accent_color,
+                     u.subscription_tier
+              FROM progress_share_links l
+              LEFT JOIN users u ON u.id = l.owner_user_id
+              WHERE l.token = ?
+              LIMIT 1`,
+        args: [token],
+      });
+      if (linkRes.rows.length === 0) {
+        return jsonResponse({ error: 'Este enlace de progreso no existe o fue eliminado.' }, 404);
+      }
+      const row = linkRes.rows[0];
+      if (row.revoked_at) {
+        return jsonResponse({ error: 'Este enlace fue revocado por el profesor o entrenador.' }, 410);
+      }
+      const nowIso = new Date().toISOString();
+      if (row.expires_at && String(row.expires_at) < nowIso) {
+        return jsonResponse({ error: 'Este enlace de progreso ya expiró.' }, 410);
+      }
+
+      let snap: Record<string, unknown> = {};
+      try {
+        snap = JSON.parse(String(row.snapshot_json || '{}')) as Record<string, unknown>;
+      } catch {
+        snap = {};
+      }
+
+      const ownerIsPro = String(row.subscription_tier || '') === 'pro';
+      const includeAttendance = Number(row.include_attendance) === 1;
+      const includeGrades = Number(row.include_grades) === 1;
+      const includeFitness = Number(row.include_fitness) === 1;
+
+      return jsonResponse({
+        portal: {
+          token: String(row.token),
+          studentName: String(row.student_name || 'Estudiante'),
+          courseName: String(row.course_name || 'Grupo'),
+          institutionName: String(row.institution || 'PlanEFIcador'),
+          institutionSubtitle: ownerIsPro && row.institution_subtitle ? String(row.institution_subtitle) : null,
+          institutionAccentColor: ownerIsPro && row.institution_accent_color ? String(row.institution_accent_color) : null,
+          coachName: String(row.coach_name || 'Docente / Entrenador'),
+          updatedAt: String(row.created_at),
+          includeAttendance,
+          attendancePct: includeAttendance && typeof snap.attendancePct === 'number' ? snap.attendancePct : undefined,
+          includeGrades,
+          averageGrade: includeGrades && typeof snap.averageGrade === 'number' ? snap.averageGrade : null,
+          grades: includeGrades && Array.isArray(snap.grades) ? snap.grades : [],
+          includeFitness,
+          fitnessRecords: includeFitness && Array.isArray(snap.fitnessRecords) ? snap.fitnessRecords : [],
+          recentWeeklyLoad: Array.isArray(snap.recentWeeklyLoad) ? snap.recentWeeklyLoad : [],
+        },
+      });
     }
 
     // 2. PUBLIC PROFILE (NO LOGIN REQUIRED — STRICTLY SAFE PUBLIC FIELDS ONLY)
@@ -2645,9 +2742,9 @@ export async function handleApiRequest(
           regularPlus: REGULAR_MONTHLY_PRICE_CLP.plus,
           regularCoach: REGULAR_MONTHLY_PRICE_CLP.coach,
           regularPro: REGULAR_MONTHLY_PRICE_CLP.pro,
-          annualPlus: ANNUAL_LAUNCH_PRICE_CLP.plus,
-          annualCoach: ANNUAL_LAUNCH_PRICE_CLP.coach,
-          annualPro: ANNUAL_LAUNCH_PRICE_CLP.pro,
+          promo3mPlus: PROMO_3M_LAUNCH_PRICE_CLP.plus,
+          promo3mCoach: PROMO_3M_LAUNCH_PRICE_CLP.coach,
+          promo3mPro: PROMO_3M_LAUNCH_PRICE_CLP.pro,
         },
       });
     }
@@ -2677,10 +2774,10 @@ export async function handleApiRequest(
         return jsonResponse({ error: targetCheck.reason }, 400);
       }
       const billingCycle: PaymentBillingCycle =
-        body.billingCycle === 'annual' ? 'annual' : 'monthly';
-      const billingMonths = billingCycle === 'annual' ? 12 : 1;
+        body.billingCycle === 'quarterly_3m' ? 'quarterly_3m' : 'monthly';
+      const billingMonths = billingCycle === 'quarterly_3m' ? 3 : 1;
       const billingMode: PaymentBillingMode =
-        billingCycle === 'annual' ? 'recurring_annual' : 'recurring_monthly';
+        billingCycle === 'quarterly_3m' ? 'recurring_3m' : 'recurring_monthly';
 
       const accessToken = getConfiguredMercadoPagoToken(ctx.env);
       if (!accessToken) {
@@ -2764,7 +2861,7 @@ export async function handleApiRequest(
           targetCheck.targetTier,
           billingMonths,
           billingMode,
-          quote.billingCycle === 'annual' ? quote.launchMonthlyCLP * 10 : quote.launchMonthlyCLP,
+          quote.basePeriodCLP,
           quote.promoDiscountCode,
           quote.promoDiscountPercent,
           quote.finalAmountCLP,
@@ -2990,10 +3087,10 @@ export async function handleApiRequest(
 
       const discount = await getBestUserDiscountForTier(client, user.id, targetCheck.targetTier);
       const billingCycle: PaymentBillingCycle =
-        body.billingCycle === 'annual' ? 'annual' : 'monthly';
-      const billingMonths = billingCycle === 'annual' ? 12 : 1;
+        body.billingCycle === 'quarterly_3m' ? 'quarterly_3m' : 'monthly';
+      const billingMonths = billingCycle === 'quarterly_3m' ? 3 : 1;
       const billingMode: PaymentBillingMode =
-        billingCycle === 'annual' ? 'manual_annual' : 'manual_monthly';
+        billingCycle === 'quarterly_3m' ? 'manual_3m' : 'manual_monthly';
 
       const quote = computeCheckoutQuote({
         targetTier: targetCheck.targetTier,
@@ -3019,7 +3116,7 @@ export async function handleApiRequest(
           targetCheck.targetTier,
           billingMonths,
           billingMode,
-          quote.billingCycle === 'annual' ? quote.launchMonthlyCLP * 10 : quote.launchMonthlyCLP,
+          quote.basePeriodCLP,
           quote.promoDiscountCode,
           quote.promoDiscountPercent,
           quote.finalAmountCLP,
@@ -3036,7 +3133,7 @@ export async function handleApiRequest(
         args: [orderId],
       });
       const order = mapPaymentOrderRow(createdRes.rows[0] as unknown as Record<string, unknown>);
-      const periodText = billingCycle === 'annual' ? '12 meses (anual)' : '1 mes';
+      const periodText = billingCycle === 'quarterly_3m' ? '3 meses (Pack especial)' : '1 mes';
       return jsonResponse(
         {
           order,
@@ -3096,7 +3193,7 @@ export async function handleApiRequest(
       const now = new Date().toISOString();
 
       if (action === 'approve') {
-        const targetTier: PaidSubscriptionTier = row.target_tier === 'pro' ? 'pro' : 'plus';
+        const targetTier: PaidSubscriptionTier = normalizePaidTier(row.target_tier);
         const targetUserId = String(row.user_id);
         const currentTier = String(row.subscription_tier || 'free') as SubscriptionTier;
         const currentRole = String(row.role_mode || 'docente') as UserRoleMode;
@@ -3199,7 +3296,7 @@ export async function handleApiRequest(
         id: String(r.id),
         code: String(r.code),
         kind: r.kind === 'discount' ? 'discount' : 'activate_plan',
-        targetTier: r.target_tier === 'pro' ? 'pro' : 'plus',
+        targetTier: normalizePaidTier(r.target_tier),
         discountPercent:
           r.discount_percent === null || r.discount_percent === undefined
             ? null
@@ -3370,7 +3467,7 @@ export async function handleApiRequest(
         id: String(r.id),
         code: String(r.code),
         kind: r.kind === 'discount' ? 'discount' : 'activate_plan',
-        targetTier: r.target_tier === 'pro' ? 'pro' : 'plus',
+        targetTier: normalizePaidTier(r.target_tier),
         discountPercent:
           r.discount_percent === null || r.discount_percent === undefined
             ? null
@@ -3417,7 +3514,7 @@ export async function handleApiRequest(
       const codeId = String(row.id);
       const codeStr = String(row.code);
       const kind: PromoCodeKind = row.kind === 'discount' ? 'discount' : 'activate_plan';
-      const targetTier: PaidSubscriptionTier = row.target_tier === 'pro' ? 'pro' : 'plus';
+      const targetTier: PaidSubscriptionTier = normalizePaidTier(row.target_tier);
       const discountPercent =
         row.discount_percent === null || row.discount_percent === undefined
           ? null
@@ -3686,6 +3783,184 @@ export async function handleApiRequest(
         updatedAt: String(r.updated_at),
       }));
       return jsonResponse({ items });
+    }
+
+    // PRIVATE PROGRESS PORTAL LINKS (OWNER-ONLY CREATE / LIST / REVOKE)
+    if (pathname === '/api/progress-links' && method === 'GET') {
+      const res = await client.execute({
+        sql: `SELECT token, course_id, student_id, student_name, course_name,
+                     include_grades, include_fitness, include_attendance, created_at, expires_at
+              FROM progress_share_links
+              WHERE owner_user_id = ? AND revoked_at IS NULL
+              ORDER BY created_at DESC
+              LIMIT 200`,
+        args: [user.id],
+      });
+      const links = res.rows.map((r) => ({
+        token: String(r.token),
+        courseId: String(r.course_id),
+        studentId: String(r.student_id),
+        studentName: String(r.student_name),
+        courseName: String(r.course_name),
+        includeGrades: Number(r.include_grades) === 1,
+        includeFitness: Number(r.include_fitness) === 1,
+        includeAttendance: Number(r.include_attendance) === 1,
+        createdAt: String(r.created_at),
+        expiresAt: r.expires_at ? String(r.expires_at) : null,
+      }));
+      return jsonResponse({ links });
+    }
+
+    if (pathname === '/api/progress-links' && method === 'POST') {
+      const caps = getPlanCapabilities(user.subscriptionTier);
+      if (!caps.canUseClientPortal && user.systemRole !== 'admin') {
+        return jsonResponse(
+          { error: 'El Portal Privado de Progreso está disponible en Plan Entrenador y PRO.' },
+          403
+        );
+      }
+
+      const activeCountRes = await client.execute({
+        sql: `SELECT COUNT(*) AS cnt FROM progress_share_links WHERE owner_user_id = ? AND revoked_at IS NULL`,
+        args: [user.id],
+      });
+      const activeCount = Number(activeCountRes.rows[0]?.cnt ?? 0);
+      if (user.systemRole !== 'admin' && activeCount >= caps.maxClientPortals) {
+        return jsonResponse(
+          {
+            error: `Alcanzaste el límite de ${caps.maxClientPortals} portales activos de tu plan. Revoca enlaces antiguos o pasa a PRO para portales ilimitados.`,
+          },
+          403
+        );
+      }
+
+      const body = await readJsonBody(request);
+      const courseId = String(body.courseId || '').trim().slice(0, 80);
+      const studentId = String(body.studentId || '').trim().slice(0, 80);
+      const studentName = String(body.studentName || '').trim().slice(0, 80);
+      const courseName = String(body.courseName || '').trim().slice(0, 100);
+      if (!courseId || !studentId || !studentName || !courseName) {
+        return jsonResponse({ error: 'Faltan datos del estudiante o grupo para generar el portal.' }, 400);
+      }
+
+      const includeGrades = body.includeGrades !== false;
+      const includeFitness = body.includeFitness !== false;
+      const includeAttendance = body.includeAttendance !== false;
+
+      // Strictly allowlist safe non-medical fields only (never store health/notes/RUT/payments)
+      const rawSnap = (body.snapshot && typeof body.snapshot === 'object'
+        ? body.snapshot
+        : {}) as Record<string, unknown>;
+      const safeGrades = Array.isArray(rawSnap.grades)
+        ? rawSnap.grades.slice(0, 40).map((g) => {
+            const item = g as Record<string, unknown>;
+            return {
+              title: String(item.title || 'Evaluación').slice(0, 80),
+              score: Math.max(1, Math.min(7, Number(item.score || 0))),
+              date: String(item.date || '').slice(0, 10),
+              category: String(item.category || 'Práctica').slice(0, 30),
+            };
+          })
+        : [];
+      const safeFitness = Array.isArray(rawSnap.fitnessRecords)
+        ? rawSnap.fitnessRecords.slice(0, 40).map((f) => {
+            const item = f as Record<string, unknown>;
+            return {
+              testId: String(item.testId || 'circuito_oa').slice(0, 40),
+              phase: String(item.phase || 'diagnostica').slice(0, 20),
+              value: Number(item.value || 0),
+              grade: Math.max(1, Math.min(7, Number(item.grade || 0))),
+              date: String(item.date || '').slice(0, 10),
+            };
+          })
+        : [];
+      const safeWeeklyLoad = Array.isArray(rawSnap.recentWeeklyLoad)
+        ? rawSnap.recentWeeklyLoad.slice(0, 8).map((w) => {
+            const item = w as Record<string, unknown>;
+            return {
+              weekLabel: String(item.weekLabel || '').slice(0, 24),
+              totalLoad: Math.max(0, Math.round(Number(item.totalLoad || 0))),
+              avgRpe: Math.max(0, Math.min(10, Number(item.avgRpe || 0))),
+              sessionsCount: Math.max(0, Math.round(Number(item.sessionsCount || 0))),
+            };
+          })
+        : [];
+
+      const safeSnapshot = {
+        attendancePct:
+          typeof rawSnap.attendancePct === 'number'
+            ? Math.max(0, Math.min(100, Math.round(rawSnap.attendancePct)))
+            : undefined,
+        averageGrade:
+          typeof rawSnap.averageGrade === 'number'
+            ? Math.max(1, Math.min(7, Math.round(rawSnap.averageGrade * 10) / 10))
+            : null,
+        grades: safeGrades,
+        fitnessRecords: safeFitness,
+        recentWeeklyLoad: safeWeeklyLoad,
+      };
+
+      const token = crypto.randomBytes(24).toString('base64url');
+      const now = new Date().toISOString();
+      const expiresAt = computeNextMonthlyRenewalISO(now, 6); // 6-month default validity
+
+      await client.execute({
+        sql: `INSERT INTO progress_share_links (
+                token, owner_user_id, course_id, student_id, student_name, course_name,
+                include_grades, include_fitness, include_attendance, snapshot_json, created_at, expires_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          token,
+          user.id,
+          courseId,
+          studentId,
+          studentName,
+          courseName,
+          includeGrades ? 1 : 0,
+          includeFitness ? 1 : 0,
+          includeAttendance ? 1 : 0,
+          JSON.stringify(safeSnapshot),
+          now,
+          expiresAt,
+        ],
+      });
+
+      const origin = resolvePublicOrigin(request, ctx.env);
+      const portalUrl = `${origin}/progreso/${encodeURIComponent(token)}`;
+      return jsonResponse(
+        {
+          link: {
+            token,
+            courseId,
+            studentId,
+            studentName,
+            courseName,
+            includeGrades,
+            includeFitness,
+            includeAttendance,
+            createdAt: now,
+            expiresAt,
+          },
+          portalUrl,
+        },
+        201
+      );
+    }
+
+    const revokeProgressMatch = pathname.match(/^\/api\/progress-links\/([A-Za-z0-9_-]{16,80})$/);
+    if (revokeProgressMatch && method === 'DELETE') {
+      const token = revokeProgressMatch[1];
+      const now = new Date().toISOString();
+      const res = await client.execute({
+        sql: `UPDATE progress_share_links
+              SET revoked_at = ?
+              WHERE token = ? AND owner_user_id = ? AND revoked_at IS NULL`,
+        args: [now, token, user.id],
+      });
+      if ((res.rowsAffected ?? 0) === 0) {
+        return jsonResponse({ error: 'Enlace no encontrado o ya revocado.' }, 404);
+      }
+      return jsonResponse({ ok: true });
     }
 
     if (pathname === '/api/admin/feedback' && method === 'GET') {

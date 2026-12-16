@@ -166,11 +166,13 @@ export interface UserFeedbackItem {
 }
 
 export type PaymentProvider = 'mercadopago' | 'bank_transfer';
-export type PaymentBillingCycle = 'monthly' | 'annual';
+export type PaymentBillingCycle = 'monthly' | 'quarterly_3m';
 export type PaymentBillingMode =
   | 'recurring_monthly'
-  | 'recurring_annual'
+  | 'recurring_3m'
   | 'manual_monthly'
+  | 'manual_3m'
+  | 'recurring_annual'
   | 'manual_annual';
 
 export type PaymentOrderStatus =
@@ -217,9 +219,9 @@ export interface PaymentConfigResponse {
     regularPlus: number;
     regularCoach: number;
     regularPro: number;
-    annualPlus: number;
-    annualCoach: number;
-    annualPro: number;
+    promo3mPlus: number;
+    promo3mCoach: number;
+    promo3mPro: number;
   };
 }
 
@@ -584,6 +586,85 @@ export interface GradeEntry {
   category: 'Práctica' | 'Teórica' | 'Actitudinal' | 'Test Físico';
 }
 
+export type ClientPaymentStatus = 'al_dia' | 'pendiente' | 'vencido';
+
+export interface ClientPaymentRecord {
+  id: string;
+  monthKey: string; // YYYY-MM
+  amountCLP: number;
+  status: ClientPaymentStatus;
+  paidAt?: string | null;
+  note?: string;
+}
+
+export interface StudentHealthProfile {
+  weightKg?: number | null;
+  heightCm?: number | null;
+  allergies?: string;
+  injuries?: string;
+  trainingGoal?: string;
+  emergencyContact?: string;
+  updatedAt?: string;
+}
+
+export interface RpeSessionEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  durationMinutes: number;
+  rpe: number; // 1 - 10 Borg CR10
+  mesocycleName?: string;
+  notes?: string;
+}
+
+export interface ProgressShareLinkSummary {
+  token: string;
+  courseId: string;
+  studentId: string;
+  studentName: string;
+  courseName: string;
+  includeGrades: boolean;
+  includeFitness: boolean;
+  includeAttendance: boolean;
+  createdAt: string;
+  expiresAt: string | null;
+}
+
+export interface PublicProgressPortalPayload {
+  token: string;
+  studentName: string;
+  courseName: string;
+  institutionName: string;
+  institutionSubtitle?: string | null;
+  institutionAccentColor?: string | null;
+  coachName: string;
+  updatedAt: string;
+  includeAttendance: boolean;
+  attendancePct?: number;
+  includeGrades: boolean;
+  averageGrade?: number | null;
+  grades?: Array<{
+    title: string;
+    score: number;
+    date: string;
+    category: string;
+  }>;
+  includeFitness: boolean;
+  fitnessRecords?: Array<{
+    testId: FitnessTestId;
+    phase: FitnessPhase;
+    value: number;
+    grade: number;
+    date: string;
+  }>;
+  recentWeeklyLoad?: Array<{
+    weekLabel: string;
+    totalLoad: number;
+    avgRpe: number;
+    sessionsCount: number;
+  }>;
+}
+
 export interface Student {
   id: string;
   name: string;
@@ -591,6 +672,11 @@ export interface Student {
   notes: string; // e.g., health/medical considerations
   attendancePct: number;
   grades: GradeEntry[];
+  healthProfile?: StudentHealthProfile;
+  monthlyFeeCLP?: number | null;
+  paymentStatus?: ClientPaymentStatus;
+  nextPaymentDue?: string | null;
+  paymentHistory?: ClientPaymentRecord[];
 }
 
 export interface CourseScheduleSlot {
@@ -632,6 +718,7 @@ export interface Course {
   schedule: CourseScheduleSlot[];
   fitnessAssessments?: FitnessAssessmentRecord[];
   attendanceSessions?: Record<string, string[]>; // YYYY-MM-DD -> present student IDs
+  rpeSessions?: RpeSessionEntry[];
 }
 
 export type CalendarEventType = 'clase' | 'examen' | 'entrenamiento' | 'recordatorio';

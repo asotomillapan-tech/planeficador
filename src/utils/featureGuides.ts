@@ -274,7 +274,7 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
   pricing: {
     tab: 'pricing',
     title: 'Planes, Pagos y Canje de Códigos',
-    subtitle: 'Beta cerrada: Plus $2.490, Entrenador $2.990 (3 meses) y Pro $4.990/mes. Paga online o canjea una Key.',
+    subtitle: 'Beta cerrada: Plus $2.990, Entrenador $3.490 y Pro $5.490/mes (con Pack especial 3 meses en todos los planes).',
     accentBg: 'bg-[#E8EE63]',
     accentText: 'text-[#111214]',
     badgeBg: 'bg-[#111214]',

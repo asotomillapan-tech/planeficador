@@ -7,14 +7,19 @@ import type {
 
 export const PROMO_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const BASE_MONTHLY_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
-  plus: 2490,
-  coach: 2990,
-  pro: 4990,
+  plus: 2990,
+  coach: 3490,
+  pro: 5490,
 };
 export const REGULAR_MONTHLY_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
   plus: 4990,
   coach: 5990,
   pro: 9990,
+};
+export const PROMO_3M_TOTAL_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
+  plus: 6990,  // $2.330 / mes por 3 meses
+  coach: 8970, // $2.990 / mes por 3 meses
+  pro: 12990,  // $4.330 / mes por 3 meses
 };
 
 export function normalizePromoCode(raw: string): string {

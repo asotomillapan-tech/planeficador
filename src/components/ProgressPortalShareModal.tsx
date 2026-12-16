@@ -1,0 +1,448 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Link2,
+  Loader2,
+  Lock,
+  MessageCircle,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { Course, ProgressShareLinkSummary, Student } from '../types';
+import { calculateStudentAverage } from '../utils/curriculumLogic';
+import {
+  buildWhatsappProgressMessage,
+  computeWeeklyRpeLoadSeries,
+} from '../utils/coachManagementLogic';
+import {
+  createProgressShareLink,
+  listMyProgressLinks,
+  revokeProgressShareLink,
+} from '../services/progressPortalClient';
+
+interface ProgressPortalShareModalProps {
+  course: Course;
+  student: Student;
+  canUseClientPortal: boolean;
+  maxClientPortals: number;
+  onOpenPricing: () => void;
+  onClose: () => void;
+  onNotify?: (msg: string) => void;
+}
+
+export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> = ({
+  course,
+  student,
+  canUseClientPortal,
+  maxClientPortals,
+  onOpenPricing,
+  onClose,
+  onNotify,
+}) => {
+  const [includeAttendance, setIncludeAttendance] = useState(true);
+  const [includeGrades, setIncludeGrades] = useState(true);
+  const [includeFitness, setIncludeFitness] = useState(true);
+  const [loadingLinks, setLoadingLinks] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [revokingToken, setRevokingToken] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [allLinks, setAllLinks] = useState<ProgressShareLinkSummary[]>([]);
+  const [freshLinkUrl, setFreshLinkUrl] = useState<string | null>(null);
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+
+  const studentLinks = useMemo(
+    () =>
+      allLinks.filter(
+        (l) => l.courseId === course.id && l.studentId === student.id
+      ),
+    [allLinks, course.id, student.id]
+  );
+
+  const activeCount = allLinks.length;
+  const isUnlimitedPortals = maxClientPortals >= 999;
+
+  const studentFitnessRecords = useMemo(
+    () => (course.fitnessAssessments ?? []).filter((f) => f.studentId === student.id),
+    [course.fitnessAssessments, student.id]
+  );
+
+  useEffect(() => {
+    if (!canUseClientPortal) return;
+    let mounted = true;
+    setLoadingLinks(true);
+    listMyProgressLinks()
+      .then((links) => {
+        if (mounted) setAllLinks(links);
+      })
+      .catch((err) => {
+        if (mounted) {
+          setError(err instanceof Error ? err.message : 'No se pudieron cargar los enlaces.');
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoadingLinks(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [canUseClientPortal]);
+
+  const buildFullUrl = (tokenOrUrl: string): string => {
+    if (tokenOrUrl.startsWith('http://') || tokenOrUrl.startsWith('https://')) {
+      return tokenOrUrl;
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const path = tokenOrUrl.startsWith('/') ? tokenOrUrl : `/progreso/${tokenOrUrl}`;
+    return `${origin}${path}`;
+  };
+
+  const handleCreate = async () => {
+    setError(null);
+    setCreating(true);
+    try {
+      const avgGrade = calculateStudentAverage(student.grades);
+      const rpeSeries = computeWeeklyRpeLoadSeries(course.rpeSessions ?? []).slice(-4);
+      const result = await createProgressShareLink({
+        courseId: course.id,
+        studentId: student.id,
+        studentName: student.name,
+        courseName: course.name,
+        includeAttendance,
+        includeGrades,
+        includeFitness,
+        snapshot: {
+          attendancePct: includeAttendance ? student.attendancePct : undefined,
+          averageGrade: includeGrades ? avgGrade : undefined,
+          grades: includeGrades
+            ? student.grades.map((g) => ({
+                title: g.title,
+                score: g.score,
+                date: g.date,
+                category: g.category,
+              }))
+            : [],
+          fitnessRecords: includeFitness
+            ? studentFitnessRecords.map((f) => ({
+                testId: f.testId,
+                phase: f.phase,
+                value: f.value,
+                grade: f.grade,
+                date: f.date,
+              }))
+            : [],
+          recentWeeklyLoad: rpeSeries.map((b) => ({
+            weekLabel: b.weekLabel,
+            totalLoad: b.totalLoad,
+            avgRpe: b.avgRpe,
+            sessionsCount: b.sessionsCount,
+          })),
+        },
+      });
+      const fullUrl = buildFullUrl(result.portalUrl || result.link.token);
+      setFreshLinkUrl(fullUrl);
+      setAllLinks((prev) => [result.link, ...prev]);
+      onNotify?.(`Portal privado creado para ${student.name}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo generar el enlace.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleCopy = async (url: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedToken(key);
+      window.setTimeout(() => setCopiedToken(null), 2000);
+      onNotify?.('Enlace de progreso copiado al portapapeles.');
+    } catch {
+      setError('No se pudo copiar automáticamente. Selecciona el enlace manualmente.');
+    }
+  };
+
+  const handleRevoke = async (token: string) => {
+    setRevokingToken(token);
+    setError(null);
+    try {
+      await revokeProgressShareLink(token);
+      setAllLinks((prev) => prev.filter((l) => l.token !== token));
+      if (freshLinkUrl?.includes(token)) {
+        setFreshLinkUrl(null);
+      }
+      onNotify?.('Enlace de progreso revocado.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo revocar el enlace.');
+    } finally {
+      setRevokingToken(null);
+    }
+  };
+
+  const latestActiveUrl = freshLinkUrl || (studentLinks[0] ? buildFullUrl(studentLinks[0].token) : null);
+  const whatsappHref = latestActiveUrl
+    ? `https://wa.me/?text=${encodeURIComponent(
+        buildWhatsappProgressMessage({
+          studentName: student.name,
+          courseName: course.name,
+          portalUrl: latestActiveUrl,
+        })
+      )}`
+    : null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Portal privado de progreso de ${student.name}`}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#111214]/50 backdrop-blur-[2px] p-0 sm:p-4"
+    >
+      <div className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white p-5 sm:p-6 shadow-[0_24px_60px_rgba(17,18,20,0.22)]">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECE8FE] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#503BB0]">
+              <Link2 className="h-3 w-3" aria-hidden="true" />
+              Portal Privado · Solo Lectura
+            </span>
+            <h2 className="mt-1.5 font-display text-lg font-bold text-[#111214]">
+              {student.name}
+            </h2>
+            <p className="text-xs text-[#6B7280]">{course.name}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar ventana"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] shrink-0"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {!canUseClientPortal ? (
+          <div className="mt-5 rounded-3xl border border-[#ECEEF2] bg-[#FAFBFD] p-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E8EE63] text-[#111214] shrink-0">
+                <Lock className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="font-display text-sm font-bold text-[#111214]">
+                  Disponible en Plan Entrenador y Pro
+                </h3>
+                <p className="text-xs text-[#6B7280]">
+                  Genera un enlace privado de solo lectura para compartir asistencia, marcas físicas y evolución por WhatsApp con clientes o apoderados.
+                </p>
+              </div>
+            </div>
+            <ul className="space-y-1.5 text-xs text-[#4B5563]">
+              <li>• Plan Entrenador: hasta 30 portales privados activos simultáneos.</li>
+              <li>• Plan Pro: portales ilimitados con tu logo institucional.</li>
+              <li>• Nunca expone datos médicos sensibles, RUT ni mensualidades.</li>
+            </ul>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenPricing();
+              }}
+              className="w-full min-h-[44px] rounded-2xl bg-[#111214] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#26282E]"
+            >
+              Ver Planes Entrenador y Pro
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {/* Privacy Guarantee */}
+            <div className="flex items-start gap-2.5 rounded-2xl bg-[#ECFDF5] border border-[#BBF7D0] px-3.5 py-2.5 text-[11px] text-[#166534]">
+              <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <p>
+                Por privacidad, este enlace <strong>nunca</strong> incluye lesiones, antecedentes médicos, IMC, RUT ni estado de pagos. Puedes revocarlo en cualquier momento.
+              </p>
+            </div>
+
+            {/* Quota Pill */}
+            <div className="flex items-center justify-between text-xs text-[#6B7280]">
+              <span>Enlaces activos en tu cuenta</span>
+              <span className="font-mono font-semibold text-[#111214] tabular-nums">
+                {isUnlimitedPortals ? `${activeCount} / Ilimitados` : `${activeCount} / ${maxClientPortals}`}
+              </span>
+            </div>
+
+            {/* Visibility Toggles */}
+            <div className="rounded-2xl bg-[#F6F7F9] p-3.5 space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                ¿Qué verá el cliente o apoderado?
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-medium text-[#111214] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeAttendance}
+                    onChange={(e) => setIncludeAttendance(e.target.checked)}
+                    className="h-4 w-4 accent-[#111214]"
+                  />
+                  Asistencia
+                </label>
+                <label className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-medium text-[#111214] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeGrades}
+                    onChange={(e) => setIncludeGrades(e.target.checked)}
+                    className="h-4 w-4 accent-[#111214]"
+                  />
+                  Notas ({student.grades.length})
+                </label>
+                <label className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-medium text-[#111214] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeFitness}
+                    onChange={(e) => setIncludeFitness(e.target.checked)}
+                    className="h-4 w-4 accent-[#111214]"
+                  />
+                  Pruebas ({studentFitnessRecords.length})
+                </label>
+              </div>
+            </div>
+
+            {error && (
+              <div className="rounded-2xl bg-[#FCEEEC] px-3.5 py-2.5 text-xs font-medium text-[#B84A47]">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={creating}
+              onClick={() => void handleCreate()}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#111214] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#26282E] disabled:opacity-60"
+            >
+              {creating ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Link2 className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
+              )}
+              <span>{studentLinks.length > 0 ? 'Generar nuevo enlace actualizado' : 'Crear enlace privado de progreso'}</span>
+            </button>
+
+            {/* Quick Share Panel for latest link */}
+            {latestActiveUrl && (
+              <div className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-3.5 space-y-2.5">
+                <p className="text-[11px] font-semibold text-[#111214]">
+                  Enlace listo para compartir
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={latestActiveUrl}
+                    aria-label="URL del portal privado"
+                    className="flex-1 min-w-0 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-[11px] text-[#374151]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy(latestActiveUrl, 'latest')}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#111214] px-3 py-2 text-xs font-semibold text-white hover:bg-[#26282E] shrink-0 whitespace-nowrap"
+                  >
+                    {copiedToken === 'latest' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[#85E8A8]" aria-hidden="true" />
+                        Copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copiar
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {whatsappHref && (
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#22C55E] px-3.5 py-2 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                      Enviar por WhatsApp
+                    </a>
+                  )}
+                  <a
+                    href={latestActiveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-semibold text-[#111214] hover:border-[#111214] whitespace-nowrap"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    Abrir vista previa
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {/* Existing active links for this student */}
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                Enlaces activos de {student.name} ({studentLinks.length})
+              </p>
+              {loadingLinks ? (
+                <div className="flex items-center gap-2 py-3 text-xs text-[#6B7280]">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Cargando enlaces...
+                </div>
+              ) : studentLinks.length === 0 ? (
+                <p className="text-xs text-[#9CA3AF]">
+                  Aún no hay enlaces activos para este perfil.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {studentLinks.map((link) => {
+                    const url = buildFullUrl(link.token);
+                    return (
+                      <div
+                        key={link.token}
+                        className="flex items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono text-[11px] font-semibold text-[#111214] truncate">
+                            /progreso/{link.token.slice(0, 10)}…
+                          </p>
+                          <p className="text-[10px] text-[#6B7280] tabular-nums">
+                            Creado {link.createdAt.slice(0, 10)}
+                            {link.expiresAt ? ` · Válido hasta ${link.expiresAt.slice(0, 10)}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(url, link.token)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-white px-2.5 text-[11px] font-semibold text-[#111214] border border-[#E5E7EB]"
+                          >
+                            {copiedToken === link.token ? <Check className="h-3 w-3 text-[#16A34A]" /> : <Copy className="h-3 w-3" />}
+                            <span>{copiedToken === link.token ? 'Listo' : 'Copiar'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={revokingToken === link.token}
+                            onClick={() => void handleRevoke(link.token)}
+                            aria-label="Revocar enlace"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#FCEEEC] px-2.5 text-[11px] font-semibold text-[#B84A47] hover:brightness-95"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            <span>Revocar</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

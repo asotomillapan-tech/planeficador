@@ -245,10 +245,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Toolbar (Directly modeled after Image 3 Calendar Header) */}
+      {/* Top Toolbar */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         {/* Left: Day | Week | Month Segmented Toggle */}
-        <div className="inline-flex w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
+        <div className="grid grid-cols-3 sm:inline-flex sm:w-fit items-center rounded-2xl bg-[#F4F5F7] p-1">
           {(
             [
               ['day', 'Día'],
@@ -260,7 +260,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               key={key}
               type="button"
               onClick={() => setMode(key)}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+              className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                 mode === key
                   ? 'bg-[#111214] text-white shadow-xs'
                   : 'text-[#6B7280] hover:text-[#111214]'
@@ -272,43 +272,45 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
 
         {/* Center: < Range > Navigator */}
-        <div className="flex items-center gap-2.5 self-start md:self-auto">
-          <button
-            type="button"
-            aria-label="Periodo anterior"
-            onClick={() => shiftRange(-1)}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#ECEEF2] bg-white text-[#4B5563] hover:bg-[#F4F5F7] hover:text-[#111214]"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="min-w-[145px] text-center font-display text-sm font-semibold text-[#111214] tabular-nums">
-            {rangeTitle}
-          </span>
-          <button
-            type="button"
-            aria-label="Periodo siguiente"
-            onClick={() => shiftRange(1)}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#ECEEF2] bg-white text-[#4B5563] hover:bg-[#F4F5F7] hover:text-[#111214]"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+        <div className="flex w-full md:w-auto items-center justify-between md:justify-center gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Periodo anterior"
+              onClick={() => shiftRange(-1)}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#ECEEF2] bg-white text-[#4B5563] hover:bg-[#F4F5F7] hover:text-[#111214] shrink-0"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="min-w-[132px] text-center font-display text-sm font-semibold text-[#111214] tabular-nums">
+              {rangeTitle}
+            </span>
+            <button
+              type="button"
+              aria-label="Periodo siguiente"
+              onClick={() => shiftRange(1)}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#ECEEF2] bg-white text-[#4B5563] hover:bg-[#F4F5F7] hover:text-[#111214] shrink-0"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setSelectedDate(todayISO)}
-            className="rounded-xl bg-[#F4F5F7] px-3 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE]"
+            className="min-h-[40px] rounded-xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap shrink-0"
           >
             Hoy
           </button>
         </div>
 
         {/* Right: Classroom Dates Toggle + Solid Black "+ Crear evento" */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-xs font-medium text-[#4B5563]">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5">
+          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2 text-xs font-medium text-[#4B5563] whitespace-nowrap">
             <input
               type="checkbox"
               checked={useCalendarDates}
               onChange={(e) => onToggleCalendarDates(e.target.checked)}
-              className="h-3.5 w-3.5 rounded accent-[#111214]"
+              className="h-4 w-4 rounded accent-[#111214]"
             />
             <span>Horarios de aula</span>
           </label>

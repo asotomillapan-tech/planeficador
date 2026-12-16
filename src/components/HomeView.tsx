@@ -511,7 +511,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="hidden lg:flex rounded-[30px] bg-[#111214] p-6 sm:p-7 text-white lg:col-span-5 flex-col justify-between">
             <div className="space-y-2">
               <p className="font-mono text-[11px] font-semibold text-[#E8EE63]">
-                BETA CERRADA · Plus $2.490 · Entrenador $2.990 · Pro $4.990/mes
+                BETA CERRADA · Plus $2.990 · Entrenador $3.490 · Pro $5.490/mes · Pack 3 meses especial
               </p>
               <h3 className="font-display text-xl font-bold">
                 Elige el plan exacto para tu trabajo
@@ -607,7 +607,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <section className="lg:hidden rounded-[24px] bg-[#111214] p-4 text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="font-mono text-[10px] font-semibold text-[#E8EE63]">
-              BETA · Plus $2.490 · Coach $2.990 · Pro $4.990
+              BETA · Plus $2.990 · Entrenador $3.490 · Pro $5.490 · Pack 3m
             </p>
             <p className="mt-0.5 font-display text-sm font-bold truncate">
               Desbloquea notas, cancha o IA

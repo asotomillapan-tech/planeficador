@@ -8,6 +8,8 @@ export interface PlanCapabilities {
   regularPriceCLP: string | null;
   monthlyPriceAmountCLP: number;
   regularPriceAmountCLP: number;
+  promo3mPriceAmountCLP: number;
+  promo3mMonthlyEquivalentCLP: number;
   launchBadge: string | null;
   promoPeriodNote: string | null;
   monthlyPriceUSD: string;
@@ -26,17 +28,26 @@ export interface PlanCapabilities {
   canUseFitnessBattery: boolean;
   canUseCoverageMap: boolean;
   canImportRosterAndReports: boolean;
+  canUseFullExerciseBank: boolean;
+  canUseRubricGenerator: boolean;
+  canUsePortfolioStudio: boolean;
+  canUseClientBillingAndHealth: boolean;
+  canUseClientPortal: boolean;
+  maxClientPortals: number;
+  canUseMesocycleOverloadAlerts: boolean;
 }
 
 export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
   free: {
     tier: 'free',
     label: 'Base Gratis',
-    tagline: 'Esencial para planificar clases, buscar OA y compartir en comunidad',
+    tagline: 'Esencial para planificar clases, usar plantillas rápidas y compartir en comunidad',
     monthlyPriceCLP: '$0',
     regularPriceCLP: null,
     monthlyPriceAmountCLP: 0,
     regularPriceAmountCLP: 0,
+    promo3mPriceAmountCLP: 0,
+    promo3mMonthlyEquivalentCLP: 0,
     launchBadge: null,
     promoPeriodNote: null,
     monthlyPriceUSD: '$0 / mes',
@@ -55,18 +66,27 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseFitnessBattery: false,
     canUseCoverageMap: false,
     canImportRosterAndReports: true,
+    canUseFullExerciseBank: false,
+    canUseRubricGenerator: false,
+    canUsePortfolioStudio: false,
+    canUseClientBillingAndHealth: false,
+    canUseClientPortal: false,
+    maxClientPortals: 0,
+    canUseMesocycleOverloadAlerts: false,
   },
   plus: {
     tier: 'plus',
     label: 'Plus',
-    tagline: 'Gestión docente de aula, salas colaborativas y Asistente Pedagógico IA',
-    monthlyPriceCLP: '$2.490 / mes',
+    tagline: 'Gestión docente de aula, Rúbricas Analíticas PDF, Portafolio MBE e IA pedagógica',
+    monthlyPriceCLP: '$2.990 / mes',
     regularPriceCLP: '$4.990 / mes',
-    monthlyPriceAmountCLP: 2490,
+    monthlyPriceAmountCLP: 2990,
     regularPriceAmountCLP: 4990,
-    launchBadge: 'Beta · -50%',
-    promoPeriodNote: null,
-    monthlyPriceUSD: '~$2.5 USD / mes',
+    promo3mPriceAmountCLP: 6990,
+    promo3mMonthlyEquivalentCLP: 2330,
+    launchBadge: 'Beta · -40%',
+    promoPeriodNote: 'Pack 3 meses: $6.990 ($2.330/mes)',
+    monthlyPriceUSD: '~$3 USD / mes',
     targetAudience: 'Profesores de establecimiento y estudiantes avanzados',
     canUseFeed: true,
     canUsePlanner: true,
@@ -82,18 +102,27 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseFitnessBattery: false,
     canUseCoverageMap: false,
     canImportRosterAndReports: true,
+    canUseFullExerciseBank: true,
+    canUseRubricGenerator: true,
+    canUsePortfolioStudio: true,
+    canUseClientBillingAndHealth: false,
+    canUseClientPortal: false,
+    maxClientPortals: 0,
+    canUseMesocycleOverloadAlerts: false,
   },
   coach: {
     tier: 'coach',
     label: 'Entrenador',
-    tagline: 'Gestión de clientes, academias, Clase en Cancha y Pruebas Físicas (sin IA)',
-    monthlyPriceCLP: '$2.990 / mes',
+    tagline: 'Clientes, pagos, ficha IMC, carga RPE, Cancha y Portal de Progreso (sin IA)',
+    monthlyPriceCLP: '$3.490 / mes',
     regularPriceCLP: '$5.990 / mes',
-    monthlyPriceAmountCLP: 2990,
+    monthlyPriceAmountCLP: 3490,
     regularPriceAmountCLP: 5990,
-    launchBadge: 'Oferta 3 meses',
-    promoPeriodNote: '$2.990/mes los primeros 3 meses · luego $5.990/mes',
-    monthlyPriceUSD: '~$3 USD / mes',
+    promo3mPriceAmountCLP: 8970,
+    promo3mMonthlyEquivalentCLP: 2990,
+    launchBadge: 'Beta · -42%',
+    promoPeriodNote: 'Pack 3 meses: $8.970 ($2.990/mes)',
+    monthlyPriceUSD: '~$3.5 USD / mes',
     targetAudience: 'Entrenadores personales, clubes y academias deportivas',
     canUseFeed: true,
     canUsePlanner: true,
@@ -109,18 +138,27 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseFitnessBattery: true,
     canUseCoverageMap: false,
     canImportRosterAndReports: true,
+    canUseFullExerciseBank: true,
+    canUseRubricGenerator: false,
+    canUsePortfolioStudio: false,
+    canUseClientBillingAndHealth: true,
+    canUseClientPortal: true,
+    maxClientPortals: 30,
+    canUseMesocycleOverloadAlerts: false,
   },
   pro: {
     tier: 'pro',
     label: 'Pro',
-    tagline: 'Todo Plus + Todo Entrenador + IA ampliada y Mapa de Cobertura MINEDUC',
-    monthlyPriceCLP: '$4.990 / mes',
+    tagline: 'Todo Plus + Todo Entrenador + IA ampliada, Portales ilimitados y Cobertura MINEDUC',
+    monthlyPriceCLP: '$5.490 / mes',
     regularPriceCLP: '$9.990 / mes',
-    monthlyPriceAmountCLP: 4990,
+    monthlyPriceAmountCLP: 5490,
     regularPriceAmountCLP: 9990,
-    launchBadge: 'Beta · -50%',
-    promoPeriodNote: null,
-    monthlyPriceUSD: '~$5 USD / mes',
+    promo3mPriceAmountCLP: 12990,
+    promo3mMonthlyEquivalentCLP: 4330,
+    launchBadge: 'Beta · -45%',
+    promoPeriodNote: 'Pack 3 meses: $12.990 ($4.330/mes)',
+    monthlyPriceUSD: '~$5.5 USD / mes',
     targetAudience: 'Docentes + Entrenadores todo-en-uno y alto rendimiento',
     canUseFeed: true,
     canUsePlanner: true,
@@ -136,6 +174,13 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     canUseFitnessBattery: true,
     canUseCoverageMap: true,
     canImportRosterAndReports: true,
+    canUseFullExerciseBank: true,
+    canUseRubricGenerator: true,
+    canUsePortfolioStudio: true,
+    canUseClientBillingAndHealth: true,
+    canUseClientPortal: true,
+    maxClientPortals: 9999,
+    canUseMesocycleOverloadAlerts: true,
   },
 };
 

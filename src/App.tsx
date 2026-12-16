@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
@@ -239,6 +239,11 @@ const PublicProfilePage = lazy(() =>
 );
 const PublicCatalogPage = lazy(() =>
   import('./components/PublicCatalogPage').then((m) => ({ default: m.PublicCatalogPage }))
+);
+const PublicProgressPortalPage = lazy(() =>
+  import('./components/PublicProgressPortalPage').then((m) => ({
+    default: m.PublicProgressPortalPage,
+  }))
 );
 const CollaborativeView = lazy(() =>
   import('./components/CollaborativeView').then((m) => ({ default: m.CollaborativeView }))
@@ -2798,7 +2803,7 @@ export default function App() {
         setCourtModePlan(plan);
         return;
       }
-      pushToast('info', 'Modo Clase en Cancha es exclusivo del Plan PRO.');
+      pushToast('info', 'Modo Clase en Cancha está disponible en Plan Entrenador y PRO.');
       navigateToTab('pricing');
     },
     [authUser?.systemRole, caps.canUseLiveCourtMode, navigateToTab, pushToast]
@@ -3014,7 +3019,7 @@ export default function App() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 4, scale: 0.97 }}
                     transition={{ duration: 0.16, ease: ROUTE_EASE }}
-                    className="absolute right-0 mt-2 w-72 rounded-3xl border border-[#ECEEF2] bg-white p-3 shadow-[0_16px_44px_rgba(17,18,20,0.14)] z-50"
+                    className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] overflow-y-auto rounded-3xl border border-[#ECEEF2] bg-white p-3 shadow-[0_16px_44px_rgba(17,18,20,0.14)] z-50"
                   >
                     <div className="px-3 py-2">
                       <div className="flex items-center justify-between gap-2">
@@ -3065,7 +3070,7 @@ export default function App() {
                           title={
                             caps.canUseCoachMode
                               ? 'Activar modo Entrenador'
-                              : 'Requiere Plan PRO activo'
+                              : 'Requiere Plan Entrenador o PRO'
                           }
                           onClick={() => handleSetRoleMode('entrenador')}
                           className={`inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${
@@ -3930,6 +3935,10 @@ export default function App() {
         />
         <Route path={TERMS_ROUTE} element={<TermsOfServicePage />} />
         <Route
+          path="/progreso/:token"
+          element={<PublicProgressRoute onGoHome={() => navigate('/')} />}
+        />
+        <Route
           path={CATALOG_ROUTE}
           element={
             <PublicCatalogPage
@@ -4108,4 +4117,12 @@ export default function App() {
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </>
   );
+}
+
+function PublicProgressRoute({ onGoHome }: { onGoHome: () => void }) {
+  const { token } = useParams<{ token: string }>();
+  if (!token) {
+    return <Navigate to="/" replace />;
+  }
+  return <PublicProgressPortalPage token={token} onGoHome={onGoHome} />;
 }

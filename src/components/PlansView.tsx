@@ -77,14 +77,21 @@ const COMPARISON_ROWS: Array<{
     pro: 'Incluido',
   },
   {
-    feature: 'Diagnóstico Curricular Instantáneo y asistente de escritura',
-    free: 'Ilimitado',
-    plus: 'Ilimitado',
-    coach: 'Ilimitado',
-    pro: 'Ilimitado',
+    feature: 'Diagnóstico Curricular Instantáneo y Plantillas Rápidas por deporte/nivel',
+    free: 'Incluido',
+    plus: 'Incluido',
+    coach: 'Incluido',
+    pro: 'Incluido',
   },
   {
-    feature: 'Planificador en la nube (PDF horizontal y Excel)',
+    feature: 'Banco de Juegos y Ejercicios (filtros lluvia/espacio reducido + 1 clic)',
+    free: 'Básico (8 actividades)',
+    plus: 'Banco completo + filtros',
+    coach: 'Banco completo + filtros',
+    pro: 'Banco completo + filtros',
+  },
+  {
+    feature: 'Planificador en la nube (PDF horizontal MINEDUC y Excel)',
     free: 'Incluido',
     plus: 'Incluido + IA',
     coach: 'Sesiones deportivas',
@@ -112,6 +119,20 @@ const COMPARISON_ROWS: Array<{
     pro: 'Cursos + comparativa global',
   },
   {
+    feature: 'Generador de Rúbricas Analíticas MINEDUC editables + PDF',
+    free: 'No incluido',
+    plus: 'Incluido completo',
+    coach: 'No incluido',
+    pro: 'Incluido completo',
+  },
+  {
+    feature: 'Asistente de Portafolio / Evaluación Docente Chile (Módulo 1 MBE)',
+    free: 'No incluido',
+    plus: 'Guía y checklist MBE',
+    coach: 'No incluido',
+    pro: 'Estudio completo + IA',
+  },
+  {
     feature: 'Calendario con alertas, sesiones y recordatorios',
     free: 'No incluido',
     plus: 'Académico',
@@ -133,14 +154,28 @@ const COMPARISON_ROWS: Array<{
     pro: 'Cuota ampliada + Pulso Rápido',
   },
   {
-    feature: 'Modo Entrenador (RPE, cargas, registro de clientes y academias)',
+    feature: 'Control de Mensualidades/Pagos de clientes + Ficha Médica y IMC automático',
     free: 'No incluido',
     plus: 'No incluido',
     coach: 'Incluido completo',
     pro: 'Incluido completo',
   },
   {
-    feature: 'Modo Clase en Cancha (cronómetro bloques, Tabata con silbato y asistencia)',
+    feature: 'Mesociclos y Carga Semanal (sRPE = RPE × min) con alertas de sobrecarga',
+    free: 'No incluido',
+    plus: 'No incluido',
+    coach: 'Seguimiento semanal',
+    pro: 'Seguimiento + alertas >25%',
+  },
+  {
+    feature: 'Portal Privado de Progreso compartible + envío por WhatsApp',
+    free: 'No incluido',
+    plus: 'No incluido',
+    coach: 'Hasta 30 portales',
+    pro: 'Ilimitados + marca propia',
+  },
+  {
+    feature: 'Modo Clase en Cancha (cronómetro, Tabata con silbato y asistencia)',
     free: 'No incluido',
     plus: 'No incluido',
     coach: 'Incluido completo',
@@ -421,8 +456,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
       surface: 'border border-[#ECEEF2] bg-white text-[#111214]',
       bullets: [
         'Planificador en la nube con PDF horizontal MINEDUC y Excel',
-        'Diagnóstico Curricular Instantáneo y asistente de escritura',
-        'Importación masiva Excel/CSV e Informes PDF individuales',
+        'Plantillas Rápidas por deporte/nivel + Banco de Juegos básico (8 actividades)',
+        'Diagnóstico Curricular Instantáneo e Informes PDF individuales',
         'Feed público, comunidad, perfil público y Buscador de OA',
       ],
     },
@@ -430,33 +465,33 @@ export const PlansView: React.FC<PlansViewProps> = ({
       tier: 'plus',
       surface: 'bg-[#9884F4] text-white',
       bullets: [
-        'Todo lo de Base Gratis',
-        'Libro de notas 1,0–7,0, horarios e indicadores automáticos',
-        'Calendario académico con recordatorios',
+        'Todo lo de Base Gratis + Banco de Juegos completo con filtros lluvia/espacio',
+        'Generador de Rúbricas Analíticas MINEDUC (4 niveles) exportables a PDF',
+        'Asistente de Portafolio / Evaluación Docente Chile (Módulo 1 MBE)',
+        'Libro de notas 1,0–7,0, calendario y Salas colaborativas en vivo',
         'Asistente Pedagógico IA: Revisar, Sugerir y Corregir',
-        'Salas colaborativas en vivo con chat y versiones',
       ],
     },
     {
       tier: 'coach',
       surface: 'bg-[#E8EE63] text-[#111214]',
       bullets: [
-        'Modo Entrenador completo (clientes, academias y carga RPE)',
-        'Modo Clase en Cancha (cronómetro, Tabata con silbato y asistencia)',
-        'Batería de Pruebas Físicas en terreno y seguimiento de evolución',
-        'Calendario deportivo, importación Excel e informes PDF por alumno',
-        'Sin funciones de IA escolar (pensado para entrenadores independientes)',
+        'Control de Mensualidades/Pagos + Ficha Médica y IMC automático',
+        'Mesociclos y Carga Semanal (sRPE) + Banco de Juegos completo',
+        'Portal Privado de Progreso (30 enlaces) + compartir por WhatsApp',
+        'Modo Clase en Cancha (cronómetro, Tabata con silbato) y Pruebas Físicas',
+        'Sin IA escolar · Pack 3 meses a $2.990/mes ($8.970 total)',
       ],
     },
     {
       tier: 'pro',
       surface: 'bg-[#111214] text-white',
       bullets: [
-        'Todo lo de Plan Plus + Todo lo de Plan Entrenador',
-        'Cuota IA ampliada (x3) + Pulso Pedagógico Rápido',
+        'Todo lo de Plan Plus + Todo lo de Plan Entrenador sin límites',
+        'Portafolio Evaluación Docente completo con revisión IA + Cuota IA x3',
+        'Alertas automáticas de sobrecarga sRPE (>25%) y Portales ilimitados con marca',
         'Mapa Automático de Cobertura Curricular MINEDUC por nivel y eje',
-        'Libro de notas + comparativa global de cursos y planteles',
-        'Soporte prioritario durante toda la Beta cerrada',
+        'Soporte prioritario y precio congelado durante toda la Beta cerrada',
       ],
     },
   ];
@@ -472,15 +507,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
         });
       })()
     : null;
-  const isAnnual = billingCycle === 'annual';
+  const isQuarterly3m = billingCycle === 'quarterly_3m';
 
   return (
     <div className="space-y-8" data-testid="plans-view">
       {/* Header & Active Role Selector */}
-      <section className="flex flex-col gap-4 rounded-[30px] bg-[#F6F7F9] p-6 lg:flex-row lg:items-center lg:justify-between">
+      <section className="flex flex-col gap-4 rounded-[30px] bg-[#F6F7F9] p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1.5">
           <p className="font-mono text-xs text-[#503BB0] font-semibold">
-            BETA CERRADA · Plus $2.490 · Entrenador $2.990 (3 meses) · Pro $4.990 / mes
+            DESCUENTO BETA CERRADA · Mensual o Pack especial 3 meses en todos los planes
           </p>
           <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111214]">
             Tu plan actual: {PLAN_CATALOG[currentTier].label}
@@ -605,7 +640,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               type="button"
               data-testid="activate-personalized-coach-offer"
               onClick={() => {
-                setBillingCycle('monthly');
+                setBillingCycle('quarterly_3m');
                 if (personalizedOffer.targetTier) {
                   openCheckoutForTier(personalizedOffer.targetTier);
                 }
@@ -643,43 +678,43 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </div>
       )}
 
-      {/* Billing Cycle Toggle (Monthly vs Annual 2 months free) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Billing Cycle Toggle (Mensual Beta vs Pack Especial 3 Meses) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div
-          className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] p-1"
+          className="inline-flex w-full sm:w-fit items-center gap-1 rounded-full bg-[#F4F5F7] p-1"
           role="group"
-          aria-label="Frecuencia de facturación"
+          aria-label="Modalidad de cobro"
         >
           <button
             type="button"
             data-testid="billing-cycle-monthly"
             onClick={() => setBillingCycle('monthly')}
-            className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`flex-1 sm:flex-none min-h-[40px] rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               billingCycle === 'monthly'
                 ? 'bg-[#111214] text-white'
                 : 'text-[#525866] hover:text-[#111214]'
             }`}
           >
-            Mensual
+            Mensual · Beta
           </button>
           <button
             type="button"
-            data-testid="billing-cycle-annual"
-            onClick={() => setBillingCycle('annual')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-              billingCycle === 'annual'
+            data-testid="billing-cycle-3m"
+            onClick={() => setBillingCycle('quarterly_3m')}
+            className={`flex-1 sm:flex-none inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              billingCycle === 'quarterly_3m'
                 ? 'bg-[#111214] text-[#E8EE63]'
                 : 'text-[#525866] hover:text-[#111214]'
             }`}
           >
-            <span>Anual</span>
-            <span className="font-mono text-[10px] opacity-90">· 2 meses gratis</span>
+            <span>Pack 3 meses</span>
+            <span className="font-mono text-[10px] opacity-90">· Valor especial</span>
           </button>
         </div>
         <p className="text-xs text-[#6B7280]">
-          {isAnnual
-            ? 'Plan anual: pagas 10 meses y disfrutas los 12 meses completos.'
-            : 'Precios especiales de lanzamiento en pesos chilenos (CLP).'}
+          {isQuarterly3m
+            ? 'Pack especial 3 meses: ahorro extra sobre el descuento Beta en todos los planes (CLP).'
+            : 'Todos los planes tienen cobro mensual con descuento Beta cerrada (CLP).'}
         </p>
       </div>
 
@@ -763,10 +798,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                           : 'text-white'
                       }`}
                     >
-                      {isAnnual
-                        ? 'Anual · 2 meses gratis'
-                        : card.tier === 'coach'
-                        ? '3 meses · -50%'
+                      {isQuarterly3m
+                        ? 'Pack 3 meses · Especial'
                         : activeDiscount?.discountPercent
                         ? `Beta + -${activeDiscount.discountPercent}%`
                         : `Beta · -${quote.launchDiscountPercent}%`}
@@ -788,17 +821,17 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
                 <div className="mt-5 space-y-1">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="font-display text-[28px] font-bold tabular-nums leading-tight">
+                    <span className="font-display text-[26px] sm:text-[28px] font-bold tabular-nums leading-tight">
                       {quote
-                        ? isAnnual
-                          ? `${formatExactCLP(quote.finalAmountCLP)} / año`
+                        ? isQuarterly3m
+                          ? `${formatExactCLP(quote.finalAmountCLP)} / 3 meses`
                           : formatCLP(quote.finalAmountCLP)
                         : info.monthlyPriceCLP}
                     </span>
                     {info.regularPriceCLP && quote && (
                       <span className="font-mono text-xs line-through opacity-65 tabular-nums">
-                        {isAnnual
-                          ? `${formatExactCLP(quote.launchMonthlyCLP * 12)} / año`
+                        {isQuarterly3m
+                          ? `${formatExactCLP(quote.launchMonthlyCLP * 3)}`
                           : activeDiscount?.discountPercent
                           ? formatExactCLP(info.monthlyPriceAmountCLP)
                           : info.regularPriceCLP}
@@ -815,13 +848,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     }`}
                   >
                     {isPaid && quote
-                      ? isAnnual
-                        ? `Equivale a ${formatExactCLP(quote.effectiveMonthlyCLP)} / mes · Ahorras ${formatExactCLP(quote.annualSavingsCLP)} al año`
-                        : card.tier === 'coach'
-                        ? `Primeros 3 meses (regular ${info.regularPriceCLP})`
+                      ? isQuarterly3m
+                        ? `Equivale a ${formatExactCLP(quote.effectiveMonthlyCLP)} / mes · Ahorras ${formatExactCLP(quote.pack3mSavingsCLP)} extra`
                         : activeDiscount?.discountPercent
                         ? `Cobro mensual · Código ${activeDiscount.code} (regular ${info.regularPriceCLP})`
-                        : `Cobro mensual Beta (regular ${info.regularPriceCLP})`
+                        : `Descuento Beta mensual (regular ${info.regularPriceCLP}) · 3 meses por ${formatExactCLP(info.promo3mPriceAmountCLP)}`
                       : info.monthlyPriceUSD}
                   </p>
                 </div>
@@ -890,7 +921,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
                       Suscribirme · {formatExactCLP(quote?.finalAmountCLP ?? info.monthlyPriceAmountCLP)}{' '}
-                      {isAnnual ? '/ año' : '/ mes'}
+                      {isQuarterly3m ? '/ 3 meses' : '/ mes'}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1073,15 +1104,24 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </td>
                       <td className="py-3.5 px-4 text-[#525866]">
                         {order.provider === 'mercadopago'
-                          ? order.billingMonths >= 12
+                          ? order.billingMonths === 3
+                            ? 'Mercado Pago · Pack 3 meses'
+                            : order.billingMonths >= 12
                             ? 'Mercado Pago · Anual'
                             : 'Mercado Pago · Mensual'
+                          : order.billingMonths === 3
+                          ? 'Transferencia · Pack 3 meses'
                           : order.billingMonths >= 12
                           ? 'Transferencia · Anual'
                           : 'Transferencia · Mensual'}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-[#111214] tabular-nums">
-                        {formatExactCLP(order.finalAmountCLP)} {order.billingMonths >= 12 ? '/ año' : '/ mes'}
+                        {formatExactCLP(order.finalAmountCLP)}{' '}
+                        {order.billingMonths === 3
+                          ? '/ 3m'
+                          : order.billingMonths >= 12
+                          ? '/ año'
+                          : '/ mes'}
                       </td>
                       <td className={`py-3.5 px-4 font-semibold ${statusMeta.className}`}>
                         {statusMeta.label}
@@ -1125,14 +1165,19 @@ export const PlansView: React.FC<PlansViewProps> = ({
         aria-label="Comparativa detallada de planes"
         className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] px-6 py-4">
-          <h3 className="font-display text-base font-bold text-[#111214]">
-            Qué incluye cada cuenta
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] px-5 sm:px-6 py-4">
+          <div>
+            <h3 className="font-display text-base font-bold text-[#111214]">
+              Qué incluye cada cuenta
+            </h3>
+            <p className="text-[11px] text-[#6B7280] sm:hidden">
+              Desliza horizontalmente para comparar los 4 planes
+            </p>
+          </div>
           <button
             type="button"
             onClick={onGoToPlanner}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Ir al Planificador</span>
@@ -1140,20 +1185,30 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead>
               <tr className="bg-[#F6F7F9] text-[#525866]">
-                <th className="py-3.5 pl-6 pr-4 font-semibold">Funcionalidad</th>
-                <th className="py-3.5 px-4 font-semibold">Base Gratis ($0)</th>
-                <th className="py-3.5 px-4 font-semibold text-[#503BB0]">Plus ($2.490)</th>
-                <th className="py-3.5 px-4 font-semibold text-[#5C5E12]">Entrenador ($2.990)</th>
-                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#111214]">Pro ($4.990)</th>
+                <th className="sticky left-0 z-10 bg-[#F6F7F9] py-3.5 pl-5 sm:pl-6 pr-4 font-semibold shadow-[2px_0_6px_rgba(17,18,20,0.04)]">
+                  Funcionalidad
+                </th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Base Gratis ($0)</th>
+                <th className="py-3.5 px-4 font-semibold text-[#503BB0] whitespace-nowrap">
+                  Plus ({isQuarterly3m ? '$6.990/3m' : '$2.990/m'})
+                </th>
+                <th className="py-3.5 px-4 font-semibold text-[#5C5E12] whitespace-nowrap">
+                  Entrenador ({isQuarterly3m ? '$8.970/3m' : '$3.490/m'})
+                </th>
+                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#111214] whitespace-nowrap">
+                  Pro ({isQuarterly3m ? '$12.990/3m' : '$5.490/m'})
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F2F5]">
               {COMPARISON_ROWS.map((row) => (
-                <tr key={row.feature} className="hover:bg-[#FAFAFB]">
-                  <td className="py-3.5 pl-6 pr-4 font-medium text-[#111214]">{row.feature}</td>
+                <tr key={row.feature} className="group hover:bg-[#FAFAFB]">
+                  <td className="sticky left-0 z-10 max-w-[220px] sm:max-w-none bg-white group-hover:bg-[#FAFAFB] py-3.5 pl-5 sm:pl-6 pr-4 font-medium text-[#111214] shadow-[2px_0_6px_rgba(17,18,20,0.04)]">
+                    {row.feature}
+                  </td>
                   <td className="py-3.5 px-4 text-[#6B7280]">
                     {row.free === 'No incluido' ? (
                       <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
@@ -1220,10 +1275,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
             >
               <div>
                 <p className="font-mono text-[11px] opacity-80">
-                  {isAnnual
-                    ? 'Suscripción anual · 2 meses gratis incluidos'
-                    : checkoutTier === 'coach'
-                    ? 'Oferta Beta Entrenador · $2.990/mes durante tus primeros 3 meses'
+                  {isQuarterly3m
+                    ? 'Pack especial 3 meses · Descuento adicional sobre Beta'
                     : 'Suscripción mensual automática · Valor Beta cerrada'}
                 </p>
                 <h3 id="checkout-modal-title" className="mt-1 font-display text-xl font-bold">
@@ -1233,7 +1286,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     : checkoutTier === 'coach'
                     ? 'ENTRENADOR'
                     : 'PLUS'}{' '}
-                  ({isAnnual ? 'Anual' : 'Mensual'})
+                  ({isQuarterly3m ? 'Pack 3 meses' : 'Mensual'})
                 </h3>
               </div>
               <button
@@ -1241,32 +1294,58 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 disabled={submittingPayment}
                 aria-label="Cerrar ventana de pago"
                 onClick={() => setCheckoutTier(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-black/15 hover:bg-black/25 transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-black/15 hover:bg-black/25 transition-colors"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+              {/* Quick switch between Monthly & 3-month pack inside checkout */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F5F7] p-1">
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('monthly')}
+                  className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    !isQuarterly3m
+                      ? 'bg-white text-[#111214] shadow-xs'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  Mensual Beta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('quarterly_3m')}
+                  className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    isQuarterly3m
+                      ? 'bg-[#111214] text-[#E8EE63]'
+                      : 'text-[#525866] hover:text-[#111214]'
+                  }`}
+                >
+                  Pack 3 meses especial
+                </button>
+              </div>
+
               {/* Price Breakdown */}
               <div className="space-y-2 border-b border-[#F1F2F5] pb-4 text-xs">
                 <div className="flex items-center justify-between text-[#525866]">
-                  <span>{isAnnual ? '12 meses a tarifa de lanzamiento' : 'Precio regular mensual'}</span>
+                  <span>{isQuarterly3m ? '3 meses a tarifa Beta mensual' : 'Precio regular mensual'}</span>
                   <span className="font-mono line-through tabular-nums">
-                    {isAnnual
-                      ? `${formatExactCLP(activeModalQuote.launchMonthlyCLP * 12)} CLP`
+                    {isQuarterly3m
+                      ? `${formatExactCLP(activeModalQuote.launchMonthlyCLP * 3)} CLP`
                       : `${formatExactCLP(activeModalQuote.regularMonthlyCLP)} CLP / mes`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[#111214]">
                   <span>
-                    {isAnnual
-                      ? 'Descuento Plan Anual (2 meses gratis)'
-                      : `Valor especial de lanzamiento (-${activeModalQuote.launchDiscountPercent}%)`}
+                    {isQuarterly3m
+                      ? 'Ahorro Pack Especial 3 meses'
+                      : `Descuento Beta cerrada (-${activeModalQuote.launchDiscountPercent}%)`}
                   </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    {isAnnual
-                      ? `-${formatExactCLP(activeModalQuote.annualSavingsCLP)} CLP`
+                    {isQuarterly3m
+                      ? `-${formatExactCLP(activeModalQuote.pack3mSavingsCLP)} CLP`
                       : `${formatExactCLP(activeModalQuote.launchMonthlyCLP)} CLP / mes`}
                   </span>
                 </div>
@@ -1276,23 +1355,18 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       Descuento código {activeModalQuote.promoDiscountCode} (-{activeModalQuote.promoDiscountPercent}%)
                     </span>
                     <span className="font-mono tabular-nums">
-                      -{formatExactCLP(
-                        (isAnnual
-                          ? activeModalQuote.launchMonthlyCLP * 10
-                          : activeModalQuote.launchMonthlyCLP) - activeModalQuote.finalAmountCLP
-                      )}{' '}
-                      CLP
+                      -{formatExactCLP(activeModalQuote.basePeriodCLP - activeModalQuote.finalAmountCLP)} CLP
                     </span>
                   </div>
                 )}
                 <div className="flex items-baseline justify-between pt-2 border-t border-[#F1F2F5]">
                   <div>
                     <span className="font-display text-sm font-bold text-[#111214]">
-                      {isAnnual ? 'Cobro anual' : 'Cobro mensual'}
+                      {isQuarterly3m ? 'Total Pack 3 meses' : 'Cobro mensual'}
                     </span>
                     <p className="text-[11px] text-[#6B7280]">
-                      {isAnnual
-                        ? `12 meses de acceso · Equivale a ${formatExactCLP(activeModalQuote.effectiveMonthlyCLP)} / mes`
+                      {isQuarterly3m
+                        ? `3 meses de acceso · Equivale a ${formatExactCLP(activeModalQuote.effectiveMonthlyCLP)} / mes`
                         : 'Renovación cada 1 mes · Cancelable cuando quieras'}
                     </p>
                   </div>
@@ -1300,7 +1374,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     data-testid="checkout-final-amount"
                     className="font-display text-2xl font-bold text-[#111214] tabular-nums"
                   >
-                    {formatExactCLP(activeModalQuote.finalAmountCLP)} {isAnnual ? '/ año' : '/ mes'}
+                    {formatExactCLP(activeModalQuote.finalAmountCLP)} {isQuarterly3m ? '/ 3m' : '/ mes'}
                   </span>
                 </div>
               </div>
@@ -1321,7 +1395,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   }`}
                 >
                   <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isAnnual ? 'Mercado Pago anual' : 'Mercado Pago mensual'}</span>
+                  <span>{isQuarterly3m ? 'Mercado Pago 3m' : 'Mercado Pago'}</span>
                 </button>
                 <button
                   type="button"
@@ -1337,7 +1411,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   }`}
                 >
                   <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isAnnual ? 'Transferencia (1 año)' : 'Transferencia (1 mes)'}</span>
+                  <span>{isQuarterly3m ? 'Transferencia (3m)' : 'Transferencia (1m)'}</span>
                 </button>
               </div>
 
@@ -1353,9 +1427,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
               {checkoutMethod === 'mercadopago' ? (
                 <div className="space-y-4">
                   <p className="text-xs leading-relaxed text-[#525866]">
-                    Autoriza el cobro {isAnnual ? 'anual automático' : 'mensual automático'} de{' '}
+                    Autoriza el cobro {isQuarterly3m ? 'cada 3 meses' : 'mensual automático'} de{' '}
                     <strong className="text-[#111214]">
-                      {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP {isAnnual ? '/ año' : '/ mes'}
+                      {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP {isQuarterly3m ? '/ 3 meses' : '/ mes'}
                     </strong>{' '}
                     en Mercado Pago Chile. Al aprobarse, tu plan se activa de inmediato y podrás cancelar la renovación en cualquier momento desde esta pantalla.
                   </p>
@@ -1394,7 +1468,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       )}
                       <span>
                         Suscribirme · {formatExactCLP(activeModalQuote.finalAmountCLP)}{' '}
-                        {isAnnual ? '/ año' : '/ mes'} en Mercado Pago
+                        {isQuarterly3m ? '/ 3 meses' : '/ mes'} en Mercado Pago
                       </span>
                     </button>
                   )}
@@ -1403,8 +1477,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <form onSubmit={(e) => void handleBankTransferSubmit(e)} className="space-y-4">
                   <div className="rounded-2xl bg-[#F6F7F9] p-4 space-y-1.5 text-xs text-[#525866]">
                     <p className="font-semibold text-[#111214]">
-                      {isAnnual
-                        ? 'Activación anual (12 meses) mediante transferencia bancaria'
+                      {isQuarterly3m
+                        ? 'Activación Pack Especial (3 meses) mediante transferencia bancaria'
                         : 'Activación mensual (30 días) mediante transferencia bancaria'}
                     </p>
                     {paymentConfig?.bankInstructions ? (
@@ -1413,12 +1487,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </p>
                     ) : (
                       <p className="leading-relaxed">
-                        Registra tu transferencia {isAnnual ? 'anual' : 'mensual'} por{' '}
+                        Registra tu transferencia {isQuarterly3m ? 'por 3 meses' : 'mensual'} por{' '}
                         <strong className="text-[#111214]">
                           {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP
                         </strong>
                         . Administración validará el comprobante y activará tu plan por{' '}
-                        {isAnnual ? '12 meses completos' : '1 mes completo'}.
+                        {isQuarterly3m ? '3 meses completos' : '1 mes completo'}.
                       </p>
                     )}
                   </div>
@@ -1454,7 +1528,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       <Check className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
                     )}
                     <span>
-                      Registrar solicitud {isAnnual ? 'anual' : 'mensual'} ({formatExactCLP(activeModalQuote.finalAmountCLP)} CLP)
+                      Registrar solicitud {isQuarterly3m ? '3 meses' : 'mensual'} ({formatExactCLP(activeModalQuote.finalAmountCLP)} CLP)
                     </span>
                   </button>
                 </form>

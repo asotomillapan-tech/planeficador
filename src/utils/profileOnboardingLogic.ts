@@ -201,21 +201,21 @@ export function getPersonalizedOfferCopy(offer: PersonalizedOfferCode): {
   if (offer === 'coach_3m_2990') {
     return {
       badge: 'Oferta personalizada Beta · Entrenador',
-      title: 'Plan Entrenador: $2.990 / mes por tus primeros 3 meses',
+      title: 'Pack 3 meses Plan Entrenador: $8.970 ($2.990 / mes)',
       description:
-        'Pensado para gestionar clientes y academias deportivas con Modo Cancha, cronómetro Tabata, asistencia y Pruebas Físicas, sin pagar por herramientas de aula escolar ni IA.',
-      priceHighlight: '$2.990/mes × 3 meses (luego $5.990/mes)',
-      ctaLabel: 'Ver Plan Entrenador',
+        'Gestiona clientes, pagos, ficha física IMC, carga semanal RPE, Modo Cancha, Pruebas Físicas y Portal de Progreso por WhatsApp, sin pagar por IA escolar.',
+      priceHighlight: '$8.970 por 3 meses ($2.990/mes) · Mensual Beta $3.490/mes',
+      ctaLabel: 'Activar Pack 3 meses',
       targetTier: 'coach',
     };
   }
   if (offer === 'student_beta') {
     return {
       badge: 'Experiencia Beta · Estudiante',
-      title: 'Tu cuenta Base Gratis ya incluye Guía Pedagógica paso a paso',
+      title: 'Tu cuenta Base Gratis incluye Guía Pedagógica y Plantillas Rápidas',
       description:
-        'Planifica tus prácticas con los OA oficiales del MINEDUC, descarga PDFs horizontales y accede a Plan Plus desde $2.490/mes cuando necesites cursos e IA.',
-      priceHighlight: 'Gratis para empezar · Plus $2.490/mes',
+        'Planifica tus prácticas con los OA oficiales del MINEDUC, descarga PDFs horizontales y pasa a Plan Plus desde $2.990/mes (o Pack 3 meses $6.990) cuando necesites rúbricas, cursos e IA.',
+      priceHighlight: 'Gratis para empezar · Plus $2.990/mes o $6.990 × 3 meses',
       ctaLabel: 'Ver planes Beta',
       targetTier: 'plus',
     };
@@ -223,10 +223,10 @@ export function getPersonalizedOfferCopy(offer: PersonalizedOfferCode): {
   if (offer === 'teacher_plus') {
     return {
       badge: 'Recomendado Beta · Docente',
-      title: 'Gestiona tus cursos, notas y planificaciones con IA',
+      title: 'Gestiona tus cursos, Rúbricas PDF, Portafolio MBE y planificaciones con IA',
       description:
-        'Con Plan Plus ($2.490/mes) desbloqueas libro de notas 1,0–7,0, calendario, salas colaborativas y Asistente IA; o pasa a Pro ($4.990/mes) para sumar Clase en Cancha y Cobertura OA.',
-      priceHighlight: 'Plus $2.490/mes · Pro $4.990/mes',
+        'Con Plan Plus ($2.990/mes o $6.990 por 3 meses) desbloqueas libro de notas 1,0–7,0, Rúbricas Analíticas, Portafolio Docente, salas en vivo e IA; o elige Pro ($5.490/mes o $12.990 × 3 meses) para tenerlo todo.',
+      priceHighlight: 'Plus $2.990/mes · Pro $5.490/mes (Packs 3 meses disponibles)',
       ctaLabel: 'Explorar planes',
       targetTier: 'plus',
     };
