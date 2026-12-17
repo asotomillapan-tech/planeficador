@@ -13,10 +13,12 @@ import {
   HeartPulse,
   Lock,
   Plus,
+  Search,
   Share2,
   Trash2,
   Upload,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { EDUCATION_LEVELS } from '../data/curriculum';
 import {
@@ -112,6 +114,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   const [studentName, setStudentName] = useState('');
   const [studentIdCode, setStudentIdCode] = useState('');
   const [studentNotes, setStudentNotes] = useState('');
+  const [studentQuery, setStudentQuery] = useState('');
+  const [studentFilter, setStudentFilter] = useState<'all' | 'low' | 'ungraded'>('all');
 
   // Add Grade inline state
   const [gradeStudentId, setGradeStudentId] = useState<string | null>(null);
@@ -293,6 +297,23 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     [activeCourse]
   );
   const crossBenchmarks = useMemo(() => computeCrossCourseBenchmarks(courses), [courses]);
+
+  const filteredStudents = useMemo(() => {
+    if (!activeCourse) return [];
+    const norm = studentQuery.trim().toLowerCase();
+    return activeCourse.students.filter((st) => {
+      if (norm) {
+        const hay = `${st.name} ${st.identifier} ${st.notes}`.toLowerCase();
+        if (!hay.includes(norm)) return false;
+      }
+      if (studentFilter === 'ungraded') return st.grades.length === 0;
+      if (studentFilter === 'low') {
+        const avg = calculateStudentAverage(st.grades);
+        return avg !== null && avg < 4.0;
+      }
+      return true;
+    });
+  }, [activeCourse, studentQuery, studentFilter]);
 
   return (
     <div className="space-y-6">
@@ -558,23 +579,255 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             </div>
           </div>
 
-          {/* TAB 1: GRADES TABLE (Direct match to Reference Image 4 "Grades") */}
+          {/* TAB 1: GRADES TABLE (Desktop table + Mobile cards + live search) */}
           {innerTab === 'students' && (
             <div className="space-y-4">
-              {/* Clean Full-Width Table with Color-Coded Horizontal Grade Chips */}
-              <div className="overflow-hidden rounded-[26px] border border-[#ECEEF2] bg-white">
+              {/* Live Student / Athlete Search & Quick Filters */}
+              {activeCourse.students.length > 0 && (
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="relative flex-1 max-w-md">
+                    <Search
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={studentQuery}
+                      onChange={(e) => setStudentQuery(e.target.value)}
+                      placeholder={
+                        isCoachMode
+                          ? 'Buscar atleta por nombre, RUT o nota...'
+                          : 'Buscar estudiante por nombre, código o nota...'
+                      }
+                      aria-label="Buscar en la nómina"
+                      className="w-full rounded-2xl border border-[#E5E7EB] bg-white py-2.5 pl-10 pr-9 text-xs text-[#111214] focus:border-[#111214]"
+                    />
+                    {studentQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setStudentQuery('')}
+                        aria-label="Limpiar búsqueda de nómina"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#6B7280] hover:text-[#111214]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {(
+                      [
+                        ['all', `Todos (${activeCourse.students.length})`],
+                        ['low', 'Bajo 4,0'],
+                        ['ungraded', 'Sin notas'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setStudentFilter(key)}
+                        className={`min-h-[34px] shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                          studentFilter === key
+                            ? 'bg-[#111214] text-white'
+                            : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE] hover:text-[#111214]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Mobile-Friendly Roster Cards (< md) */}
+              <div className="space-y-2.5 md:hidden">
+                {filteredStudents.length === 0 ? (
+                  <div className="rounded-[24px] border border-dashed border-[#E5E7EB] bg-[#F6F7F9] p-6 text-center text-xs text-[#6B7280]">
+                    {activeCourse.students.length === 0
+                      ? 'Agrega tu primer estudiante o importa una nómina Excel/CSV.'
+                      : 'No hay coincidencias con este filtro.'}
+                  </div>
+                ) : (
+                  filteredStudents.map((st) => {
+                    const avg = calculateStudentAverage(st.grades);
+                    const isAddingHere = gradeStudentId === st.id;
+                    return (
+                      <article
+                        key={st.id}
+                        className="rounded-[22px] border border-[#ECEEF2] bg-white p-4 space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-display text-sm font-bold text-[#111214] truncate">
+                              {st.name}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#6B7280] tabular-nums">
+                              <span className="font-mono">{st.identifier}</span> · Asist.{' '}
+                              {st.attendancePct}%
+                            </p>
+                          </div>
+                          {avg !== null ? (
+                            <span
+                              className={`inline-flex h-8 min-w-[44px] shrink-0 items-center justify-center rounded-lg px-2.5 font-mono text-xs font-bold tabular-nums ${getGradeChipClasses(
+                                avg
+                              )}`}
+                            >
+                              {formatChileanGrade(avg)}
+                            </span>
+                          ) : (
+                            <span className="rounded-lg bg-[#F4F5F7] px-2.5 py-1 font-mono text-[11px] text-[#6B7280]">
+                              S/N
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {st.grades.length === 0 ? (
+                            <span className="text-xs text-[#9CA3AF]">Sin notas aún</span>
+                          ) : (
+                            st.grades.map((g) => (
+                              <span
+                                key={g.id}
+                                title={`${g.title} (${g.category}) · ${g.date}`}
+                                className={`inline-flex h-7 min-w-[34px] items-center justify-center rounded-lg px-2 font-mono text-xs font-semibold tabular-nums ${getGradeChipClasses(
+                                  g.score
+                                )}`}
+                              >
+                                {formatChileanGrade(g.score)}
+                              </span>
+                            ))
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#F1F2F5] pt-2.5">
+                          {caps.canUseCoursesAndGrades ? (
+                            <button
+                              type="button"
+                              onClick={() => setGradeStudentId(isAddingHere ? null : st.id)}
+                              className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white"
+                            >
+                              + Nota
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onOpenPricing?.()}
+                              className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-xs font-semibold text-[#525866]"
+                            >
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                              Libro Plus
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setPortalStudent(st)}
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#FAFBFD] px-3 py-1.5 text-xs font-semibold text-[#111214]"
+                          >
+                            <Share2 className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
+                            Portal
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleExportStudentReport(st)}
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#111214]"
+                          >
+                            <FileText className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+                            PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveStudent(st.id)}
+                            className="ml-auto px-2 py-1 text-xs font-medium text-[#9CA3AF] hover:text-[#B84A47]"
+                          >
+                            Quitar
+                          </button>
+                        </div>
+
+                        {isAddingHere && (
+                          <form
+                            onSubmit={handleAddGrade}
+                            className="space-y-2 rounded-2xl bg-[#F6F7F9] p-3"
+                          >
+                            <input
+                              type="text"
+                              required
+                              value={gradeTitle}
+                              onChange={(e) => setGradeTitle(e.target.value)}
+                              placeholder="Evaluación (ej. Test de Navette)"
+                              className="w-full rounded-xl bg-white px-3 py-2 text-xs text-[#111214]"
+                            />
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={gradeCategory}
+                                onChange={(e) =>
+                                  setGradeCategory(e.target.value as GradeEntry['category'])
+                                }
+                                className="flex-1 rounded-xl bg-white px-2.5 py-2 text-xs text-[#111214]"
+                              >
+                                <option value="Práctica">Práctica</option>
+                                <option value="Test Físico">Test Físico</option>
+                                <option value="Actitudinal">Actitudinal</option>
+                                <option value="Teórica">Teórica</option>
+                              </select>
+                              <input
+                                type="number"
+                                min={1.0}
+                                max={7.0}
+                                step={0.1}
+                                required
+                                value={gradeScore}
+                                onChange={(e) => setGradeScore(e.target.value)}
+                                className="w-20 rounded-xl bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#111214]"
+                              />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setGradeStudentId(null)}
+                                className="px-3 py-1.5 text-xs text-[#6B7280]"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="submit"
+                                className="rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-white"
+                              >
+                                Guardar nota
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Clean Full-Width Desktop Table (md+) */}
+              <div className="hidden md:block overflow-hidden rounded-[26px] border border-[#ECEEF2] bg-white">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-[#F6F7F9] text-[#6B7280]">
-                        <th className="py-3.5 pl-5 pr-3 font-medium">Estudiante</th>
+                        <th className="py-3.5 pl-5 pr-3 font-medium">
+                          {isCoachMode ? 'Atleta' : 'Estudiante'}
+                        </th>
                         <th className="py-3.5 px-3 font-medium">Calificaciones (1,0 – 7,0)</th>
                         <th className="py-3.5 px-4 font-medium text-center">Promedio</th>
                         <th className="py-3.5 pl-3 pr-5 font-medium text-right">Asist. / Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F1F2F5]">
-                      {activeCourse.students.map((st) => {
+                      {filteredStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-8 text-center text-xs text-[#6B7280]">
+                            {activeCourse.students.length === 0
+                              ? 'Aún no hay estudiantes en este curso. Agrégalos abajo o importa desde Excel/CSV.'
+                              : 'No hay estudiantes que coincidan con tu búsqueda o filtro.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudents.map((st) => {
                         const avg = calculateStudentAverage(st.grades);
                         const isAddingHere = gradeStudentId === st.id;
                         return (
@@ -741,7 +994,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                             )}
                           </React.Fragment>
                         );
-                      })}
+                      })
+                      )}
                     </tbody>
                   </table>
                 </div>

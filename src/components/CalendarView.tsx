@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  FilePlus2,
   FileText,
   Plus,
   Trash2,
@@ -30,6 +31,7 @@ interface CalendarViewProps {
   onToggleEventCompleted: (eventId: string) => void;
   onDeleteEvent: (eventId: string) => void;
   onOpenPlan: (planId: string) => void;
+  onStartPlanForDate?: (isoDate: string) => void;
 }
 
 type CalendarMode = 'day' | 'week' | 'month';
@@ -112,9 +114,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onToggleEventCompleted,
   onDeleteEvent,
   onOpenPlan,
+  onStartPlanForDate,
 }) => {
   const todayISO = getTodayISO();
-  const [mode, setMode] = useState<CalendarMode>('week');
+  const [mode, setMode] = useState<CalendarMode>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'day' : 'week'
+  );
+  const [eventTypeFilter, setEventTypeFilter] = useState<'all' | CalendarEventType>('all');
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
@@ -152,6 +158,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const monthCells = useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
   const courseIdxMap = useMemo(() => new Map(courses.map((c, i) => [c.id, i])), [courses]);
+  const visibleEvents = useMemo(
+    () =>
+      eventTypeFilter === 'all'
+        ? events
+        : events.filter((ev) => ev.type === eventTypeFilter),
+    [events, eventTypeFilter]
+  );
   const reminders = useMemo(() => getUpcomingExamReminders(events, todayISO, 14), [events, todayISO]);
   const undatedPlans = useMemo(() => plans.filter((p) => !p.date.trim()), [plans]);
 
@@ -216,10 +229,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const selectedDayOfWeek = selectedDateObj.getDay() === 0 ? 7 : selectedDateObj.getDay();
   const dayEvents = useMemo(
     () =>
-      events
+      visibleEvents
         .filter((e) => e.date === selectedDate)
         .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [events, selectedDate]
+    [visibleEvents, selectedDate]
   );
   const dayPlans = useMemo(
     () => plans.filter((p) => p.date === selectedDate),
@@ -325,6 +338,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
+      {/* Event Type Filter Strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        {(
+          [
+            ['all', `Todos (${events.length})`],
+            ['clase', 'Clases'],
+            ['examen', 'Evaluaciones'],
+            ['entrenamiento', 'Entrenamientos'],
+            ['recordatorio', 'Recordatorios'],
+          ] as const
+        ).map(([filterKey, label]) => (
+          <button
+            key={filterKey}
+            type="button"
+            onClick={() => setEventTypeFilter(filterKey)}
+            className={`min-h-[34px] shrink-0 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+              eventTypeFilter === filterKey
+                ? 'bg-[#111214] text-white'
+                : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE] hover:text-[#111214]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* MODE 1: WEEKLY TIME-GRID (Direct match to Reference Images 2 & 3) */}
       {mode === 'week' && (
         <section aria-label="Vista semanal de calendario" className="overflow-x-auto pb-2">
@@ -374,7 +413,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
               {/* 6 Day Columns */}
               {weekDays.map((wd) => {
-                const colEvents = events.filter((e) => e.date === wd.iso);
+                const colEvents = visibleEvents.filter((e) => e.date === wd.iso);
                 const colPlans = plans.filter((p) => p.date === wd.iso);
                 const colSlots = useCalendarDates
                   ? courses.flatMap((course, cIdx) =>
@@ -537,22 +576,73 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </section>
       )}
 
-      {/* MODE 2: DAY DETAIL VIEW */}
+      {/* MODE 2: DAY DETAIL VIEW (Mobile-optimized with 6-day quick-tap week strip) */}
       {mode === 'day' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <section className="rounded-[28px] bg-[#F6F7F9] p-5 sm:p-6 lg:col-span-7 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-semibold text-[#111214]">
-                Jornada del <span className="font-mono">{selectedDate}</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => openCreateModal(selectedDate)}
-                className="rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white"
-              >
-                + Añadir
-              </button>
-            </div>
+        <div className="space-y-4">
+          {/* Quick-tap Weekly Date Scroller */}
+          <div className="grid grid-cols-6 gap-1.5 rounded-[22px] bg-[#F4F5F7] p-1.5">
+            {weekDays.map((wd) => {
+              const isSelected = wd.iso === selectedDate;
+              const isToday = wd.iso === todayISO;
+              const hasActivity =
+                visibleEvents.some((e) => e.date === wd.iso) ||
+                plans.some((p) => p.date === wd.iso);
+              return (
+                <button
+                  key={wd.iso}
+                  type="button"
+                  onClick={() => setSelectedDate(wd.iso)}
+                  className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 transition-all ${
+                    isSelected
+                      ? 'bg-[#111214] text-white shadow-xs'
+                      : isToday
+                      ? 'bg-white text-[#111214] ring-1 ring-[#111214]/20'
+                      : 'text-[#525866] hover:bg-white/70 hover:text-[#111214]'
+                  }`}
+                >
+                  <span className="text-[10px] font-medium uppercase">{wd.label}</span>
+                  <span className="font-mono text-xs font-bold tabular-nums">{wd.dayNum}</span>
+                  <span
+                    className={`h-1 w-1 rounded-full ${
+                      hasActivity
+                        ? isSelected
+                          ? 'bg-[#E8EE63]'
+                          : 'bg-[#111214]'
+                        : 'bg-transparent'
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <section className="rounded-[28px] bg-[#F6F7F9] p-5 sm:p-6 lg:col-span-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold text-[#111214]">
+                  Jornada del <span className="font-mono">{selectedDate}</span>
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  {onStartPlanForDate && (
+                    <button
+                      type="button"
+                      onClick={() => onStartPlanForDate(selectedDate)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-white border border-[#E5E7EB] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:border-[#111214]"
+                    >
+                      <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Planificar</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openCreateModal(selectedDate)}
+                    className="inline-flex min-h-[36px] items-center rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white"
+                  >
+                    + Evento
+                  </button>
+                </div>
+              </div>
 
             {useCalendarDates && daySchedules.length > 0 && (
               <div className="space-y-2">
@@ -676,6 +766,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </div>
             )}
           </section>
+          </div>
         </div>
       )}
 
@@ -690,7 +781,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
             <div className="grid grid-cols-7 gap-1.5">
               {monthCells.map((cell) => {
-                const cellEvents = events.filter((e) => e.date === cell.iso);
+                const cellEvents = visibleEvents.filter((e) => e.date === cell.iso);
                 const hasExam = cellEvents.some((e) => e.type === 'examen');
                 const hasPlans = plans.some((p) => p.date === cell.iso);
                 const isSelected = cell.iso === selectedDate;

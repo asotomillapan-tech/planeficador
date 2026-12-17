@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Asterisk,
   BookOpen,
+  FilePenLine,
   FilePlus2,
   Lock,
   Plus,
@@ -471,6 +472,60 @@ export const HomeView: React.FC<HomeViewProps> = ({
     </section>
   );
 
+  const lastPlan = recentPlans[0] ?? null;
+
+  const renderContinueLastPlanBanner = () => {
+    if (!lastPlan) return null;
+    const courseName = lastPlan.courseId ? courseNameMap.get(lastPlan.courseId) : undefined;
+    return (
+      <section
+        aria-label="Continuar última planificación"
+        data-testid="home-continue-last-plan"
+        className="flex flex-col gap-3 rounded-[24px] border border-[#ECEEF2] bg-white p-4 sm:flex-row sm:items-center sm:justify-between shadow-[0_2px_10px_rgba(17,18,20,0.03)]"
+      >
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F4F5F7] text-[#111214]">
+            <FilePenLine className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+              Continuar donde quedaste
+            </p>
+            <p className="mt-0.5 font-display text-sm sm:text-[15px] font-bold text-[#111214] truncate">
+              {lastPlan.title || 'Planificación sin título'}
+            </p>
+            <p className="mt-0.5 text-xs text-[#6B7280] truncate tabular-nums">
+              {courseName || lastPlan.level}
+              {lastPlan.oaCodes.length > 0 ? ` · ${lastPlan.oaCodes.slice(0, 2).join(', ')}` : ''}
+              {' · '}
+              {lastPlan.durationMinutes} min
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onLaunchLiveCourtMode && (
+            <button
+              type="button"
+              onClick={() => onLaunchLiveCourtMode(lastPlan)}
+              className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#E8EE63] px-3.5 py-2 text-xs font-bold text-[#111214] hover:brightness-95 transition-all whitespace-nowrap"
+            >
+              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>En Cancha</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenPlan(lastPlan.id)}
+            className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+          >
+            <span>Seguir editando</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+    );
+  };
+
   if (subscriptionTier === 'free') {
     return (
       <div className="space-y-5 sm:space-y-6" data-testid="free-tier-home">
@@ -534,6 +589,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Editable Quick Access Grid */}
         {renderQuickAccessSection('free')}
+
+        {/* 1-Click Resume Last Plan */}
+        {renderContinueLastPlanBanner()}
 
         {/* Recent Saved Plans */}
         <section aria-label="Tus planificaciones guardadas">
@@ -627,6 +685,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      {/* 1-Click Resume Last Plan Banner */}
+      {renderContinueLastPlanBanner()}
+
       {/* MOBILE-FIRST TOP BLOCK: Editable Quick Access + Compact Segmented Tab Switcher */}
       <div className="lg:hidden space-y-4">
         {renderQuickAccessSection('dashboard')}

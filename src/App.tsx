@@ -3762,6 +3762,9 @@ export default function App() {
                     onDeletePlan={handleDeletePlan}
                     canUseLiveCourtMode={caps.canUseLiveCourtMode || authUser?.systemRole === 'admin'}
                     onLaunchLiveCourtMode={handleLaunchLiveCourtMode}
+                    onPublishPlanToFeed={(planId) => {
+                      void handlePublishPlanToFeed(planId);
+                    }}
                   />
                 }
               />
@@ -3811,6 +3814,16 @@ export default function App() {
                       onToggleEventCompleted={handleToggleEventCompleted}
                       onDeleteEvent={handleDeleteEvent}
                       onOpenPlan={handleOpenPlan}
+                      onStartPlanForDate={(isoDate) => {
+                        const tpl = state.templates[0];
+                        const defaultCourse = state.courses.find(
+                          (c) => c.context === (tpl?.context ?? 'escolar')
+                        );
+                        const blank = createBlankPlan(tpl, defaultCourse, true);
+                        setActivePlan({ ...blank, date: isoDate });
+                        setPlannerCollabRoomId(null);
+                        navigateToTab('planner');
+                      }}
                     />
                   ) : (
                     <UpgradeGate
@@ -4207,6 +4220,8 @@ export default function App() {
         }}
         onSelectFriend={() => navigateToTab('feed')}
         onSelectOA={() => navigateToTab('curriculum')}
+        onNavigateTab={navigateToTab}
+        onStartNewPlan={() => handleStartNewPlan()}
       />
 
       <OfflineIndicator

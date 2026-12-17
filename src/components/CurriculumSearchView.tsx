@@ -2,11 +2,16 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Download,
   ExternalLink,
   FileText,
   Search,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   CURRICULUM_OAS,
@@ -32,6 +37,59 @@ interface CurriculumSearchViewProps {
   onUseOAInPlanner: (oa: CurriculumOA) => void;
 }
 
+type CycleQuickFilter =
+  | 'todos'
+  | 'parvularia'
+  | 'basica_1'
+  | 'basica_2'
+  | 'media'
+  | 'academia';
+
+const CYCLE_FILTER_OPTIONS: Array<{ id: CycleQuickFilter; label: string }> = [
+  { id: 'todos', label: 'Todos los ciclos' },
+  { id: 'parvularia', label: 'Parvularia' },
+  { id: 'basica_1', label: '1°–4° Básico' },
+  { id: 'basica_2', label: '5°–8° Básico' },
+  { id: 'media', label: 'I°–IV° Medio' },
+  { id: 'academia', label: 'Academia / Entrenamiento' },
+];
+
+function matchesCycle(oaLevel: EducationLevel, cycle: CycleQuickFilter): boolean {
+  if (cycle === 'todos') return true;
+  if (cycle === 'parvularia') {
+    return (
+      oaLevel === 'Sala Cuna' ||
+      oaLevel === 'Nivel Medio' ||
+      oaLevel === 'Transición (NT1-NT2)'
+    );
+  }
+  if (cycle === 'basica_1') {
+    return (
+      oaLevel === '1° Básico' ||
+      oaLevel === '2° Básico' ||
+      oaLevel === '3° Básico' ||
+      oaLevel === '4° Básico'
+    );
+  }
+  if (cycle === 'basica_2') {
+    return (
+      oaLevel === '5° Básico' ||
+      oaLevel === '6° Básico' ||
+      oaLevel === '7° Básico' ||
+      oaLevel === '8° Básico'
+    );
+  }
+  if (cycle === 'media') {
+    return (
+      oaLevel === 'I° Medio' ||
+      oaLevel === 'II° Medio' ||
+      oaLevel === 'III° Medio' ||
+      oaLevel === 'IV° Medio'
+    );
+  }
+  return oaLevel === 'Academia / Entrenamiento Deportivo';
+}
+
 export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
   customDocNotes,
   onSaveDocNote,
@@ -39,11 +97,15 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'oas' | 'documents'>('oas');
   const [query, setQuery] = useState('');
+  const [cycleFilter, setCycleFilter] = useState<CycleQuickFilter>('todos');
   const [level, setLevel] = useState<EducationLevel | 'todos'>('todos');
   const [subject, setSubject] = useState<CurriculumSubject | 'todas'>('todas');
   const [eje, setEje] = useState<string>('todos');
   const [editingNoteDocId, setEditingNoteDocId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [copiedOaId, setCopiedOaId] = useState<string | null>(null);
+  const [expandedOaIds, setExpandedOaIds] = useState<Record<string, boolean>>({});
+  const [expandAllMode, setExpandAllMode] = useState(false);
 
   const availableSubjects = useMemo(
     () => getSubjectsForLevel(level, CURRICULUM_OAS),
@@ -55,8 +117,18 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
     [level, subject]
   );
 
+  const handleCycleChange = (nextCycle: CycleQuickFilter) => {
+    setCycleFilter(nextCycle);
+    if (nextCycle !== 'todos' && level !== 'todos' && !matchesCycle(level, nextCycle)) {
+      setLevel('todos');
+    }
+  };
+
   const handleLevelChange = (nextLevel: EducationLevel | 'todos') => {
     setLevel(nextLevel);
+    if (nextLevel !== 'todos') {
+      setCycleFilter('todos');
+    }
     const nextSubjects = getSubjectsForLevel(nextLevel, CURRICULUM_OAS);
     const nextSubject: CurriculumSubject | 'todas' =
       subject !== 'todas' && !nextSubjects.includes(subject) ? 'todas' : subject;
@@ -69,16 +141,66 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
     }
   };
 
-  const filteredOAs = useMemo(
-    () => filterOAs(CURRICULUM_OAS, { query, level, subject, eje }),
-    [query, level, subject, eje]
-  );
+  const filteredOAs = useMemo(() => {
+    const base = filterOAs(CURRICULUM_OAS, { query, level, subject, eje });
+    if (cycleFilter === 'todos') return base;
+    return base.filter((oa) => matchesCycle(oa.level, cycleFilter));
+  }, [query, level, subject, eje, cycleFilter]);
+
+  const hasActiveFilters =
+    Boolean(query.trim()) ||
+    cycleFilter !== 'todos' ||
+    level !== 'todos' ||
+    subject !== 'todas' ||
+    eje !== 'todos';
 
   const resetFilters = () => {
     setQuery('');
+    setCycleFilter('todos');
     setLevel('todos');
     setSubject('todas');
     setEje('todos');
+  };
+
+  const handleCopyOA = async (oa: CurriculumOA) => {
+    const formatted = [
+      `${oa.code} (${oa.level} · ${oa.subject})`,
+      oa.description,
+      '',
+      'Indicadores sugeridos:',
+      ...oa.indicadores.map((ind) => `- ${ind}`),
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(formatted);
+      setCopiedOaId(oa.id);
+      window.setTimeout(() => {
+        setCopiedOaId((prev) => (prev === oa.id ? null : prev));
+      }, 2000);
+    } catch {
+      // Fallback for restricted iframe clipboard permissions
+      const area = document.createElement('textarea');
+      area.value = formatted;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand('copy');
+        setCopiedOaId(oa.id);
+        window.setTimeout(() => {
+          setCopiedOaId((prev) => (prev === oa.id ? null : prev));
+        }, 2000);
+      } finally {
+        document.body.removeChild(area);
+      }
+    }
+  };
+
+  const toggleExpandOA = (oaId: string, currentlyExpanded: boolean) => {
+    setExpandedOaIds((prev) => ({
+      ...prev,
+      [oaId]: !currentlyExpanded,
+    }));
   };
 
   return (
@@ -95,7 +217,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
             role="tab"
             aria-selected={subTab === 'oas'}
             onClick={() => setSubTab('oas')}
-            className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+            className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
               subTab === 'oas'
                 ? 'bg-[#111214] text-white shadow-xs'
                 : 'text-[#6B7280] hover:text-[#111214]'
@@ -108,7 +230,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
             role="tab"
             aria-selected={subTab === 'documents'}
             onClick={() => setSubTab('documents')}
-            className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+            className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
               subTab === 'documents'
                 ? 'bg-[#111214] text-white shadow-xs'
                 : 'text-[#6B7280] hover:text-[#111214]'
@@ -128,8 +250,29 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
           {/* Filter Bar */}
           <section
             aria-label="Filtros del buscador de OA"
-            className="rounded-[26px] bg-[#F6F7F9] p-5"
+            className="rounded-[26px] bg-[#F6F7F9] p-4 sm:p-5 space-y-3.5"
           >
+            {/* 1-Click Educational Cycle Quick-Filter Strip */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {CYCLE_FILTER_OPTIONS.map((opt) => {
+                const active = cycleFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleCycleChange(opt.id)}
+                    className={`min-h-[34px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#111214] text-white'
+                        : 'bg-white text-[#525866] border border-[#E5E7EB] hover:border-[#111214]/30 hover:text-[#111214]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
               <div className="md:col-span-5">
                 <label htmlFor="oa-search-input" className="block text-[11px] font-medium text-[#6B7280]">
@@ -153,7 +296,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
 
               <div className="md:col-span-2">
                 <label htmlFor="oa-level-filter" className="block text-[11px] font-medium text-[#6B7280]">
-                  Nivel educativo
+                  Nivel específico
                 </label>
                 <select
                   id="oa-level-filter"
@@ -216,17 +359,44 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
               </div>
             </div>
 
-            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]">
-              <span className="tabular-nums">
-                Mostrando <strong className="text-[#111214]">{filteredOAs.length}</strong> objetivos de aprendizaje
-              </span>
-              {(query || level !== 'todos' || subject !== 'todas' || eje !== 'todos') && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEF2] pt-3 text-xs text-[#6B7280]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tabular-nums">
+                  Mostrando <strong className="text-[#111214]">{filteredOAs.length}</strong> objetivos de aprendizaje
+                </span>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-1 rounded-full bg-white border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:border-[#111214]"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+
+              {filteredOAs.length > 0 && (
                 <button
                   type="button"
-                  onClick={resetFilters}
-                  className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#111214] hover:bg-[#ECEEF2]"
+                  onClick={() => {
+                    const next = !expandAllMode;
+                    setExpandAllMode(next);
+                    setExpandedOaIds({});
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#525866] border border-[#E5E7EB] hover:text-[#111214]"
                 >
-                  Limpiar filtros
+                  {expandAllMode ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Vista compacta</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Expandir todos los indicadores</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
@@ -250,14 +420,19 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
             <div className="space-y-3" data-testid="oa-results-list">
               {filteredOAs.map((oa, idx) => {
                 const theme = getCourseTheme(idx);
+                const defaultExpanded = expandAllMode || filteredOAs.length <= 5 || idx < 2;
+                const isExpanded =
+                  expandedOaIds[oa.id] !== undefined ? expandedOaIds[oa.id] : defaultExpanded;
+                const isCopied = copiedOaId === oa.id;
+
                 return (
                   <article
                     key={oa.id}
-                    className="rounded-[24px] border border-[#ECEEF2] bg-white p-5 transition-colors hover:border-[#111214]/25"
+                    className="rounded-[24px] border border-[#ECEEF2] bg-white p-4 sm:p-5 transition-colors hover:border-[#111214]/25"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                           <span className="rounded-lg bg-[#111214] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
                             {oa.code}
                           </span>
@@ -274,37 +449,88 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onUseOAInPlanner(oa)}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap shrink-0"
-                      >
-                        Usar en Planificador
-                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyOA(oa)}
+                          aria-label={`Copiar texto de ${oa.code}`}
+                          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            isCopied
+                              ? 'bg-[#D7F5E3] text-[#14532D]'
+                              : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#E8EAEE]'
+                          }`}
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Copiado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Copiar</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onUseOAInPlanner(oa)}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+                        >
+                          Usar en Planificador
+                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#F1F2F5] pt-3.5 md:grid-cols-2">
-                      <div className="rounded-2xl bg-[#F6F7F9] p-3.5">
-                        <p className="text-xs font-semibold text-[#111214]">
-                          Indicadores de evaluación sugeridos
-                        </p>
-                        <ul className="mt-1.5 space-y-1 text-xs text-[#4B5563] list-disc pl-4">
-                          {oa.indicadores.map((ind, i) => (
-                            <li key={i}>{ind}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <div className="rounded-2xl bg-[#F6F7F9] p-3.5">
-                        <p className="flex items-center gap-1.5 text-xs font-semibold text-[#111214]">
-                          <Sparkles className="h-3.5 w-3.5 text-[#111214]" aria-hidden="true" />
-                          Orientación del Plan ({oa.unidadSugerida})
-                        </p>
-                        <p className="mt-1.5 text-xs leading-relaxed text-[#4B5563]">
-                          {oa.sugerenciaPedagogica}
-                        </p>
-                      </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-[#F1F2F5] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleExpandOA(oa.id, isExpanded)}
+                        aria-expanded={isExpanded}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#525866] hover:text-[#111214]"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isExpanded
+                            ? 'Ocultar indicadores y orientación'
+                            : `Ver ${oa.indicadores.length} indicadores y orientación (${oa.unidadSugerida})`}
+                        </span>
+                      </button>
+                      {!isExpanded && (
+                        <span className="hidden sm:inline text-[11px] text-[#8E929B] truncate max-w-[240px]">
+                          {oa.unidadSugerida}
+                        </span>
+                      )}
                     </div>
+
+                    {isExpanded && (
+                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                        <div className="rounded-2xl bg-[#F6F7F9] p-3.5">
+                          <p className="text-xs font-semibold text-[#111214]">
+                            Indicadores de evaluación sugeridos
+                          </p>
+                          <ul className="mt-1.5 space-y-1 text-xs text-[#4B5563] list-disc pl-4">
+                            {oa.indicadores.map((ind, i) => (
+                              <li key={i}>{ind}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="rounded-2xl bg-[#F6F7F9] p-3.5">
+                          <p className="flex items-center gap-1.5 text-xs font-semibold text-[#111214]">
+                            <Sparkles className="h-3.5 w-3.5 text-[#111214]" aria-hidden="true" />
+                            Orientación del Plan ({oa.unidadSugerida})
+                          </p>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#4B5563]">
+                            {oa.sugerenciaPedagogica}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </article>
                 );
               })}
@@ -348,8 +574,8 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                         {doc.type}
                       </span>
                       <span className="text-[#6B7280]">{doc.cycle}</span>
-                      <span className="rounded-lg bg-[#F4F5F7] px-2 py-0.5 font-mono text-[11px] font-medium text-[#111214]">
-                        {matchingOAs.length} OA
+                      <span className="font-mono text-[11px] font-medium text-[#111214] tabular-nums">
+                        · {matchingOAs.length} OA
                       </span>
                     </div>
                     <h3 className="mt-2.5 font-display text-base font-semibold text-[#111214]">
@@ -414,7 +640,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                     <button
                       type="button"
                       onClick={() => downloadMinistryDocumentPDF(doc, matchingOAs, savedNote)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       Descargar PDF
@@ -425,7 +651,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                         setEditingNoteDocId(doc.id);
                         setNoteDraft(savedNote);
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
                     >
                       <FileText className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
                       {savedNote ? 'Editar nota' : 'Agregar nota'}
@@ -434,7 +660,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                       href={doc.officialUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-[38px] items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#6B7280] hover:text-[#111214] whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#6B7280] hover:text-[#111214] whitespace-nowrap"
                     >
                       Portal oficial
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />

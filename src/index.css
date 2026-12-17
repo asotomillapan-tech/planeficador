@@ -13,6 +13,9 @@
     background-color: #ffffff;
     scroll-behavior: smooth;
     overflow-x: clip;
+    overscroll-behavior-y: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4 {
@@ -21,8 +24,17 @@
   }
 
   button, a, input, select, textarea {
-    outline-color: #111214;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid #111214;
+    outline-offset: 2px;
   }
 
   button, a {
@@ -45,6 +57,25 @@
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.subtle-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #d7dbe2 transparent;
+}
+
+.subtle-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.subtle-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.subtle-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #d7dbe2;
+  border-radius: 9999px;
 }
 
 .bg-hatch-subtle {
