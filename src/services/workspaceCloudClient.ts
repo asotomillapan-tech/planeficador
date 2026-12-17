@@ -9,11 +9,32 @@ import type {
   CollabSectionComment,
   CollabSectionKey,
   Course,
+  FeedPost,
+  FollowUserSummary,
+  FriendConnection,
   LessonPlan,
+  NotificationsSnapshot,
   PlanCollection,
   ReferralSummary,
 } from '../types';
 import { getAuthHeaders } from './authClient';
+
+export interface WorkspaceBootstrapPayload {
+  plans: LessonPlan[];
+  courses: Course[];
+  events: CalendarEvent[];
+  annualUnits: AnnualUnit[];
+  collabRooms: CollabRoom[];
+  collections: PlanCollection[];
+  notificationsSnapshot: NotificationsSnapshot;
+  friends: FriendConnection[];
+  follows: {
+    followingIds: string[];
+    following: FollowUserSummary[];
+    followers: FollowUserSummary[];
+  };
+  feedPosts: FeedPost[];
+}
 
 async function parseJson<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
@@ -21,6 +42,16 @@ async function parseJson<T>(res: Response): Promise<T> {
     throw new Error(data.error || `Error ${res.status}`);
   }
   return data;
+}
+
+// --- UNIFIED WORKSPACE BOOTSTRAP ---
+export async function fetchWorkspaceBootstrap(): Promise<WorkspaceBootstrapPayload> {
+  const res = await fetch('/api/workspace/bootstrap', {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  return parseJson<WorkspaceBootstrapPayload>(res);
 }
 
 // --- COURSES ---

@@ -79,6 +79,7 @@ import { buildAiCacheFingerprint } from '../src/utils/aiTokenBudget.ts';
 import {
   buildClearSessionCookie,
   buildSessionCookie,
+  clearReferralCacheForUser,
   createUserNotification,
   ensurePlatformExtensionsSchema,
   extractSessionTokenFromRequest,
@@ -598,6 +599,10 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
       `CREATE INDEX IF NOT EXISTS idx_payment_orders_preapproval ON payment_orders(provider_preapproval_id)`,
       `CREATE INDEX IF NOT EXISTS idx_feed_posts_author ON feed_posts(author_id, created_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost ON feed_posts(repost_of_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost_author ON feed_posts(repost_of_id, author_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_collab_rooms_owner_updated ON collab_rooms(owner_id, updated_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_lesson_plans_course ON lesson_plans(user_id, course_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
     ];
     for (const stmt of schemaMigrations) {
       try {
@@ -1086,6 +1091,7 @@ async function reconcileOrderWithMercadoPagoPreapproval(
                 WHERE id = ?`,
           args: [targetTier, nextRole, preapprovalId, nextPaymentDate, now, userId],
         });
+        invalidateSessionCache({ userId });
 
         // If user upgraded from a prior active Mercado Pago preapproval, cancel the older one to prevent double billing
         if (
@@ -1118,6 +1124,7 @@ async function reconcileOrderWithMercadoPagoPreapproval(
               WHERE id = ?`,
         args: [nextTier, nextRole, nextSubStatus, nextAutoRenew ? 1 : 0, now, userId],
       });
+      invalidateSessionCache({ userId });
     }
   }
 
@@ -1190,6 +1197,7 @@ async function reconcileOrderWithMercadoPago(
                 WHERE id = ?`,
           args: [targetTier, nextRole, nextPaymentDate, now, userId],
         });
+        invalidateSessionCache({ userId });
       }
     }
   }
@@ -1259,6 +1267,26 @@ async function createSessionForUser(client: Client, userId: string): Promise<str
   return rawToken;
 }
 
+const SESSION_CACHE_TTL_MS = 5_000;
+const SESSION_CACHE_MAX_ENTRIES = 500;
+const sessionAuthCache = new Map<
+  string,
+  { user: AuthUser; sessionExpiresAtMs: number; cachedUntilMs: number }
+>();
+
+function invalidateSessionCache(target: { tokenHash?: string; userId?: string }) {
+  if (target.tokenHash) {
+    sessionAuthCache.delete(target.tokenHash);
+  }
+  if (target.userId) {
+    for (const [hash, entry] of sessionAuthCache.entries()) {
+      if (entry.user.id === target.userId) {
+        sessionAuthCache.delete(hash);
+      }
+    }
+  }
+}
+
 async function authenticateRequest(
   request: Request,
   client: Client
@@ -1269,10 +1297,20 @@ async function authenticateRequest(
   }
 
   const tokenHash = hashSessionToken(rawToken);
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const cached = sessionAuthCache.get(tokenHash);
+  if (
+    cached &&
+    nowMs < cached.cachedUntilMs &&
+    nowMs < cached.sessionExpiresAtMs &&
+    (!cached.user.subscriptionRenewsAt || !isSubscriptionExpired(cached.user.subscriptionRenewsAt, nowIso))
+  ) {
+    return { user: cached.user, tokenHash };
+  }
 
   const result = await client.execute({
-    sql: `SELECT u.*
+    sql: `SELECT u.*, s.expires_at AS session_expires_at
           FROM sessions s
           INNER JOIN users u ON u.id = s.user_id
           WHERE s.token_hash = ? AND s.expires_at > ?
@@ -1281,6 +1319,7 @@ async function authenticateRequest(
   });
 
   if (result.rows.length === 0) {
+    sessionAuthCache.delete(tokenHash);
     return {
       errorResponse: jsonResponse(
         { error: 'Tu sesión expiró o no es válida. Vuelve a iniciar sesión.' },
@@ -1289,13 +1328,23 @@ async function authenticateRequest(
     };
   }
 
-  const syncedRow = await syncExpiredSubscriptionIfNeeded(
-    client,
-    result.rows[0] as unknown as Record<string, unknown>
-  );
+  const rawRow = result.rows[0] as unknown as Record<string, unknown>;
+  const sessionExpiresAtMs = new Date(String(rawRow.session_expires_at || '')).getTime() || nowMs + 60_000;
+  const syncedRow = await syncExpiredSubscriptionIfNeeded(client, rawRow);
+  const mappedUser = mapUserRow(syncedRow);
+
+  if (sessionAuthCache.size >= SESSION_CACHE_MAX_ENTRIES) {
+    const oldestKey = sessionAuthCache.keys().next().value;
+    if (oldestKey) sessionAuthCache.delete(oldestKey);
+  }
+  sessionAuthCache.set(tokenHash, {
+    user: mappedUser,
+    sessionExpiresAtMs,
+    cachedUntilMs: nowMs + SESSION_CACHE_TTL_MS,
+  });
 
   return {
-    user: mapUserRow(syncedRow),
+    user: mappedUser,
     tokenHash,
   };
 }
@@ -1440,14 +1489,41 @@ async function loadFeedPostsHydrated(
                  u.role_title AS author_role_title, u.institution AS author_institution,
                  u.avatar_initials AS author_initials, u.avatar_color AS author_color,
                  u.avatar_url AS author_avatar_url,
-                 (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = fp.author_id) AS author_followers_count,
-                 (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = fp.author_id) AS author_is_following,
-                 (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id) AS likes_count,
-                 (SELECT COUNT(*) FROM feed_likes fl WHERE fl.post_id = fp.id AND fl.user_id = ?) AS liked_by_me,
-                 (SELECT COUNT(*) FROM feed_posts rp WHERE rp.repost_of_id = fp.id) AS reposts_count,
-                 (SELECT COUNT(*) FROM feed_posts rp WHERE rp.repost_of_id = fp.id AND rp.author_id = ? AND TRIM(COALESCE(rp.commentary, '')) = '') AS reposted_by_me
+                 COALESCE(uf_cnt.cnt, 0) AS author_followers_count,
+                 CASE WHEN uf_me.follower_id IS NOT NULL THEN 1 ELSE 0 END AS author_is_following,
+                 COALESCE(fl_cnt.cnt, 0) AS likes_count,
+                 CASE WHEN fl_me.user_id IS NOT NULL THEN 1 ELSE 0 END AS liked_by_me,
+                 COALESCE(rp_cnt.cnt, 0) AS reposts_count,
+                 CASE WHEN rp_me.repost_of_id IS NOT NULL THEN 1 ELSE 0 END AS reposted_by_me
           FROM feed_posts fp
           INNER JOIN users u ON u.id = fp.author_id
+          LEFT JOIN (
+            SELECT following_id, COUNT(*) AS cnt
+            FROM user_follows
+            GROUP BY following_id
+          ) uf_cnt ON uf_cnt.following_id = fp.author_id
+          LEFT JOIN user_follows uf_me
+            ON uf_me.follower_id = ? AND uf_me.following_id = fp.author_id
+          LEFT JOIN (
+            SELECT post_id, COUNT(*) AS cnt
+            FROM feed_likes
+            GROUP BY post_id
+          ) fl_cnt ON fl_cnt.post_id = fp.id
+          LEFT JOIN feed_likes fl_me
+            ON fl_me.post_id = fp.id AND fl_me.user_id = ?
+          LEFT JOIN (
+            SELECT repost_of_id, COUNT(*) AS cnt
+            FROM feed_posts
+            WHERE repost_of_id IS NOT NULL
+            GROUP BY repost_of_id
+          ) rp_cnt ON rp_cnt.repost_of_id = fp.id
+          LEFT JOIN (
+            SELECT DISTINCT repost_of_id
+            FROM feed_posts
+            WHERE repost_of_id IS NOT NULL
+              AND author_id = ?
+              AND TRIM(COALESCE(commentary, '')) = ''
+          ) rp_me ON rp_me.repost_of_id = fp.id
           ${whereClause}
           ORDER BY fp.created_at DESC
           LIMIT ?`,
@@ -1466,74 +1542,73 @@ async function loadFeedPostsHydrated(
   const commentsByPost = new Map<string, FeedComment[]>();
   const originByPostId = new Map<string, FeedRepostOrigin>();
 
-  if (postIds.length > 0) {
-    const placeholders = postIds.map(() => '?').join(', ');
-    const commentsRes = await client.execute({
-      sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
-                   u.name AS author_name, u.handle AS author_handle,
-                   u.avatar_initials AS author_initials, u.avatar_color AS author_color,
-                   u.avatar_url AS author_avatar_url
-            FROM feed_comments fc
-            INNER JOIN users u ON u.id = fc.author_id
-            WHERE fc.post_id IN (${placeholders})
-            ORDER BY fc.created_at ASC`,
-      args: postIds,
-    });
+  const [commentsRes, originsRes] = await Promise.all([
+    postIds.length > 0
+      ? client.execute({
+          sql: `SELECT fc.id, fc.post_id, fc.author_id, fc.text, fc.created_at,
+                       u.name AS author_name, u.handle AS author_handle,
+                       u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                       u.avatar_url AS author_avatar_url
+                FROM feed_comments fc
+                INNER JOIN users u ON u.id = fc.author_id
+                WHERE fc.post_id IN (${postIds.map(() => '?').join(', ')})
+                ORDER BY fc.created_at ASC`,
+          args: postIds,
+        })
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+    repostTargetIds.length > 0
+      ? client.execute({
+          sql: `SELECT fp.id, fp.author_id, fp.commentary, fp.plan_snapshot_json, fp.topics_json, fp.created_at,
+                       u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
+                       u.role_title AS author_role_title, u.institution AS author_institution,
+                       u.avatar_initials AS author_initials, u.avatar_color AS author_color,
+                       u.avatar_url AS author_avatar_url
+                FROM feed_posts fp
+                INNER JOIN users u ON u.id = fp.author_id
+                WHERE fp.id IN (${repostTargetIds.map(() => '?').join(', ')})`,
+          args: repostTargetIds,
+        })
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+  ]);
 
-    for (const c of commentsRes.rows) {
-      const postId = String(c.post_id);
-      const list = commentsByPost.get(postId) ?? [];
-      list.push({
-        id: String(c.id),
-        authorId: String(c.author_id),
-        authorName: String(c.author_name),
-        authorHandle: String(c.author_handle),
-        authorInitials: String(c.author_initials || 'PE'),
-        authorColor: String(c.author_color || '#111214'),
-        authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
-        text: String(c.text),
-        createdAt: formatRelativeTimeEs(String(c.created_at)),
-      });
-      commentsByPost.set(postId, list);
-    }
+  for (const c of commentsRes.rows) {
+    const postId = String(c.post_id);
+    const list = commentsByPost.get(postId) ?? [];
+    list.push({
+      id: String(c.id),
+      authorId: String(c.author_id),
+      authorName: String(c.author_name),
+      authorHandle: String(c.author_handle),
+      authorInitials: String(c.author_initials || 'PE'),
+      authorColor: String(c.author_color || '#111214'),
+      authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
+      text: String(c.text),
+      createdAt: formatRelativeTimeEs(String(c.created_at)),
+    });
+    commentsByPost.set(postId, list);
   }
 
-  if (repostTargetIds.length > 0) {
-    const placeholders = repostTargetIds.map(() => '?').join(', ');
-    const originsRes = await client.execute({
-      sql: `SELECT fp.id, fp.author_id, fp.commentary, fp.plan_snapshot_json, fp.topics_json, fp.created_at,
-                   u.name AS author_name, u.handle AS author_handle, u.role_mode AS author_role_mode,
-                   u.role_title AS author_role_title, u.institution AS author_institution,
-                   u.avatar_initials AS author_initials, u.avatar_color AS author_color,
-                   u.avatar_url AS author_avatar_url
-            FROM feed_posts fp
-            INNER JOIN users u ON u.id = fp.author_id
-            WHERE fp.id IN (${placeholders})`,
-      args: repostTargetIds,
+  for (const o of originsRes.rows) {
+    const originRoleMode = (
+      o.author_role_mode === 'estudiante' || o.author_role_mode === 'entrenador'
+        ? o.author_role_mode
+        : 'docente'
+    ) as UserRoleMode;
+    originByPostId.set(String(o.id), {
+      id: String(o.id),
+      authorId: String(o.author_id),
+      authorName: String(o.author_name),
+      authorHandle: String(o.author_handle),
+      authorRole: String(o.author_role_title || defaultRoleTitleForMode(originRoleMode)),
+      authorInstitution: String(o.author_institution || 'PlanEFIcador'),
+      authorInitials: String(o.author_initials || 'PE'),
+      authorColor: String(o.author_color || '#111214'),
+      authorAvatarUrl: o.author_avatar_url ? String(o.author_avatar_url) : null,
+      createdAt: formatRelativeTimeEs(String(o.created_at)),
+      commentary: String(o.commentary || ''),
+      topics: extractHashtags(String(o.commentary || ''), safeParseStringArrayJson(o.topics_json)),
+      planSnapshot: safeParseLessonPlanJson(o.plan_snapshot_json),
     });
-
-    for (const o of originsRes.rows) {
-      const originRoleMode = (
-        o.author_role_mode === 'estudiante' || o.author_role_mode === 'entrenador'
-          ? o.author_role_mode
-          : 'docente'
-      ) as UserRoleMode;
-      originByPostId.set(String(o.id), {
-        id: String(o.id),
-        authorId: String(o.author_id),
-        authorName: String(o.author_name),
-        authorHandle: String(o.author_handle),
-        authorRole: String(o.author_role_title || defaultRoleTitleForMode(originRoleMode)),
-        authorInstitution: String(o.author_institution || 'PlanEFIcador'),
-        authorInitials: String(o.author_initials || 'PE'),
-        authorColor: String(o.author_color || '#111214'),
-        authorAvatarUrl: o.author_avatar_url ? String(o.author_avatar_url) : null,
-        createdAt: formatRelativeTimeEs(String(o.created_at)),
-        commentary: String(o.commentary || ''),
-        topics: extractHashtags(String(o.commentary || ''), safeParseStringArrayJson(o.topics_json)),
-        planSnapshot: safeParseLessonPlanJson(o.plan_snapshot_json),
-      });
-    }
   }
 
   const posts: FeedPost[] = [];
@@ -2280,6 +2355,7 @@ export async function handleApiRequest(
                   VALUES (?, ?, ?, 'registered', ?)`,
             args: [`ref_${crypto.randomUUID()}`, referrerUserId, userId, now],
           });
+          clearReferralCacheForUser(userId);
         } catch {
           // Ignore duplicate referral
         }
@@ -2475,6 +2551,7 @@ export async function handleApiRequest(
         sql: 'DELETE FROM sessions WHERE token_hash = ?',
         args: [tokenHash],
       });
+      invalidateSessionCache({ tokenHash });
       return jsonResponse(
         { ok: true },
         200,
@@ -2529,6 +2606,7 @@ export async function handleApiRequest(
         ],
         'write'
       );
+      invalidateSessionCache({ userId: user.id });
 
       return jsonResponse(
         {
@@ -2579,6 +2657,7 @@ export async function handleApiRequest(
 
       await recordAnalyticsEvent(client, { userId: null, eventName: 'account_deleted' });
       await deleteUserAndRelatedData(client, user.id);
+      invalidateSessionCache({ userId: user.id });
       return jsonResponse(
         { ok: true },
         200,
@@ -2625,6 +2704,7 @@ export async function handleApiRequest(
         sql: `UPDATE users SET subscription_tier = ?, role_mode = ?, updated_at = ? WHERE id = ?`,
         args: [nextTier, effectiveRole, new Date().toISOString(), user.id],
       });
+      invalidateSessionCache({ userId: user.id });
 
       return jsonResponse({
         user: {
@@ -2737,6 +2817,7 @@ export async function handleApiRequest(
         ],
       });
 
+      invalidateSessionCache({ userId: user.id });
       const updatedRes = await client.execute({
         sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
         args: [user.id],
@@ -2757,6 +2838,7 @@ export async function handleApiRequest(
           sql: `UPDATE users SET profile_completed = 1, updated_at = ? WHERE id = ?`,
           args: [now, user.id],
         });
+        invalidateSessionCache({ userId: user.id });
         const skippedRes = await client.execute({
           sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
           args: [user.id],
@@ -2856,7 +2938,8 @@ export async function handleApiRequest(
         ],
       });
 
-      await recordAnalyticsEvent(client, {
+      invalidateSessionCache({ userId: user.id });
+      void recordAnalyticsEvent(client, {
         userId: user.id,
         eventName: 'profile_onboarding_completed',
         meta: {
@@ -2973,6 +3056,7 @@ export async function handleApiRequest(
         });
       }
 
+      invalidateSessionCache({ userId: targetId });
       return jsonResponse({ ok: true, id: targetId, subscriptionTier: nextTier, roleMode: nextRole });
     }
 
@@ -2996,6 +3080,7 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'La cuenta administradora principal no se puede eliminar.' }, 403);
       }
       await deleteUserAndRelatedData(client, targetId);
+      invalidateSessionCache({ userId: targetId });
       return jsonResponse({ ok: true, id: targetId });
     }
 
@@ -3320,6 +3405,7 @@ export async function handleApiRequest(
               WHERE id = ?`,
         args: [nextTier, nextRole, now, user.id],
       });
+      invalidateSessionCache({ userId: user.id });
 
       const refreshedUserRes = await client.execute({
         sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
@@ -3520,6 +3606,7 @@ export async function handleApiRequest(
         }
 
         await client.batch(statements, 'write');
+        invalidateSessionCache({ userId: targetUserId });
       } else {
         await client.execute({
           sql: `UPDATE payment_orders SET status = 'rejected', updated_at = ? WHERE id = ?`,
@@ -3914,6 +4001,7 @@ export async function handleApiRequest(
           ],
           'write'
         );
+        invalidateSessionCache({ userId: user.id });
       } else {
         await client.execute({
           sql: `INSERT INTO code_redemptions (
@@ -4189,6 +4277,201 @@ export async function handleApiRequest(
       return jsonResponse({ ok: true, id: feedbackId });
     }
 
+    // 4. UNIFIED WORKSPACE BOOTSTRAP (1 AUTH + PARALLEL QUERIES)
+    if (pathname === '/api/workspace/bootstrap' && method === 'GET') {
+      const originUrl = new URL(request.url).origin;
+      const runCloudGet = async (path: string): Promise<Record<string, unknown>> => {
+        try {
+          const internalReq = new Request(`${originUrl}${path}`, { method: 'GET' });
+          const resp = await handleWorkspaceCloudRequest({
+            request: internalReq,
+            client,
+            user,
+            pathname: path,
+            readJsonBody,
+            formatRelativeTimeEs,
+          });
+          if (!resp || !resp.ok) return {};
+          return (await resp.json()) as Record<string, unknown>;
+        } catch {
+          return {};
+        }
+      };
+
+      const loadFriends = async (): Promise<FriendConnection[]> => {
+        const result = await client.execute({
+          sql: `SELECT f.requester_id, f.addressee_id, f.status, f.updated_at AS rel_updated_at,
+                       u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                       u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
+                       (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = u.id) AS followers_count,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = u.id) AS is_following,
+                       (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = u.id AND uf.following_id = ?) AS follows_me
+                FROM friendships f
+                INNER JOIN users u
+                  ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+                WHERE f.requester_id = ? OR f.addressee_id = ?
+                ORDER BY f.updated_at DESC`,
+          args: [user.id, user.id, user.id, user.id, user.id],
+        });
+        return result.rows.map((r) => {
+          const rec = r as unknown as Record<string, unknown>;
+          const rawStatus = String(rec.status);
+          const status: FriendStatus =
+            rawStatus === 'accepted'
+              ? 'connected'
+              : String(rec.requester_id) === user.id
+              ? 'pending_outgoing'
+              : 'pending_incoming';
+          return mapFriendConnectionRow(rec, status);
+        });
+      };
+
+      const loadFollows = async () => {
+        const [relMap, followingRes, followersRes] = await Promise.all([
+          getFriendRelationshipMap(client, user.id),
+          client.execute({
+            sql: `SELECT uf.created_at AS followed_at,
+                         u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                         u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
+                         (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                         (SELECT COUNT(*) FROM user_follows f2 WHERE f2.following_id = u.id) AS followers_count,
+                         (SELECT COUNT(*) FROM user_follows f3 WHERE f3.follower_id = u.id AND f3.following_id = ?) AS follows_me
+                  FROM user_follows uf
+                  INNER JOIN users u ON u.id = uf.following_id
+                  WHERE uf.follower_id = ?
+                  ORDER BY uf.created_at DESC
+                  LIMIT 100`,
+            args: [user.id, user.id],
+          }),
+          client.execute({
+            sql: `SELECT uf.created_at AS followed_at,
+                         u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
+                         u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
+                         (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                         (SELECT COUNT(*) FROM user_follows f2 WHERE f2.following_id = u.id) AS followers_count,
+                         (SELECT COUNT(*) FROM user_follows f3 WHERE f3.follower_id = ? AND f3.following_id = u.id) AS is_following
+                  FROM user_follows uf
+                  INNER JOIN users u ON u.id = uf.follower_id
+                  WHERE uf.following_id = ?
+                  ORDER BY uf.created_at DESC
+                  LIMIT 100`,
+            args: [user.id, user.id],
+          }),
+        ]);
+
+        const mapFollowSummary = (
+          row: Record<string, unknown>,
+          isFollowingFlag: boolean,
+          followsMeFlag: boolean
+        ): FollowUserSummary => {
+          const roleMode = (
+            row.role_mode === 'estudiante' || row.role_mode === 'entrenador'
+              ? row.role_mode
+              : 'docente'
+          ) as UserRoleMode;
+          const id = String(row.id);
+          return {
+            id,
+            name: String(row.name),
+            handle: String(row.handle),
+            roleTitle: String(row.role_title || defaultRoleTitleForMode(roleMode)),
+            institution: String(row.institution || 'PlanEFIcador'),
+            city: String(row.city || ''),
+            specialty: String(row.specialty || ''),
+            avatarInitials: String(row.avatar_initials || 'PE'),
+            avatarColor: String(row.avatar_color || '#111214'),
+            avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+            publicPlansCount: Number(row.public_plans_count || 0),
+            followersCount: Number(row.followers_count || 0),
+            isFollowing: isFollowingFlag,
+            followsMe: followsMeFlag,
+            friendStatus: relMap.get(id) ?? 'none',
+            followedAt: row.followed_at ? formatRelativeTimeEs(String(row.followed_at)) : undefined,
+          };
+        };
+
+        const following = followingRes.rows.map((r) => {
+          const rec = r as unknown as Record<string, unknown>;
+          return mapFollowSummary(rec, true, Number(rec.follows_me || 0) > 0);
+        });
+        const followers = followersRes.rows.map((r) => {
+          const rec = r as unknown as Record<string, unknown>;
+          return mapFollowSummary(rec, Number(rec.is_following || 0) > 0, true);
+        });
+
+        return {
+          followingIds: following.map((u) => u.id),
+          following,
+          followers,
+        };
+      };
+
+      const [
+        plansRes,
+        coursesData,
+        eventsData,
+        unitsData,
+        roomsData,
+        collectionsData,
+        notificationsData,
+        friends,
+        follows,
+        feedPosts,
+      ] = await Promise.all([
+        client.execute({
+          sql: `SELECT id, is_public, payload_json, created_at, updated_at
+                FROM lesson_plans
+                WHERE user_id = ?
+                ORDER BY updated_at DESC
+                LIMIT 200`,
+          args: [user.id],
+        }),
+        runCloudGet('/api/courses'),
+        runCloudGet('/api/events'),
+        runCloudGet('/api/annual-units'),
+        runCloudGet('/api/collab/rooms'),
+        runCloudGet('/api/collections'),
+        runCloudGet('/api/notifications'),
+        loadFriends(),
+        loadFollows(),
+        loadFeedPostsHydrated(client, user.id, { limit: 80 }),
+      ]);
+
+      const plans: LessonPlan[] = [];
+      for (const row of plansRes.rows) {
+        const parsed = parsePlanRow(row as unknown as Record<string, unknown>);
+        if (parsed) plans.push(parsed);
+      }
+
+      return jsonResponse({
+        plans,
+        courses: Array.isArray(coursesData.courses) ? coursesData.courses : [],
+        events: Array.isArray(eventsData.events) ? eventsData.events : [],
+        annualUnits: Array.isArray(unitsData.units) ? unitsData.units : [],
+        collabRooms: Array.isArray(roomsData.rooms) ? roomsData.rooms : [],
+        collections: Array.isArray(collectionsData.collections) ? collectionsData.collections : [],
+        notificationsSnapshot: {
+          pendingFriendRequests: Array.isArray(notificationsData.pendingFriendRequests)
+            ? notificationsData.pendingFriendRequests
+            : [],
+          pendingCollabInvites: Array.isArray(notificationsData.pendingCollabInvites)
+            ? notificationsData.pendingCollabInvites
+            : [],
+          outgoingCollabInvites: Array.isArray(notificationsData.outgoingCollabInvites)
+            ? notificationsData.outgoingCollabInvites
+            : [],
+          recentActivity: Array.isArray(notificationsData.recentActivity)
+            ? notificationsData.recentActivity
+            : [],
+          unreadCount: Number(notificationsData.unreadCount || 0),
+        },
+        friends,
+        follows,
+        feedPosts,
+      });
+    }
+
     // 4. PLANS ROUTES
     if (pathname === '/api/plans' && method === 'GET') {
       const result = await client.execute({
@@ -4228,7 +4511,7 @@ export async function handleApiRequest(
       }
 
       await client.batch(statements, 'write');
-      await maybeQualifyReferralAndReward(client, user.id, ctx.env);
+      void maybeQualifyReferralAndReward(client, user.id, ctx.env);
       return jsonResponse({ synced: saved.length, plans: saved });
     }
 
@@ -4239,22 +4522,17 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'Identificador de planificación inválido.' }, 400);
       }
 
-      const ownerCheck = await client.execute({
-        sql: 'SELECT user_id FROM lesson_plans WHERE id = ? LIMIT 1',
-        args: [paramId],
-      });
-      if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
-        return jsonResponse({ error: 'No tienes permiso para modificar esta planificación.' }, 403);
-      }
-
       const body = await readJsonBody(request);
       const rawPlan = (body.plan && typeof body.plan === 'object' ? body.plan : body) as Partial<LessonPlan>;
       const sanitized = sanitizePlanPayload(rawPlan, paramId);
       sanitized.id = paramId;
 
-      await client.execute(buildUpsertPlanStatement(user.id, sanitized));
-      await recordAnalyticsEvent(client, { userId: user.id, eventName: 'plan_saved' });
-      await maybeQualifyReferralAndReward(client, user.id, ctx.env);
+      const upsertRes = await client.execute(buildUpsertPlanStatement(user.id, sanitized));
+      if (Number(upsertRes.rowsAffected || 0) === 0) {
+        return jsonResponse({ error: 'No tienes permiso para modificar esta planificación.' }, 403);
+      }
+      void recordAnalyticsEvent(client, { userId: user.id, eventName: 'plan_saved' });
+      void maybeQualifyReferralAndReward(client, user.id, ctx.env);
       return jsonResponse({ plan: sanitized });
     }
 

@@ -624,25 +624,64 @@ export async function sendPaymentReceiptEmailAsync(
   });
 }
 
+const ANALYTICS_FLUSH_BATCH_SIZE = 15;
+const ANALYTICS_FLUSH_INTERVAL_MS = 3_000;
+const ANALYTICS_MAX_QUEUE = 150;
+
+interface QueuedAnalyticsStatement {
+  sql: string;
+  args: (string | null)[];
+}
+
+let analyticsQueueClient: Client | null = null;
+const analyticsQueue: QueuedAnalyticsStatement[] = [];
+let analyticsFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function flushAnalyticsQueue(): Promise<void> {
+  if (analyticsFlushTimer) {
+    clearTimeout(analyticsFlushTimer);
+    analyticsFlushTimer = null;
+  }
+  const client = analyticsQueueClient;
+  if (!client || analyticsQueue.length === 0) return;
+  const batch = analyticsQueue.splice(0, analyticsQueue.length);
+  try {
+    await client.batch(batch, 'write');
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
 export async function recordAnalyticsEvent(
   client: Client,
   params: { userId?: string | null; eventName: string; meta?: Record<string, unknown> }
 ): Promise<void> {
   if (!ALLOWED_ANALYTICS_EVENTS.has(params.eventName)) return;
-  try {
-    await client.execute({
-      sql: `INSERT INTO analytics_events (id, user_id, event_name, meta_json, created_at)
-            VALUES (?, ?, ?, ?, ?)`,
-      args: [
-        `evt_${crypto.randomUUID()}`,
-        params.userId || null,
-        params.eventName,
-        params.meta ? JSON.stringify(params.meta).slice(0, 600) : null,
-        new Date().toISOString(),
-      ],
-    });
-  } catch {
-    // Non-blocking analytics
+  analyticsQueueClient = client;
+  if (analyticsQueue.length >= ANALYTICS_MAX_QUEUE) {
+    analyticsQueue.shift();
+  }
+  analyticsQueue.push({
+    sql: `INSERT INTO analytics_events (id, user_id, event_name, meta_json, created_at)
+          VALUES (?, ?, ?, ?, ?)`,
+    args: [
+      `evt_${crypto.randomUUID()}`,
+      params.userId || null,
+      params.eventName,
+      params.meta ? JSON.stringify(params.meta).slice(0, 600) : null,
+      new Date().toISOString(),
+    ],
+  });
+
+  if (analyticsQueue.length >= ANALYTICS_FLUSH_BATCH_SIZE) {
+    void flushAnalyticsQueue();
+  } else if (!analyticsFlushTimer) {
+    analyticsFlushTimer = setTimeout(() => {
+      void flushAnalyticsQueue();
+    }, ANALYTICS_FLUSH_INTERVAL_MS);
+    if (typeof analyticsFlushTimer.unref === 'function') {
+      analyticsFlushTimer.unref();
+    }
   }
 }
 
@@ -675,20 +714,53 @@ export async function recordClientError(
   }
 }
 
+const RESOLVED_REFERRAL_CACHE_MAX = 2_000;
+const resolvedReferralUsers = new Set<string>();
+
+const ROOM_SNAPSHOT_CACHE_MAX = 500;
+const lastRoomSnapshotTs = new Map<string, number>();
+
+function setRoomSnapshotTimestamp(roomId: string, tsMs: number) {
+  if (lastRoomSnapshotTs.size >= ROOM_SNAPSHOT_CACHE_MAX) {
+    const oldestKey = lastRoomSnapshotTs.keys().next().value;
+    if (oldestKey) lastRoomSnapshotTs.delete(oldestKey);
+  }
+  lastRoomSnapshotTs.set(roomId, tsMs);
+}
+
+function markReferralResolved(userId: string) {
+  if (resolvedReferralUsers.size >= RESOLVED_REFERRAL_CACHE_MAX) {
+    const first = resolvedReferralUsers.values().next().value;
+    if (first) resolvedReferralUsers.delete(first);
+  }
+  resolvedReferralUsers.add(userId);
+}
+
+export function clearReferralCacheForUser(userId: string): void {
+  resolvedReferralUsers.delete(userId);
+}
+
 export async function maybeQualifyReferralAndReward(
   client: Client,
   referredUserId: string,
   env: EmailEnv
 ): Promise<void> {
+  if (resolvedReferralUsers.has(referredUserId)) return;
   try {
     const refRes = await client.execute({
       sql: `SELECT id, referrer_user_id, status FROM referrals WHERE referred_user_id = ? LIMIT 1`,
       args: [referredUserId],
     });
-    if (refRes.rows.length === 0) return;
+    if (refRes.rows.length === 0) {
+      markReferralResolved(referredUserId);
+      return;
+    }
 
     const row = refRes.rows[0];
-    if (String(row.status) !== 'registered') return;
+    if (String(row.status) !== 'registered') {
+      markReferralResolved(referredUserId);
+      return;
+    }
 
     const now = new Date().toISOString();
     const referrerId = String(row.referrer_user_id);
@@ -697,6 +769,7 @@ export async function maybeQualifyReferralAndReward(
       sql: `UPDATE referrals SET status = 'qualified', qualified_at = ? WHERE id = ?`,
       args: [now, String(row.id)],
     });
+    markReferralResolved(referredUserId);
 
     const unrewardedRes = await client.execute({
       sql: `SELECT id FROM referrals
@@ -1091,19 +1164,12 @@ export async function handleWorkspaceCloudRequest(params: {
   const courseMatch = pathname.match(/^\/api\/courses\/([^/]+)$/);
   if (courseMatch && method === 'PUT') {
     const courseId = decodeURIComponent(courseMatch[1]).trim();
-    const ownerCheck = await client.execute({
-      sql: `SELECT user_id FROM courses WHERE id = ? LIMIT 1`,
-      args: [courseId],
-    });
-    if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
-      return jsonResp({ error: 'No tienes permiso para editar este curso.' }, 403);
-    }
     const body = await readJsonBody(request);
     const rawCourse = (body.course && typeof body.course === 'object' ? body.course : body) as Partial<Course>;
     const course = sanitizeCourse(rawCourse, courseId);
     course.id = courseId;
     const now = new Date().toISOString();
-    await client.execute({
+    const upsertRes = await client.execute({
       sql: `INSERT INTO courses (id, user_id, name, level, context, institution, payload_json, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
@@ -1116,7 +1182,10 @@ export async function handleWorkspaceCloudRequest(params: {
             WHERE courses.user_id = excluded.user_id`,
       args: [course.id, user.id, course.name, course.level, course.context, course.institution, JSON.stringify(course), now, now],
     });
-    await recordAnalyticsEvent(client, { userId: user.id, eventName: 'course_saved' });
+    if (Number(upsertRes.rowsAffected || 0) === 0) {
+      return jsonResp({ error: 'No tienes permiso para editar este curso.' }, 403);
+    }
+    void recordAnalyticsEvent(client, { userId: user.id, eventName: 'course_saved' });
     return jsonResp({ course });
   }
 
@@ -1151,19 +1220,12 @@ export async function handleWorkspaceCloudRequest(params: {
   const eventMatch = pathname.match(/^\/api\/events\/([^/]+)$/);
   if (eventMatch && method === 'PUT') {
     const eventId = decodeURIComponent(eventMatch[1]).trim();
-    const ownerCheck = await client.execute({
-      sql: `SELECT user_id FROM calendar_events WHERE id = ? LIMIT 1`,
-      args: [eventId],
-    });
-    if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
-      return jsonResp({ error: 'No tienes permiso para editar este evento.' }, 403);
-    }
     const body = await readJsonBody(request);
     const rawEvent = (body.event && typeof body.event === 'object' ? body.event : body) as Partial<CalendarEvent>;
     const event = sanitizeCalendarEvent(rawEvent, eventId);
     event.id = eventId;
     const now = new Date().toISOString();
-    await client.execute({
+    const upsertRes = await client.execute({
       sql: `INSERT INTO calendar_events (id, user_id, title, event_date, type, payload_json, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
@@ -1175,6 +1237,9 @@ export async function handleWorkspaceCloudRequest(params: {
             WHERE calendar_events.user_id = excluded.user_id`,
       args: [event.id, user.id, event.title, event.date, event.type, JSON.stringify(event), now, now],
     });
+    if (Number(upsertRes.rowsAffected || 0) === 0) {
+      return jsonResp({ error: 'No tienes permiso para editar este evento.' }, 403);
+    }
     return jsonResp({ event });
   }
 
@@ -1210,18 +1275,11 @@ export async function handleWorkspaceCloudRequest(params: {
   const unitMatch = pathname.match(/^\/api\/annual-units\/([^/]+)$/);
   if (unitMatch && method === 'PUT') {
     const unitId = decodeURIComponent(unitMatch[1]).trim();
-    const ownerCheck = await client.execute({
-      sql: `SELECT user_id FROM annual_units WHERE id = ? LIMIT 1`,
-      args: [unitId],
-    });
-    if (ownerCheck.rows.length > 0 && String(ownerCheck.rows[0].user_id) !== user.id) {
-      return jsonResp({ error: 'No tienes permiso para editar esta unidad anual.' }, 403);
-    }
     const body = await readJsonBody(request);
     const rawUnit = (body.unit && typeof body.unit === 'object' ? body.unit : body) as Partial<AnnualUnit>;
     const unit = sanitizeAnnualUnit(rawUnit, unitId);
     unit.id = unitId;
-    await client.execute({
+    const upsertRes = await client.execute({
       sql: `INSERT INTO annual_units (id, user_id, year, semester, title, payload_json, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
@@ -1233,7 +1291,10 @@ export async function handleWorkspaceCloudRequest(params: {
             WHERE annual_units.user_id = excluded.user_id`,
       args: [unit.id, user.id, unit.year, unit.semester, unit.title, JSON.stringify(unit), unit.updatedAt, unit.updatedAt],
     });
-    await recordAnalyticsEvent(client, { userId: user.id, eventName: 'annual_unit_saved' });
+    if (Number(upsertRes.rowsAffected || 0) === 0) {
+      return jsonResp({ error: 'No tienes permiso para editar esta unidad anual.' }, 403);
+    }
+    void recordAnalyticsEvent(client, { userId: user.id, eventName: 'annual_unit_saved' });
     return jsonResp({ unit });
   }
 
@@ -1659,48 +1720,7 @@ export async function handleWorkspaceCloudRequest(params: {
         : 'Actualización de planificación';
 
     if (Object.keys(sanitizedPatch).length > 0 || nextTitle !== String(row.title)) {
-      // Auto-snapshot on explicit checkpoints (e.g. AI apply) or if >= 3 minutes since previous snapshot
-      let shouldRecordSnapshot = explicitSnapshot;
-      if (!shouldRecordSnapshot) {
-        const latestVer = await client.execute({
-          sql: `SELECT created_at FROM collab_plan_versions WHERE room_id = ? ORDER BY created_at DESC LIMIT 1`,
-          args: [roomId],
-        });
-        if (latestVer.rows.length === 0) {
-          shouldRecordSnapshot = true;
-        } else {
-          const elapsedMs = Date.now() - new Date(String(latestVer.rows[0].created_at)).getTime();
-          if (!Number.isFinite(elapsedMs) || elapsedMs >= 3 * 60 * 1000) {
-            shouldRecordSnapshot = true;
-          }
-        }
-      }
-
-      if (shouldRecordSnapshot) {
-        const verId = `cver_${crypto.randomUUID()}`;
-        await client.execute({
-          sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [verId, roomId, user.id, user.name, snapshotLabel, sectionChanged || null, JSON.stringify(nextPlan), now],
-        });
-        const createdVersion: CollabPlanVersion = {
-          id: verId,
-          roomId,
-          authorId: user.id,
-          authorName: user.name,
-          label: snapshotLabel,
-          sectionChanged: sectionChanged || null,
-          planSnapshot: nextPlan,
-          createdAt: 'Ahora',
-          createdAtIso: now,
-        };
-        emitRealtimeEvent(participantIds, {
-          type: 'collab:version_created',
-          roomId,
-          version: createdVersion,
-        });
-      }
-
+      // Emit realtime plan patch immediately so peer editors receive zero-latency updates
       emitRealtimeEvent(participantIds, {
         type: 'collab:plan_patched',
         roomId,
@@ -1711,6 +1731,66 @@ export async function handleWorkspaceCloudRequest(params: {
         actorName: user.name,
         updatedAt: now,
       });
+
+      // Record auto-snapshot in background with in-memory cooldown cache to skip redundant SELECTs
+      const nowMs = Date.now();
+      const cachedLastSnap = lastRoomSnapshotTs.get(roomId);
+      const cooldownStillActive =
+        !explicitSnapshot &&
+        typeof cachedLastSnap === 'number' &&
+        nowMs - cachedLastSnap < 3 * 60 * 1000;
+
+      if (!cooldownStillActive) {
+        void (async () => {
+          try {
+            let shouldRecordSnapshot = explicitSnapshot;
+            if (!shouldRecordSnapshot) {
+              const latestVer = await client.execute({
+                sql: `SELECT created_at FROM collab_plan_versions WHERE room_id = ? ORDER BY created_at DESC LIMIT 1`,
+                args: [roomId],
+              });
+              if (latestVer.rows.length === 0) {
+                shouldRecordSnapshot = true;
+              } else {
+                const latestTs = new Date(String(latestVer.rows[0].created_at)).getTime();
+                if (!Number.isFinite(latestTs) || nowMs - latestTs >= 3 * 60 * 1000) {
+                  shouldRecordSnapshot = true;
+                } else {
+                  setRoomSnapshotTimestamp(roomId, latestTs);
+                }
+              }
+            }
+
+            if (shouldRecordSnapshot) {
+              setRoomSnapshotTimestamp(roomId, nowMs);
+              const verId = `cver_${crypto.randomUUID()}`;
+              await client.execute({
+                sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                args: [verId, roomId, user.id, user.name, snapshotLabel, sectionChanged || null, JSON.stringify(nextPlan), now],
+              });
+              const createdVersion: CollabPlanVersion = {
+                id: verId,
+                roomId,
+                authorId: user.id,
+                authorName: user.name,
+                label: snapshotLabel,
+                sectionChanged: sectionChanged || null,
+                planSnapshot: nextPlan,
+                createdAt: 'Ahora',
+                createdAtIso: now,
+              };
+              emitRealtimeEvent(participantIds, {
+                type: 'collab:version_created',
+                roomId,
+                version: createdVersion,
+              });
+            }
+          } catch {
+            // Non-blocking snapshot persistence
+          }
+        })();
+      }
     }
     if (membersChanged) {
       emitRealtimeEvent(participantIds, {
@@ -2475,13 +2555,12 @@ export async function handleWorkspaceCloudRequest(params: {
             LIMIT 80`,
       args: [user.id, `%"${user.id}"%`],
     });
-    const collections: PlanCollection[] = [];
-    for (const row of res.rows) {
-      const mapped = await mapCollectionRow(row as Record<string, unknown>);
-      if (mapped.ownerId === user.id || mapped.sharedWithIds.includes(user.id)) {
-        collections.push(mapped);
-      }
-    }
+    const mappedAll = await Promise.all(
+      res.rows.map((row) => mapCollectionRow(row as Record<string, unknown>))
+    );
+    const collections = mappedAll.filter(
+      (mapped) => mapped.ownerId === user.id || mapped.sharedWithIds.includes(user.id)
+    );
     return jsonResp({ collections });
   }
 

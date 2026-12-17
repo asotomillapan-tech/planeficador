@@ -54,10 +54,24 @@ export function loadAppState(): AppState {
   }
 }
 
+let lastPersistedJson = '';
+
 export function saveAppState(state: AppState): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // Strip ephemeral cloud-only social feeds/graphs that loadAppState always resets to []
+    const compactState = {
+      ...state,
+      friends: [],
+      followingIds: [],
+      following: [],
+      followers: [],
+      feedPosts: [],
+    };
+    const serialized = JSON.stringify(compactState);
+    if (serialized === lastPersistedJson) return;
+    lastPersistedJson = serialized;
+    window.localStorage.setItem(STORAGE_KEY, serialized);
   } catch {
     // Ignore storage quota errors gracefully
   }
@@ -66,6 +80,7 @@ export function saveAppState(state: AppState): void {
 export function clearLocalWorkspaceState(): void {
   if (typeof window === 'undefined') return;
   try {
+    lastPersistedJson = '';
     window.localStorage.removeItem(STORAGE_KEY);
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {

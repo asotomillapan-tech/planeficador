@@ -3,10 +3,14 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { ensureDatabaseReady, handleApiRequest, handleSitemapRequest } from './server/coreApi.ts';
-import { getDbClient, getStorageEngine } from './server/db.ts';
+import { getDbClient, getStorageEngine, tuneDatabaseEngine } from './server/db.ts';
 import { attachRealtimeWebSocketServer } from './server/realtimeHub.ts';
+
+const brotliCompressAsync = promisify(zlib.brotliCompress);
+const gzipAsync = promisify(zlib.gzip);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,7 +28,9 @@ async function createServer() {
   });
 
   try {
-    await ensureDatabaseReady(getDbClient(), process.env);
+    const dbClient = getDbClient();
+    await tuneDatabaseEngine(dbClient);
+    await ensureDatabaseReady(dbClient, process.env);
     console.log(`PlanEFIcador database ready (engine: ${getStorageEngine()})`);
   } catch (err) {
     console.error('Database initialization warning:', err);
@@ -96,14 +102,22 @@ async function createServer() {
 
       const text = await webResponse.text();
       const acceptEncoding = String(req.headers['accept-encoding'] || '');
-      const shouldGzip =
+      const canCompress =
         method !== 'HEAD' &&
         text.length >= 1024 &&
-        /\bgzip\b/i.test(acceptEncoding) &&
         !res.getHeader('Content-Encoding');
 
-      if (shouldGzip) {
-        const compressed = zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 6 });
+      if (canCompress && /\bbr\b/i.test(acceptEncoding)) {
+        const compressed = await brotliCompressAsync(Buffer.from(text, 'utf8'), {
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+          },
+        });
+        res.setHeader('Content-Encoding', 'br');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.send(compressed);
+      } else if (canCompress && /\bgzip\b/i.test(acceptEncoding)) {
+        const compressed = await gzipAsync(Buffer.from(text, 'utf8'), { level: 5 });
         res.setHeader('Content-Encoding', 'gzip');
         res.setHeader('Vary', 'Accept-Encoding');
         res.send(compressed);

@@ -181,6 +181,7 @@ import {
   fetchCollectionsFromCloud,
   fetchCoursesFromCloud,
   fetchEventsFromCloud,
+  fetchWorkspaceBootstrap,
   reportClientError,
   restoreCollabVersionInCloud,
   saveAnnualUnitToCloud,
@@ -719,6 +720,47 @@ export default function App() {
 
   const hydrateTursoWorkspace = useCallback(async () => {
     try {
+      const bootstrap = await fetchWorkspaceBootstrap().catch(() => null);
+      if (bootstrap) {
+        setState((prev) => ({
+          ...prev,
+          plans: bootstrap.plans ?? prev.plans,
+          courses: bootstrap.courses ?? prev.courses,
+          events: bootstrap.events ?? prev.events,
+          annualUnits: bootstrap.annualUnits ?? prev.annualUnits,
+          collabRooms: bootstrap.collabRooms ?? prev.collabRooms,
+          friends: bootstrap.friends ?? prev.friends,
+          followingIds: bootstrap.follows ? bootstrap.follows.followingIds : prev.followingIds ?? [],
+          following: bootstrap.follows ? bootstrap.follows.following : prev.following ?? [],
+          followers: bootstrap.follows ? bootstrap.follows.followers : prev.followers ?? [],
+          feedPosts: bootstrap.feedPosts ?? prev.feedPosts,
+        }));
+        if (bootstrap.collections) {
+          setCollections(bootstrap.collections);
+        }
+        if (bootstrap.notificationsSnapshot) {
+          setNotifications(bootstrap.notificationsSnapshot);
+        }
+        if (bootstrap.plans && bootstrap.plans.length > 0) {
+          setActivePlan(bootstrap.plans[0]);
+        } else if (bootstrap.plans) {
+          setActivePlan((prev) =>
+            prev.title.trim() ? prev : createBlankPlan(state.templates[0], undefined, state.useCalendarDates)
+          );
+        }
+        if (bootstrap.courses && bootstrap.courses.length > 0) {
+          setSelectedCourseId((prev) => prev || bootstrap.courses[0].id);
+        }
+        if (bootstrap.collabRooms && bootstrap.collabRooms.length > 0) {
+          setActiveCollabRoomId((prev) => prev || bootstrap.collabRooms[0].id);
+        }
+        if (offlineQueueRef.current.length > 0 && (typeof navigator === 'undefined' || navigator.onLine)) {
+          void replayOfflineQueue();
+        }
+        return;
+      }
+
+      // Graceful fallback to granular endpoints if unified bootstrap fails
       const [
         remotePlans,
         remoteCourses,
@@ -729,6 +771,7 @@ export default function App() {
         remoteFollows,
         remotePosts,
         remoteCollections,
+        remoteNotifications,
       ] = await Promise.all([
         fetchPlansFromTurso().catch(() => null),
         fetchCoursesFromCloud().catch(() => null),
@@ -739,6 +782,7 @@ export default function App() {
         fetchMyFollows().catch(() => null),
         fetchCommunityFeed().catch(() => null),
         fetchCollectionsFromCloud().catch(() => null),
+        fetchNotificationsSnapshot().catch(() => null),
       ]);
 
       setState((prev) => ({
@@ -756,6 +800,9 @@ export default function App() {
       }));
       if (remoteCollections) {
         setCollections(remoteCollections);
+      }
+      if (remoteNotifications) {
+        setNotifications(remoteNotifications);
       }
 
       if (remotePlans && remotePlans.length > 0) {
@@ -781,9 +828,10 @@ export default function App() {
     }
   }, [replayOfflineQueue, state.templates, state.useCalendarDates]);
 
-  // Boot-time HttpOnly cookie session hydration
+  // Boot-time HttpOnly cookie session hydration + idle prefetch of high-traffic chunks
   useEffect(() => {
     let active = true;
+    let idleHandle: number | null = null;
     fetchCurrentSession()
       .then((user) => {
         if (!active) return;
@@ -792,6 +840,20 @@ export default function App() {
           if (!user.mustChangePassword) {
             void hydrateTursoWorkspace();
           }
+          const prefetchTopViews = () => {
+            void import('./components/PlannerView');
+            void import('./components/FeedView');
+            void import('./components/PlansLibraryView');
+          };
+          const win = window as Window & {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+            cancelIdleCallback?: (id: number) => void;
+          };
+          if (typeof win.requestIdleCallback === 'function') {
+            idleHandle = win.requestIdleCallback(prefetchTopViews, { timeout: 2500 });
+          } else {
+            idleHandle = globalThis.setTimeout(prefetchTopViews, 1500) as unknown as number;
+          }
         }
       })
       .finally(() => {
@@ -799,6 +861,16 @@ export default function App() {
       });
     return () => {
       active = false;
+      if (idleHandle !== null && typeof window !== 'undefined') {
+        const win = window as Window & {
+          cancelIdleCallback?: (id: number) => void;
+        };
+        if (typeof win.cancelIdleCallback === 'function') {
+          win.cancelIdleCallback(idleHandle);
+        } else {
+          globalThis.clearTimeout(idleHandle);
+        }
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -974,16 +1046,19 @@ export default function App() {
       return;
     }
 
-    void refreshNotifications();
+    let hasConnectedOnce = false;
 
     const conn = connectRealtimeNotifications({
       onStatusChange: (status) => {
         setRealtimeStatus(status);
       },
       onConnected: () => {
-        // Authoritative resync on initial connect & every reconnect
-        void refreshNotifications();
-        void refreshCollabRooms();
+        // Initial state already hydrated via /api/workspace/bootstrap; resync authoritatively on reconnects
+        if (hasConnectedOnce) {
+          void refreshNotifications();
+          void refreshCollabRooms();
+        }
+        hasConnectedOnce = true;
       },
       onEvent: (event: RealtimePushEvent) => {
         switch (event.type) {
@@ -1684,7 +1759,6 @@ export default function App() {
     });
     setActivePlan(savedPlan);
     persistPlanCloudOrQueue(savedPlan, 'Planificación guardada en la nube.');
-    trackProductEvent('plan_saved', { level: savedPlan.level, context: savedPlan.context });
   };
 
   const handleDuplicatePlan = (planId: string) => {

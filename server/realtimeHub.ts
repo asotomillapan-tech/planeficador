@@ -45,6 +45,19 @@ const ALLOWED_PRESENCE_FIELDS = new Set<string>([
 const userSockets = new Map<string, Set<AuthedSocket>>();
 const roomSockets = new Map<string, Set<AuthedSocket>>();
 
+// Short-lived room membership cache (10s TTL) invalidated immediately on membership updates
+const ROOM_ACCESS_TTL_MS = 10_000;
+const roomAccessCache = new Map<string, { allowed: boolean; expiresAt: number }>();
+
+function invalidateRoomAccessCache(roomId: string): void {
+  const prefix = `${roomId}:`;
+  for (const key of roomAccessCache.keys()) {
+    if (key.startsWith(prefix)) {
+      roomAccessCache.delete(key);
+    }
+  }
+}
+
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
   if (!cookieHeader) return result;
@@ -110,16 +123,32 @@ async function isUserAllowedInRoom(
   userId: string
 ): Promise<boolean> {
   if (!roomId || roomId.length > 120 || !userId) return false;
+  const cacheKey = `${roomId}:${userId}`;
+  const now = Date.now();
+  const cached = roomAccessCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.allowed;
+  }
   try {
     const res = await client.execute({
       sql: `SELECT owner_id, collaborator_ids_json FROM collab_rooms WHERE id = ? LIMIT 1`,
       args: [roomId],
     });
-    if (res.rows.length === 0) return false;
-    const row = res.rows[0];
-    if (String(row.owner_id) === userId) return true;
-    const collabs = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
-    return Array.isArray(collabs) && collabs.includes(userId);
+    let allowed = false;
+    if (res.rows.length > 0) {
+      const row = res.rows[0];
+      if (String(row.owner_id) === userId) {
+        allowed = true;
+      } else {
+        const collabs = JSON.parse(String(row.collaborator_ids_json || '[]')) as string[];
+        allowed = Array.isArray(collabs) && collabs.includes(userId);
+      }
+    }
+    if (roomAccessCache.size > 1000) {
+      roomAccessCache.clear();
+    }
+    roomAccessCache.set(cacheKey, { allowed, expiresAt: now + ROOM_ACCESS_TTL_MS });
+    return allowed;
   } catch {
     return false;
   }
@@ -261,6 +290,15 @@ function checkSocketFrameRate(ws: AuthedSocket): boolean {
 }
 
 export function publishRealtimeEvent(userIds: string[], event: RealtimePushEvent): void {
+  if (
+    event.type === 'collab:room_members_updated' ||
+    event.type === 'collab:invite_accepted' ||
+    event.type === 'collab:invite_declined'
+  ) {
+    if ('roomId' in event && typeof event.roomId === 'string') {
+      invalidateRoomAccessCache(event.roomId);
+    }
+  }
   const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
   if (uniqueIds.length === 0) return;
   const payload = JSON.stringify(event);
