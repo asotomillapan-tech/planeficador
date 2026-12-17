@@ -1,5 +1,6 @@
 import { AppState } from '../types';
 import { createInitialSeedState } from '../data/seedData';
+import { stripSensitiveHealthForLocalCache } from './studentPrivacyLogic';
 
 const LEGACY_STORAGE_KEY = 'kinesisef_local_state_v1';
 const STORAGE_KEY = 'planeficador_state_v2';
@@ -59,9 +60,11 @@ let lastPersistedJson = '';
 export function saveAppState(state: AppState): void {
   if (typeof window === 'undefined') return;
   try {
-    // Strip ephemeral cloud-only social feeds/graphs that loadAppState always resets to []
+    // Strip ephemeral cloud-only social feeds/graphs and sensitive student health profiles
+    // so clinical data is never left unencrypted in shared-computer browser localStorage.
     const compactState = {
       ...state,
+      courses: stripSensitiveHealthForLocalCache(state.courses),
       friends: [],
       followingIds: [],
       following: [],

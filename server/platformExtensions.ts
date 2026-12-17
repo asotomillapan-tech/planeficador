@@ -454,7 +454,7 @@ export async function createAndSendEmailOtp(
       ok: false,
       status: 503,
       error:
-        'El envío automático de códigos al correo requiere configurar RESEND_API_KEY en el servidor. Mientras tanto, los correos institucionales @ufromail.cl pueden registrarse de forma directa.',
+        'El envío automático de códigos al correo requiere configurar RESEND_API_KEY en el servidor. Mientras tanto, los correos institucionales @ufromail.cl y @ufrontera.cl pueden registrarse de forma directa.',
     };
   }
 
@@ -1054,28 +1054,124 @@ function sanitizeCourse(raw: Partial<Course>, fallbackId: string): Course {
         })
       : [],
     students: Array.isArray(raw.students)
-      ? raw.students.slice(0, 120).map((s, idx) => ({
-          id: String(s?.id || `st-${idx}`).slice(0, 80),
-          name: String(s?.name || 'Estudiante').slice(0, 100),
-          identifier: String(s?.identifier || '').slice(0, 40),
-          attendancePct: Math.max(0, Math.min(100, Number(s?.attendancePct ?? 100))),
-          notes: String(s?.notes || '').slice(0, 400),
-          grades: Array.isArray(s?.grades)
-            ? s.grades.slice(0, 40).map((g, gi) => ({
-                id: String(g?.id || `g-${gi}`).slice(0, 80),
-                title: String(g?.title || 'Evaluación').slice(0, 100),
-                date: String(g?.date || '').slice(0, 30),
-                score: Math.max(1, Math.min(7, Number(g?.score ?? 4))),
-                category:
-                  g?.category === 'Teórica' ||
-                  g?.category === 'Actitudinal' ||
-                  g?.category === 'Test Físico'
-                    ? g.category
-                    : 'Práctica',
-              }))
-            : [],
-        }))
+      ? raw.students.slice(0, 120).map((s, idx) => {
+          const rawCode = String(s?.publicCode || '').trim().toUpperCase();
+          const safePublicCode = /^[A-Z]{2,4}-[A-Z0-9]{4,6}$/.test(rawCode) ? rawCode : undefined;
+          const hp = s?.healthProfile && typeof s.healthProfile === 'object' ? s.healthProfile : undefined;
+          const safeHealthProfile = hp
+            ? {
+                weightKg:
+                  typeof hp.weightKg === 'number' && Number.isFinite(hp.weightKg)
+                    ? Math.max(10, Math.min(300, hp.weightKg))
+                    : null,
+                heightCm:
+                  typeof hp.heightCm === 'number' && Number.isFinite(hp.heightCm)
+                    ? Math.max(50, Math.min(250, Math.round(hp.heightCm)))
+                    : null,
+                allergies: hp.allergies ? String(hp.allergies).slice(0, 300) : '',
+                injuries: hp.injuries ? String(hp.injuries).slice(0, 300) : '',
+                trainingGoal: hp.trainingGoal ? String(hp.trainingGoal).slice(0, 200) : '',
+                emergencyContact: hp.emergencyContact ? String(hp.emergencyContact).slice(0, 160) : '',
+                consentStatus:
+                  hp.consentStatus === 'autorizado' ||
+                  hp.consentStatus === 'pendiente' ||
+                  hp.consentStatus === 'no_aplica'
+                    ? hp.consentStatus
+                    : undefined,
+                consentHolderName: hp.consentHolderName
+                  ? String(hp.consentHolderName).slice(0, 100)
+                  : undefined,
+                consentRecordedAt: hp.consentRecordedAt
+                  ? String(hp.consentRecordedAt).slice(0, 40)
+                  : undefined,
+                updatedAt: hp.updatedAt ? String(hp.updatedAt).slice(0, 40) : undefined,
+              }
+            : undefined;
+
+          return {
+            id: String(s?.id || `st-${idx}`).slice(0, 80),
+            name: String(s?.name || 'Estudiante').slice(0, 100),
+            identifier: String(s?.identifier || '').slice(0, 40),
+            publicCode: safePublicCode,
+            attendancePct: Math.max(0, Math.min(100, Number(s?.attendancePct ?? 100))),
+            notes: String(s?.notes || '').slice(0, 400),
+            grades: Array.isArray(s?.grades)
+              ? s.grades.slice(0, 40).map((g, gi) => ({
+                  id: String(g?.id || `g-${gi}`).slice(0, 80),
+                  title: String(g?.title || 'Evaluación').slice(0, 100),
+                  date: String(g?.date || '').slice(0, 30),
+                  score: Math.max(1, Math.min(7, Number(g?.score ?? 4))),
+                  category:
+                    g?.category === 'Teórica' ||
+                    g?.category === 'Actitudinal' ||
+                    g?.category === 'Test Físico'
+                      ? g.category
+                      : 'Práctica',
+                }))
+              : [],
+            healthProfile: safeHealthProfile,
+            monthlyFeeCLP:
+              typeof s?.monthlyFeeCLP === 'number' && Number.isFinite(s.monthlyFeeCLP)
+                ? Math.max(0, Math.min(5_000_000, Math.round(s.monthlyFeeCLP)))
+                : null,
+            paymentStatus:
+              s?.paymentStatus === 'al_dia' ||
+              s?.paymentStatus === 'pendiente' ||
+              s?.paymentStatus === 'vencido'
+                ? s.paymentStatus
+                : undefined,
+            nextPaymentDue: s?.nextPaymentDue ? String(s.nextPaymentDue).slice(0, 20) : null,
+            paymentHistory: Array.isArray(s?.paymentHistory)
+              ? s.paymentHistory.slice(0, 24).map((p, pi) => ({
+                  id: String(p?.id || `pay-${pi}`).slice(0, 80),
+                  monthKey: String(p?.monthKey || '').slice(0, 10),
+                  amountCLP: Math.max(0, Math.min(5_000_000, Math.round(Number(p?.amountCLP || 0)))),
+                  status:
+                    p?.status === 'al_dia' || p?.status === 'pendiente' || p?.status === 'vencido'
+                      ? p.status
+                      : 'al_dia',
+                  paidAt: p?.paidAt ? String(p.paidAt).slice(0, 20) : null,
+                  note: p?.note ? String(p.note).slice(0, 160) : undefined,
+                }))
+              : undefined,
+          };
+        })
       : [],
+    fitnessAssessments: Array.isArray(raw.fitnessAssessments)
+      ? raw.fitnessAssessments.slice(0, 500).map((f, fi) => ({
+          id: String(f?.id || `fit-${fi}`).slice(0, 80),
+          studentId: String(f?.studentId || '').slice(0, 80),
+          testId: f?.testId || 'circuito_oa',
+          phase:
+            f?.phase === 'intermedia' || f?.phase === 'final' ? f.phase : 'diagnostica',
+          value: Number.isFinite(Number(f?.value)) ? Number(f.value) : 0,
+          grade: Math.max(1, Math.min(7, Number(f?.grade ?? 4))),
+          date: String(f?.date || '').slice(0, 20),
+          notes: f?.notes ? String(f.notes).slice(0, 200) : undefined,
+        }))
+      : undefined,
+    attendanceSessions:
+      raw.attendanceSessions && typeof raw.attendanceSessions === 'object'
+        ? Object.fromEntries(
+            Object.entries(raw.attendanceSessions)
+              .slice(0, 180)
+              .map(([dateKey, ids]) => [
+                String(dateKey).slice(0, 20),
+                Array.isArray(ids) ? ids.slice(0, 120).map((id) => String(id).slice(0, 80)) : [],
+              ])
+          )
+        : undefined,
+    rpeSessions: Array.isArray(raw.rpeSessions)
+      ? raw.rpeSessions.slice(0, 150).map((r, ri) => ({
+          id: String(r?.id || `rpe-${ri}`).slice(0, 80),
+          date: String(r?.date || '').slice(0, 20),
+          title: String(r?.title || 'Sesión').slice(0, 120),
+          durationMinutes: Math.max(5, Math.min(300, Math.round(Number(r?.durationMinutes || 60)))),
+          rpe: Math.max(1, Math.min(10, Number(r?.rpe || 6))),
+          mesocycleName: r?.mesocycleName ? String(r.mesocycleName).slice(0, 80) : undefined,
+          notes: r?.notes ? String(r.notes).slice(0, 240) : undefined,
+        }))
+      : undefined,
   };
 }
 

@@ -20,7 +20,7 @@ import {
 import type { AuthBootstrapStatus, AuthUser } from '../types';
 import {
   ADMIN_EMAIL,
-  ALLOWED_REGISTRATION_DOMAIN,
+  ALLOWED_REGISTRATION_DOMAINS_LABEL,
   isAllowedRegistrationEmail,
   isUfroInstitutionalEmail,
   isValidEmailFormat,
@@ -154,7 +154,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
     if (!isAllowedRegistrationEmail(email)) {
       setError(
-        `Por ahora el registro está habilitado solo para correos institucionales @${ALLOWED_REGISTRATION_DOMAIN}.`
+        `Por ahora el registro está habilitado solo para correos institucionales ${ALLOWED_REGISTRATION_DOMAINS_LABEL}.`
       );
       return;
     }
@@ -435,7 +435,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
                     Registro institucional directo para correos{' '}
-                    <strong className="font-mono">@{ALLOWED_REGISTRATION_DOMAIN}</strong>.
+                    <strong className="font-mono">{ALLOWED_REGISTRATION_DOMAINS_LABEL}</strong>.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -579,7 +579,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="login-email"
                       type="email"
                       autoComplete="email"
-                      placeholder="tu.nombre@ufromail.cl"
+                      placeholder="tu.nombre@ufromail.cl o @ufrontera.cl"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -654,7 +654,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </h2>
                   <p className="mt-1 text-xs text-[#6B7280]">
                     Registro directo para correos institucionales{' '}
-                    <strong className="font-mono text-[#111214]">@{ALLOWED_REGISTRATION_DOMAIN}</strong>. Luego podrás personalizar tu perfil.
+                    <strong className="font-mono text-[#111214]">{ALLOWED_REGISTRATION_DOMAINS_LABEL}</strong>. Luego podrás personalizar tu perfil.
                   </p>
                 </div>
 
@@ -701,7 +701,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="reg-email"
                       type="email"
                       autoComplete="email"
-                      placeholder={`tu.nombre@${ALLOWED_REGISTRATION_DOMAIN}`}
+                      placeholder="tu.nombre@ufromail.cl o @ufrontera.cl"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required

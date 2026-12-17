@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import type { Client } from '@libsql/client';
 import type { AuthUser } from '../../src/types.ts';
 import { getPlanCapabilities } from '../../src/utils/subscriptionLogic.ts';
-import { computeNextMonthlyRenewalISO } from '../../src/utils/paymentLogic.ts';
 
 export interface ProgressPortalRouteHelpers {
   jsonResponse: (body: unknown, status?: number, extraHeaders?: Record<string, string>) => Response;
@@ -11,59 +10,29 @@ export interface ProgressPortalRouteHelpers {
   resolvePublicOrigin: (request: Request) => string;
 }
 
-/**
- * Public read-only tokenized endpoint: GET /api/public/progress/:token
- * Returns strictly allowlisted non-medical progress fields.
- */
-export async function handlePublicProgressPortalRoute(params: {
-  pathname: string;
-  method: string;
-  clientIp: string;
-  client: Client;
-  helpers: ProgressPortalRouteHelpers;
-}): Promise<Response | null> {
-  const { pathname, method, clientIp, client, helpers } = params;
-  const publicProgressMatch = pathname.match(/^\/api\/public\/progress\/([A-Za-z0-9_-]{16,80})$/);
-  if (!publicProgressMatch || method !== 'GET') return null;
+const PORTAL_PRIVACY_HEADERS = {
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  'Cache-Control': 'private, no-store',
+};
 
-  if (!helpers.checkRateLimit(`public-progress:${clientIp}`, 60)) {
-    return helpers.jsonResponse(
-      { error: 'Demasiadas consultas seguidas. Intenta nuevamente en unos momentos.' },
-      429
-    );
-  }
+function hashPortalPin(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
 
-  const token = publicProgressMatch[1];
-  const linkRes = await client.execute({
-    sql: `SELECT l.token, l.student_name, l.course_name, l.include_grades, l.include_fitness,
-                 l.include_attendance, l.snapshot_json, l.created_at, l.expires_at, l.revoked_at,
-                 u.name AS coach_name, u.institution, u.institution_subtitle, u.institution_accent_color,
-                 u.subscription_tier
-          FROM progress_share_links l
-          LEFT JOIN users u ON u.id = l.owner_user_id
-          WHERE l.token = ?
-          LIMIT 1`,
-    args: [token],
-  });
-  if (linkRes.rows.length === 0) {
-    return helpers.jsonResponse(
-      { error: 'Este enlace de progreso no existe o fue eliminado.' },
-      404
-    );
-  }
+function verifyPortalPin(pin: string, storedHash: string): boolean {
+  const parts = String(storedHash || '').split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  const derived = crypto.scryptSync(pin, salt, 32);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
 
-  const row = linkRes.rows[0];
-  if (row.revoked_at) {
-    return helpers.jsonResponse(
-      { error: 'Este enlace fue revocado por el profesor o entrenador.' },
-      410
-    );
-  }
-  const nowIso = new Date().toISOString();
-  if (row.expires_at && String(row.expires_at) < nowIso) {
-    return helpers.jsonResponse({ error: 'Este enlace de progreso ya expiró.' }, 410);
-  }
-
+function buildPortalPayloadFromRow(row: Record<string, unknown>) {
   let snap: Record<string, unknown> = {};
   try {
     snap = JSON.parse(String(row.snapshot_json || '{}')) as Record<string, unknown>;
@@ -76,33 +45,154 @@ export async function handlePublicProgressPortalRoute(params: {
   const includeGrades = Number(row.include_grades) === 1;
   const includeFitness = Number(row.include_fitness) === 1;
 
-  return helpers.jsonResponse({
-    portal: {
-      token: String(row.token),
-      studentName: String(row.student_name || 'Estudiante'),
-      courseName: String(row.course_name || 'Grupo'),
-      institutionName: String(row.institution || 'PlanEFIcador'),
-      institutionSubtitle:
-        ownerIsPro && row.institution_subtitle ? String(row.institution_subtitle) : null,
-      institutionAccentColor:
-        ownerIsPro && row.institution_accent_color ? String(row.institution_accent_color) : null,
-      coachName: String(row.coach_name || 'Docente / Entrenador'),
-      updatedAt: String(row.created_at),
-      includeAttendance,
-      attendancePct:
-        includeAttendance && typeof snap.attendancePct === 'number'
-          ? snap.attendancePct
-          : undefined,
-      includeGrades,
-      averageGrade:
-        includeGrades && typeof snap.averageGrade === 'number' ? snap.averageGrade : null,
-      grades: includeGrades && Array.isArray(snap.grades) ? snap.grades : [],
-      includeFitness,
-      fitnessRecords:
-        includeFitness && Array.isArray(snap.fitnessRecords) ? snap.fitnessRecords : [],
-      recentWeeklyLoad: Array.isArray(snap.recentWeeklyLoad) ? snap.recentWeeklyLoad : [],
-    },
+  return {
+    token: String(row.token),
+    studentName: String(row.student_name || 'Estudiante'),
+    courseName: String(row.course_name || 'Grupo'),
+    institutionName: String(row.institution || 'PlanEFIcador'),
+    institutionSubtitle:
+      ownerIsPro && row.institution_subtitle ? String(row.institution_subtitle) : null,
+    institutionAccentColor:
+      ownerIsPro && row.institution_accent_color ? String(row.institution_accent_color) : null,
+    coachName: String(row.coach_name || 'Docente / Entrenador'),
+    updatedAt: String(row.created_at),
+    includeAttendance,
+    attendancePct:
+      includeAttendance && typeof snap.attendancePct === 'number'
+        ? snap.attendancePct
+        : undefined,
+    includeGrades,
+    averageGrade:
+      includeGrades && typeof snap.averageGrade === 'number' ? snap.averageGrade : null,
+    grades: includeGrades && Array.isArray(snap.grades) ? snap.grades : [],
+    includeFitness,
+    fitnessRecords:
+      includeFitness && Array.isArray(snap.fitnessRecords) ? snap.fitnessRecords : [],
+    recentWeeklyLoad: Array.isArray(snap.recentWeeklyLoad) ? snap.recentWeeklyLoad : [],
+  };
+}
+
+/**
+ * Public read-only tokenized endpoints:
+ * - GET /api/public/progress/:token (returns portal or requiresPin challenge)
+ * - POST /api/public/progress/:token/unlock (verifies PIN via scrypt + rate limiting)
+ */
+export async function handlePublicProgressPortalRoute(params: {
+  request?: Request;
+  pathname: string;
+  method: string;
+  clientIp: string;
+  client: Client;
+  helpers: ProgressPortalRouteHelpers;
+}): Promise<Response | null> {
+  const { request, pathname, method, clientIp, client, helpers } = params;
+  const getMatch =
+    method === 'GET' ? pathname.match(/^\/api\/public\/progress\/([A-Za-z0-9_-]{16,80})$/) : null;
+  const unlockMatch =
+    method === 'POST'
+      ? pathname.match(/^\/api\/public\/progress\/([A-Za-z0-9_-]{16,80})\/unlock$/)
+      : null;
+
+  if (!getMatch && !unlockMatch) return null;
+
+  const token = (getMatch ?? unlockMatch)![1];
+
+  if (unlockMatch) {
+    // Strict per-IP + token rate limit to prevent PIN brute-force
+    if (!helpers.checkRateLimit(`public-progress-pin:${clientIp}:${token}`, 8)) {
+      return helpers.jsonResponse(
+        { error: 'Demasiados intentos de PIN. Espera unos minutos antes de volver a intentar.' },
+        429,
+        PORTAL_PRIVACY_HEADERS
+      );
+    }
+  } else if (!helpers.checkRateLimit(`public-progress:${clientIp}`, 60)) {
+    return helpers.jsonResponse(
+      { error: 'Demasiadas consultas seguidas. Intenta nuevamente en unos momentos.' },
+      429,
+      PORTAL_PRIVACY_HEADERS
+    );
+  }
+
+  const linkRes = await client.execute({
+    sql: `SELECT l.token, l.student_name, l.course_name, l.include_grades, l.include_fitness,
+                 l.include_attendance, l.snapshot_json, l.pin_hash, l.created_at, l.expires_at, l.revoked_at,
+                 u.name AS coach_name, u.institution, u.institution_subtitle, u.institution_accent_color,
+                 u.subscription_tier
+          FROM progress_share_links l
+          LEFT JOIN users u ON u.id = l.owner_user_id
+          WHERE l.token = ?
+          LIMIT 1`,
+    args: [token],
   });
+  if (linkRes.rows.length === 0) {
+    return helpers.jsonResponse(
+      { error: 'Este enlace de progreso no existe o fue eliminado.' },
+      404,
+      PORTAL_PRIVACY_HEADERS
+    );
+  }
+
+  const row = linkRes.rows[0] as Record<string, unknown>;
+  if (row.revoked_at) {
+    return helpers.jsonResponse(
+      { error: 'Este enlace fue revocado por el profesor o entrenador.' },
+      410,
+      PORTAL_PRIVACY_HEADERS
+    );
+  }
+  const nowIso = new Date().toISOString();
+  if (row.expires_at && String(row.expires_at) < nowIso) {
+    return helpers.jsonResponse(
+      { error: 'Este enlace de progreso ya expiró.' },
+      410,
+      PORTAL_PRIVACY_HEADERS
+    );
+  }
+
+  const pinHash = row.pin_hash ? String(row.pin_hash) : '';
+
+  if (getMatch && pinHash) {
+    return helpers.jsonResponse(
+      {
+        requiresPin: true,
+        portalMeta: {
+          courseName: String(row.course_name || 'Grupo'),
+          institutionName: String(row.institution || 'PlanEFIcador'),
+          coachName: String(row.coach_name || 'Docente / Entrenador'),
+          updatedAt: String(row.created_at),
+        },
+      },
+      200,
+      PORTAL_PRIVACY_HEADERS
+    );
+  }
+
+  if (unlockMatch) {
+    const body = request ? await helpers.readJsonBody(request) : {};
+    const rawPin = String(body.pin || '').trim();
+    if (pinHash && (!/^\d{4,6}$/.test(rawPin) || !verifyPortalPin(rawPin, pinHash))) {
+      return helpers.jsonResponse(
+        { error: 'PIN incorrecto. Verifica el código con tu profesor o entrenador.' },
+        401,
+        PORTAL_PRIVACY_HEADERS
+      );
+    }
+    return helpers.jsonResponse(
+      { portal: buildPortalPayloadFromRow(row) },
+      200,
+      PORTAL_PRIVACY_HEADERS
+    );
+  }
+
+  return helpers.jsonResponse(
+    {
+      requiresPin: false,
+      portal: buildPortalPayloadFromRow(row),
+    },
+    200,
+    PORTAL_PRIVACY_HEADERS
+  );
 }
 
 /**
@@ -121,7 +211,7 @@ export async function handleAuthenticatedProgressPortalRoutes(params: {
   if (pathname === '/api/progress-links' && method === 'GET') {
     const res = await client.execute({
       sql: `SELECT token, course_id, student_id, student_name, course_name,
-                   include_grades, include_fitness, include_attendance, created_at, expires_at
+                   include_grades, include_fitness, include_attendance, pin_hash, created_at, expires_at
             FROM progress_share_links
             WHERE owner_user_id = ? AND revoked_at IS NULL
             ORDER BY created_at DESC
@@ -137,6 +227,7 @@ export async function handleAuthenticatedProgressPortalRoutes(params: {
       includeGrades: Number(r.include_grades) === 1,
       includeFitness: Number(r.include_fitness) === 1,
       includeAttendance: Number(r.include_attendance) === 1,
+      hasPin: Boolean(r.pin_hash),
       createdAt: String(r.created_at),
       expiresAt: r.expires_at ? String(r.expires_at) : null,
     }));
@@ -177,6 +268,21 @@ export async function handleAuthenticatedProgressPortalRoutes(params: {
         400
       );
     }
+
+    const rawPin = typeof body.pin === 'string' ? body.pin.trim() : '';
+    if (rawPin && !/^\d{4,6}$/.test(rawPin)) {
+      return helpers.jsonResponse(
+        { error: 'El PIN opcional debe tener entre 4 y 6 dígitos numéricos.' },
+        400
+      );
+    }
+    const pinHash = rawPin ? hashPortalPin(rawPin) : null;
+
+    const requestedDays = Number(body.expiresInDays);
+    const safeExpiryDays =
+      Number.isFinite(requestedDays) && requestedDays >= 7 && requestedDays <= 180
+        ? Math.round(requestedDays)
+        : 30;
 
     const includeGrades = body.includeGrades !== false;
     const includeFitness = body.includeFitness !== false;
@@ -236,14 +342,17 @@ export async function handleAuthenticatedProgressPortalRoutes(params: {
     };
 
     const token = crypto.randomBytes(24).toString('base64url');
-    const now = new Date().toISOString();
-    const expiresAt = computeNextMonthlyRenewalISO(now, 6);
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
+    const expiresAt = new Date(
+      nowDate.getTime() + safeExpiryDays * 24 * 60 * 60 * 1000
+    ).toISOString();
 
     await client.execute({
       sql: `INSERT INTO progress_share_links (
               token, owner_user_id, course_id, student_id, student_name, course_name,
-              include_grades, include_fitness, include_attendance, snapshot_json, created_at, expires_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              include_grades, include_fitness, include_attendance, snapshot_json, pin_hash, created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         token,
         user.id,
@@ -255,6 +364,7 @@ export async function handleAuthenticatedProgressPortalRoutes(params: {
         includeFitness ? 1 : 0,
         includeAttendance ? 1 : 0,
         JSON.stringify(safeSnapshot),
+        pinHash,
         now,
         expiresAt,
       ],
@@ -273,6 +383,7 @@ export async function handleAuthenticatedProgressPortalRoutes(params: {
           includeGrades,
           includeFitness,
           includeAttendance,
+          hasPin: Boolean(pinHash),
           createdAt: now,
           expiresAt,
         },

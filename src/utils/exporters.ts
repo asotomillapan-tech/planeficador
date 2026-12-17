@@ -30,9 +30,15 @@ import {
   MinistryDocument,
   RubricDocument,
 } from '../types';
-import { calculateCourseAverage, calculateStudentAverage } from './curriculumLogic';
+import { calculateCourseAverage } from './curriculumLogic';
 import { buildHorizontalPlanPdfModel } from './planPdfLayout';
 import { buildGradeScaleTable } from './rubricLogic';
+import {
+  buildInternalCourseExportRows,
+  buildPublicCourseExportRows,
+  CourseExportOptions,
+  resolveStudentPublicCode,
+} from './studentPrivacyLogic';
 
 type RGB = [number, number, number];
 
@@ -707,85 +713,295 @@ export async function exportPlansToExcel(
   );
 }
 
-export async function exportCourseGradesToExcel(course: Course): Promise<void> {
-  const rows = course.students.map((st) => {
-    const avg = calculateStudentAverage(st.grades);
-    const gradesSummary = st.grades.map((g) => `${g.title}: ${g.score.toFixed(1)}`).join(' | ');
-    return {
-      estudiante: st.name,
-      rut: st.identifier,
-      asistencia: st.attendancePct,
-      promedio: avg !== null ? avg.toFixed(1) : 'S/N',
-      evaluaciones: gradesSummary || 'Sin evaluaciones',
-      observaciones: st.notes,
+export async function exportCourseGradesToExcel(
+  course: Course,
+  options: CourseExportOptions = {}
+): Promise<void> {
+  const visibility = options.visibility ?? 'public';
+  const courseAvg = calculateCourseAverage(course.students);
+  const avgAttendance = course.students.length
+    ? Math.round(course.students.reduce((a, b) => a + b.attendancePct, 0) / course.students.length)
+    : 0;
+
+  if (visibility === 'public') {
+    const includeAttendance = options.includeAttendance !== false;
+    const includeGrades = options.includeGrades !== false;
+    const publicRows = buildPublicCourseExportRows(course, {
+      includeAttendance,
+      includeGrades,
+    });
+
+    const columns: Array<{ header: string; key: string; width: number }> = [
+      { header: 'Código Personal', key: 'codigo', width: 20 },
+    ];
+    if (includeAttendance) {
+      columns.push({ header: 'Asistencia (%)', key: 'asistencia', width: 16 });
+    }
+    if (includeGrades) {
+      columns.push(
+        { header: 'Promedio (1,0–7,0)', key: 'promedio', width: 18 },
+        { header: 'Detalle Evaluaciones', key: 'evaluaciones', width: 44 }
+      );
+    }
+
+    const rows: Array<Record<string, string | number>> = publicRows.map((row) => {
+      const record: Record<string, string | number> = { codigo: row.publicCode };
+      if (includeAttendance) record.asistencia = row.attendancePct;
+      if (includeGrades) {
+        record.promedio = row.average;
+        record.evaluaciones = row.gradesSummary;
+      }
+      return record;
+    });
+
+    const summaryRow: Record<string, string | number> = {
+      codigo: 'RESUMEN DEL GRUPO',
     };
+    if (includeAttendance) summaryRow.asistencia = avgAttendance;
+    if (includeGrades) {
+      summaryRow.promedio = courseAvg !== null ? courseAvg.toFixed(1).replace('.', ',') : 'S/N';
+      summaryRow.evaluaciones = `${course.students.length} integrantes · Lista pública seudonimizada (Ley 21.719)`;
+    }
+    rows.push(summaryRow);
+
+    await downloadWorkbookAsXlsx(
+      'Lista Pública Seudonimizada',
+      columns,
+      rows,
+      `lista-publica-${course.name}`
+    );
+    return;
+  }
+
+  const internalRows = buildInternalCourseExportRows(course, {
+    includeNotes: options.includeNotes === true,
+    revealFullRut: options.revealFullRut === true,
   });
 
-  const courseAvg = calculateCourseAverage(course.students);
+  const rows: Array<Record<string, string | number>> = internalRows.map((r) => ({
+    codigo: r.publicCode,
+    estudiante: r.name,
+    identificador: r.identifier,
+    asistencia: r.attendancePct,
+    promedio: r.average,
+    evaluaciones: r.gradesSummary,
+    ...(options.includeNotes ? { observaciones: r.notes } : {}),
+  }));
+
   rows.push({
-    estudiante: 'PROMEDIO GENERAL DEL CURSO',
-    rut: '',
-    asistencia: course.students.length
-      ? Math.round(course.students.reduce((a, b) => a + b.attendancePct, 0) / course.students.length)
-      : 0,
-    promedio: courseAvg !== null ? courseAvg.toFixed(1) : 'S/N',
-    evaluaciones: `${course.students.length} estudiantes`,
-    observaciones: course.institution,
+    codigo: 'USO INTERNO',
+    estudiante: 'PROMEDIO GENERAL DEL CURSO (CONFIDENCIAL · NO PUBLICAR)',
+    identificador: '',
+    asistencia: avgAttendance,
+    promedio: courseAvg !== null ? courseAvg.toFixed(1).replace('.', ',') : 'S/N',
+    evaluaciones: `${course.students.length} integrantes`,
+    ...(options.includeNotes ? { observaciones: course.institution } : {}),
   });
+
+  const columns: Array<{ header: string; key: string; width: number }> = [
+    { header: 'Código Personal', key: 'codigo', width: 16 },
+    { header: 'Estudiante / Cliente', key: 'estudiante', width: 28 },
+    { header: 'ID / Ref. (enmascarado)', key: 'identificador', width: 20 },
+    { header: 'Asistencia (%)', key: 'asistencia', width: 15 },
+    { header: 'Promedio (1,0–7,0)', key: 'promedio', width: 18 },
+    { header: 'Detalle Evaluaciones', key: 'evaluaciones', width: 42 },
+  ];
+  if (options.includeNotes) {
+    columns.push({ header: 'Observaciones internas (privado)', key: 'observaciones', width: 34 });
+  }
 
   await downloadWorkbookAsXlsx(
-    'Libro de Curso',
-    [
-      { header: 'Estudiante', key: 'estudiante', width: 28 },
-      { header: 'RUT / Código', key: 'rut', width: 18 },
-      { header: 'Asistencia (%)', key: 'asistencia', width: 15 },
-      { header: 'Promedio (1.0-7.0)', key: 'promedio', width: 18 },
-      { header: 'Detalle Evaluaciones', key: 'evaluaciones', width: 42 },
-      { header: 'Observaciones', key: 'observaciones', width: 32 },
-    ],
+    'Libro Interno Confidencial',
+    columns,
     rows,
-    `curso-${course.name}`
+    `libro-interno-${course.name}`
   );
 }
 
 export async function exportCourseGradesToPDF(
   course: Course,
-  branding?: InstitutionalBranding
+  branding?: InstitutionalBranding,
+  options: CourseExportOptions = {}
 ): Promise<void> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const visibility = options.visibility ?? 'public';
   const avg = calculateCourseAverage(course.students);
+
+  if (visibility === 'public') {
+    const includeAttendance = options.includeAttendance !== false;
+    const includeGrades = options.includeGrades !== false;
+    const publicRows = buildPublicCourseExportRows(course, {
+      includeAttendance,
+      includeGrades,
+    });
+
+    drawBrandedHeroBanner(doc, {
+      marginX: 14,
+      contentWidth: 182,
+      title: `Lista Pública Seudonimizada · ${course.name}`,
+      kicker: 'PlanEFIcador · Listado Apto para Difusión (Ley 21.719 Chile)',
+      subtitle: `${course.level}  ·  ${course.institution}  ·  Promedio grupal: ${avg !== null ? avg.toFixed(1).replace('.', ',') : 'S/N'}`,
+      branding,
+    });
+
+    doc.setFillColor(...PALETTE.mintSoft);
+    doc.roundedRect(14, 55, 182, 11, 2.5, 2.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.8);
+    doc.setTextColor(22, 101, 52);
+    doc.text(
+      'PROTECCIÓN DE DATOS (LEY 19.628 / 21.719): Sin nombres, sin RUT, sin antecedentes médicos ni pagos.',
+      18,
+      60.2
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.4);
+    doc.text(
+      'Cada integrante consulta su fila usando su Código Personal único. Ordenado por código para evitar identificación por N° de lista.',
+      18,
+      64.2
+    );
+
+    const headRow: string[] = ['Código Personal'];
+    if (includeAttendance) headRow.push('Asistencia');
+    if (includeGrades) headRow.push('Promedio', 'Evaluaciones');
+
+    const bodyRows = publicRows.map((row) => {
+      const cells: string[] = [row.publicCode];
+      if (includeAttendance) cells.push(`${row.attendancePct}%`);
+      if (includeGrades) cells.push(row.average, row.gradesSummary);
+      return cells;
+    });
+
+    autoTable(doc, {
+      startY: 70,
+      head: [headRow],
+      body: bodyRows,
+      headStyles: { fillColor: PALETTE.ink, textColor: PALETTE.white, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: PALETTE.softSurface },
+      styles: { fontSize: 8.5, cellPadding: 3, textColor: PALETTE.ink },
+      columnStyles: {
+        0: { fontStyle: 'bold', cellWidth: 34 },
+      },
+    });
+
+    drawPageFooters(doc, `Lista Pública · ${course.name} · Ley 21.719`, branding);
+    doc.save(`lista-publica-${slugifyFilename(course.name)}.pdf`);
+    return;
+  }
+
+  const includeNotes = options.includeNotes === true;
+  const internalRows = buildInternalCourseExportRows(course, {
+    includeNotes,
+    revealFullRut: options.revealFullRut === true,
+  });
 
   drawBrandedHeroBanner(doc, {
     marginX: 14,
     contentWidth: 182,
-    title: `Libro de Curso · ${course.name}`,
-    kicker: 'PlanEFIcador · Registro de Asistencia y Calificaciones',
+    title: `Libro Interno Confidencial · ${course.name}`,
+    kicker: 'USO INTERNO DOCENTE / UTP · NO PUBLICAR NI DIFUNDIR (LEY 21.719)',
     subtitle: `${course.level}  ·  ${course.institution}  ·  Promedio: ${avg !== null ? avg.toFixed(1).replace('.', ',') : 'S/N'}`,
     branding,
   });
 
+  doc.setFillColor(...PALETTE.coralSoft);
+  doc.roundedRect(14, 55, 182, 10, 2.5, 2.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.setTextColor(184, 74, 71);
+  doc.text(
+    'DOCUMENTO CONFIDENCIAL — Contiene datos personales protegidos por Ley 21.719. Prohibida su publicación en grupos o murales.',
+    18,
+    61.2
+  );
+
+  const headRow = includeNotes
+    ? ['Código', 'Estudiante / Cliente', 'ID / Ref.', 'Asist.', 'Prom.', 'Evaluaciones', 'Obs. internas']
+    : ['Código', 'Estudiante / Cliente', 'ID / Ref.', 'Asist.', 'Prom.', 'Evaluaciones'];
+
+  const bodyRows = internalRows.map((row) =>
+    includeNotes
+      ? [row.publicCode, row.name, row.identifier, `${row.attendancePct}%`, row.average, row.gradesSummary, row.notes]
+      : [row.publicCode, row.name, row.identifier, `${row.attendancePct}%`, row.average, row.gradesSummary]
+  );
+
   autoTable(doc, {
-    startY: 57,
-    head: [['Estudiante', 'RUT / ID', 'Asist.', 'Promedio', 'Evaluaciones', 'Observaciones']],
-    body: course.students.map((st) => {
-      const stAvg = calculateStudentAverage(st.grades);
-      return [
-        st.name,
-        st.identifier,
-        `${st.attendancePct}%`,
-        stAvg !== null ? stAvg.toFixed(1).replace('.', ',') : 'S/N',
-        st.grades.map((g) => `${g.title} (${g.score.toFixed(1)})`).join(', ') || '—',
-        st.notes || '—',
-      ];
-    }),
+    startY: 69,
+    head: [headRow],
+    body: bodyRows,
     headStyles: { fillColor: PALETTE.ink, textColor: PALETTE.white, fontStyle: 'bold' },
     alternateRowStyles: { fillColor: PALETTE.softSurface },
-    styles: { fontSize: 8.5, cellPadding: 3, textColor: PALETTE.ink },
+    styles: { fontSize: 8.2, cellPadding: 2.8, textColor: PALETTE.ink },
+    columnStyles: {
+      0: { fontStyle: 'bold', cellWidth: 22 },
+    },
   });
 
-  drawPageFooters(doc, course.name, branding);
-  doc.save(`libro-curso-${slugifyFilename(course.name)}.pdf`);
+  drawPageFooters(doc, `Confidencial · ${course.name}`, branding);
+  doc.save(`libro-interno-${slugifyFilename(course.name)}.pdf`);
+}
+
+/**
+ * Generates a strictly private printable lookup key sheet associating each student/client
+ * with their pseudonymized personal code so teachers/coaches can hand out codes individually.
+ */
+export async function exportPublicCodesKeyPDF(
+  course: Course,
+  branding?: InstitutionalBranding
+): Promise<void> {
+  const { jsPDF, autoTable } = await loadPdfLibs();
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+
+  drawBrandedHeroBanner(doc, {
+    marginX: 14,
+    contentWidth: 182,
+    title: `Clave Privada de Códigos Personales · ${course.name}`,
+    kicker: 'DOCUMENTO PRIVADO DOCENTE · ENTREGA INDIVIDUAL POR APODERADO / CLIENTE',
+    subtitle: `${course.level}  ·  ${course.institution}  ·  ${course.students.length} integrantes`,
+    branding,
+  });
+
+  doc.setFillColor(...PALETTE.coralSoft);
+  doc.roundedRect(14, 55, 182, 11, 2.5, 2.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.setTextColor(184, 74, 71);
+  doc.text(
+    'USO ESTRICTAMENTE PRIVADO: Entrega cada código de manera individual al apoderado o cliente. No publiques esta tabla.',
+    18,
+    60.2
+  );
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.4);
+  doc.text(
+    'Con este código, cada persona podrá revisar sus resultados en las Listas Públicas Seudonimizadas sin exponer su nombre ni RUT.',
+    18,
+    64.2
+  );
+
+  autoTable(doc, {
+    startY: 70,
+    head: [['N°', 'Nombre Completo', 'Código Personal Único', 'Entrega / Firma Recepción']],
+    body: course.students.map((st, idx) => [
+      String(idx + 1),
+      st.name,
+      resolveStudentPublicCode(st, course.context),
+      '____________________________',
+    ]),
+    headStyles: { fillColor: PALETTE.ink, textColor: PALETTE.white, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: PALETTE.softSurface },
+    styles: { fontSize: 9, cellPadding: 3.5, textColor: PALETTE.ink },
+    columnStyles: {
+      0: { cellWidth: 12, halign: 'center' },
+      2: { fontStyle: 'bold', cellWidth: 42 },
+      3: { cellWidth: 52 },
+    },
+  });
+
+  drawPageFooters(doc, `Clave Privada de Códigos · ${course.name}`, branding);
+  doc.save(`clave-privada-codigos-${slugifyFilename(course.name)}.pdf`);
 }
 
 export async function downloadMinistryDocumentPDF(

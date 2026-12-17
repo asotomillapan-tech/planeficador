@@ -11,6 +11,8 @@ import { extractHashtags } from '../src/utils/socialLogic.ts';
 import {
   ADMIN_EMAIL,
   ALLOWED_REGISTRATION_DOMAIN,
+  ALLOWED_REGISTRATION_DOMAINS,
+  ALLOWED_REGISTRATION_DOMAINS_LABEL,
   deriveHandleFromEmail,
   deriveInitialsFromName,
   formatPublicHandle,
@@ -532,6 +534,7 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
           include_fitness INTEGER NOT NULL DEFAULT 1,
           include_attendance INTEGER NOT NULL DEFAULT 1,
           snapshot_json TEXT NOT NULL,
+          pin_hash TEXT,
           created_at TEXT NOT NULL,
           expires_at TEXT,
           revoked_at TEXT,
@@ -603,6 +606,7 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
       `CREATE INDEX IF NOT EXISTS idx_collab_rooms_owner_updated ON collab_rooms(owner_id, updated_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_lesson_plans_course ON lesson_plans(user_id, course_id)`,
       `CREATE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
+      `ALTER TABLE progress_share_links ADD COLUMN pin_hash TEXT`,
     ];
     for (const stmt of schemaMigrations) {
       try {
@@ -2050,6 +2054,7 @@ export async function handleApiRequest(
 
     // 1D. PUBLIC READ-ONLY PROGRESS PORTAL (MODULARIZED)
     const publicPortalRes = await handlePublicProgressPortalRoute({
+      request,
       pathname,
       method,
       clientIp: ctx.clientIp,
@@ -2195,6 +2200,7 @@ export async function handleApiRequest(
         adminEmail: ADMIN_EMAIL,
         adminNeedsSetup: !row || !row.password_hash,
         allowedDomain: ALLOWED_REGISTRATION_DOMAIN,
+        allowedDomains: [...ALLOWED_REGISTRATION_DOMAINS],
         emailVerificationEnabled: false,
         storageEngine: ctx.storageEngine,
       });
@@ -2286,7 +2292,7 @@ export async function handleApiRequest(
       if (!isInstitutional) {
         return jsonResponse(
           {
-            error: `Por ahora el registro está habilitado solo para correos institucionales @${ALLOWED_REGISTRATION_DOMAIN}.`,
+            error: `Por ahora el registro está habilitado solo para correos institucionales ${ALLOWED_REGISTRATION_DOMAINS_LABEL}.`,
           },
           403
         );

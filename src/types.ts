@@ -605,6 +605,9 @@ export interface StudentHealthProfile {
   injuries?: string;
   trainingGoal?: string;
   emergencyContact?: string;
+  consentStatus?: 'pendiente' | 'autorizado' | 'no_aplica';
+  consentHolderName?: string;
+  consentRecordedAt?: string;
   updatedAt?: string;
 }
 
@@ -627,6 +630,7 @@ export interface ProgressShareLinkSummary {
   includeGrades: boolean;
   includeFitness: boolean;
   includeAttendance: boolean;
+  hasPin?: boolean;
   createdAt: string;
   expiresAt: string | null;
 }
@@ -669,8 +673,9 @@ export interface PublicProgressPortalPayload {
 export interface Student {
   id: string;
   name: string;
-  identifier: string; // RUT or code
-  notes: string; // e.g., health/medical considerations
+  identifier: string; // Internal code or roster number (avoid storing full RUT)
+  publicCode?: string; // Pseudonymized personal code (e.g. EF-7K4M / CL-9P2X) for public lists
+  notes: string; // e.g., pedagogical / DUA considerations (strictly private)
   attendancePct: number;
   grades: GradeEntry[];
   healthProfile?: StudentHealthProfile;

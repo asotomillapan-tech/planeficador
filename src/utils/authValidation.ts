@@ -1,4 +1,6 @@
 export const ALLOWED_REGISTRATION_DOMAIN = 'ufromail.cl';
+export const ALLOWED_REGISTRATION_DOMAINS = ['ufromail.cl', 'ufrontera.cl'] as const;
+export const ALLOWED_REGISTRATION_DOMAINS_LABEL = '@ufromail.cl y @ufrontera.cl';
 export const ADMIN_EMAIL = 'a.sotomillapan@gmail.com';
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 128;
@@ -23,7 +25,7 @@ export function isAllowedRegistrationEmail(raw: string): boolean {
   if (!isValidEmailFormat(raw)) return false;
   const email = normalizeEmail(raw);
   const [, domain] = email.split('@');
-  return domain === ALLOWED_REGISTRATION_DOMAIN;
+  return (ALLOWED_REGISTRATION_DOMAINS as readonly string[]).includes(domain);
 }
 
 export function isUfroInstitutionalEmail(raw: string): boolean {

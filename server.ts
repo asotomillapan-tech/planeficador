@@ -142,6 +142,12 @@ async function createServer() {
       },
       appType: 'spa',
     });
+    app.use((req, res, next) => {
+      if (req.path.startsWith('/progreso/')) {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      }
+      next();
+    });
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
@@ -162,8 +168,11 @@ async function createServer() {
         },
       })
     );
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
+      if (req.path.startsWith('/progreso/')) {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

@@ -4,6 +4,7 @@ import {
   Download,
   FileSpreadsheet,
   Loader2,
+  ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
@@ -114,6 +115,13 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
           </button>
         </div>
 
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] px-3.5 py-2.5 text-[11px] text-[#166534]">
+          <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="leading-relaxed">
+            <strong>Minimización de datos (Ley 21.719):</strong> evita subir RUTs o diagnósticos médicos en la planilla masiva. Cada estudiante recibirá automáticamente un <strong>Código Personal</strong> para exportar listas públicas sin exponer nombres.
+          </p>
+        </div>
+
         {/* Option 1: Upload File + Template */}
         <div className="rounded-2xl border border-dashed border-[#D1D5DB] bg-[#FAFBFD] p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3 min-w-0">
@@ -129,7 +137,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
                 {fileMeta ? `Archivo cargado: ${fileMeta.name}` : 'Subir archivo Excel (.xlsx) o CSV'}
               </p>
               <p className="text-[11px] text-[#6B7280]">
-                Columnas sugeridas: Nombre Completo · RUT/Código · Observaciones · Asistencia %
+                Columnas sugeridas: Nombre Completo · Código Interno / N° Lista · Obs. pedagógicas · Asistencia %
               </p>
             </div>
           </div>
@@ -177,7 +185,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
                 setFileMeta(null);
               }
             }}
-            placeholder={'Sofía Morales; 22.345.678-9; Asma leve\nMartín Soto; 22.987.654-1; Sin observaciones'}
+            placeholder={'Sofía Morales; ALU-01; Apoyo visual DUA\nMartín Soto; ALU-02; Sin observaciones'}
             className="mt-1.5 w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] p-3 font-mono text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
           />
         </div>
@@ -205,7 +213,14 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
             <div className="max-h-40 overflow-y-auto rounded-2xl border border-[#ECEEF2] divide-y divide-[#F3F4F6] text-xs">
               {activeStudents.slice(0, 12).map((st) => (
                 <div key={st.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                  <span className="font-medium text-[#111214] truncate">{st.name}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-medium text-[#111214] truncate">{st.name}</span>
+                    {st.publicCode && (
+                      <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#166534] shrink-0">
+                        {st.publicCode}
+                      </span>
+                    )}
+                  </div>
                   <span className="font-mono text-[11px] text-[#6B7280] shrink-0">
                     {st.identifier}
                     {st.notes ? ` · ${st.notes.slice(0, 28)}` : ''}

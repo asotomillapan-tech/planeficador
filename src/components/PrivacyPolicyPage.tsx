@@ -17,13 +17,13 @@ const SECTIONS = [
   },
   {
     num: '02',
-    title: 'Protección reforzada de Ficha Física, Médica y Menores (Ley 19.628 / 21.719)',
-    text: 'Los antecedentes físicos y de salud que registres en Cursos o Planteles (peso, talla, IMC, lesiones, alergias, contacto de emergencia y observaciones médicas) se clasifican como datos sensibles de uso estrictamente privado para el docente o entrenador titular. Quien registra datos de menores de edad o clientes declara contar con la autorización correspondiente del establecimiento, apoderado o titular.',
+    title: 'Consentimiento, Códigos Personales y Ficha de Salud (Ley 19.628 / 21.719)',
+    text: 'Los datos de salud (peso, talla, IMC, lesiones, alergias y contacto de emergencia) requieren confirmación de consentimiento expreso del apoderado o titular, no se almacenan en el caché local del navegador (protegiendo computadores compartidos) y pueden borrarse individualmente o anonimizarse al cerrar el año. Además, cada integrante recibe un Código Personal (EF-XXXX / CL-XXXX) para listas públicas sin nombres ni RUT.',
   },
   {
     num: '03',
-    title: 'Portales Privados de Progreso (/progreso/) sin datos médicos',
-    text: 'Cuando generas un Portal Privado de Progreso para compartir por WhatsApp con un cliente o apoderado, el sistema crea un enlace aleatorio de solo lectura que permite mostrar únicamente asistencia, calificaciones, pruebas físicas y carga semanal sRPE. Nunca se incluyen lesiones, alergias, IMC, RUT, observaciones internas ni estado de mensualidades, y puedes revocar cualquier enlace en un clic.',
+    title: 'Portales Privados de Progreso (/progreso/) con PIN y vigencia corta',
+    text: 'Los Portales Privados de Progreso usan enlaces aleatorios de solo lectura bloqueados contra buscadores (noindex), vigencia configurable (30 días por defecto), PIN numérico opcional cifrado en servidor y seudonimización por Código Personal activada por defecto en contexto escolar. Nunca exponen datos médicos, RUT, observaciones internas ni pagos.',
   },
   {
     num: '04',

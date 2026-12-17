@@ -1,6 +1,11 @@
 import type { Course, InstitutionalBranding, Student } from '../types.ts';
 import { calculateStudentAverage } from './curriculumLogic.ts';
 import { getFitnessTestPreset, FITNESS_PHASE_LABELS } from './fitnessBatteryLogic.ts';
+import {
+  generateStudentPublicCode,
+  maskSensitiveIdentifier,
+  resolveStudentPublicCode,
+} from './studentPrivacyLogic.ts';
 
 export interface ParsedRosterResult {
   students: Student[];
@@ -105,6 +110,9 @@ export function parseStudentRosterText(
   const existingKeys = new Set(
     existingStudents.map((s) => s.name.trim().toLowerCase())
   );
+  const usedPublicCodes = new Set(
+    existingStudents.map((s) => resolveStudentPublicCode(s))
+  );
   const students: Student[] = [];
   let skippedDuplicates = 0;
   let skippedEmpty = 0;
@@ -125,7 +133,9 @@ export function parseStudentRosterText(
 
     const identifier =
       (idIdx >= 0 ? row[idIdx] : '')?.trim().slice(0, 40) ||
-      `ID-${existingStudents.length + students.length + 1}`;
+      `N°${existingStudents.length + students.length + 1}`;
+    const publicCode = generateStudentPublicCode(usedPublicCodes);
+    usedPublicCodes.add(publicCode);
     const notes = (notesIdx >= 0 ? row[notesIdx] : '')?.trim().slice(0, 240) || '';
     const rawAtt = attendanceIdx >= 0 ? Number(String(row[attendanceIdx] || '').replace('%', '').trim()) : NaN;
     const attendancePct =
@@ -135,6 +145,7 @@ export function parseStudentRosterText(
       id: `st-imp-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 5)}`,
       name,
       identifier,
+      publicCode,
       notes,
       attendancePct,
       grades: [],
@@ -191,15 +202,15 @@ export async function downloadRosterExcelTemplate(courseName = 'curso'): Promise
   const sheet = workbook.addWorksheet('Nomina');
   sheet.columns = [
     { header: 'Nombre Completo', key: 'name', width: 32 },
-    { header: 'RUT o Código', key: 'identifier', width: 18 },
-    { header: 'Observaciones / Salud / DUA', key: 'notes', width: 38 },
+    { header: 'Código Interno o N° Lista (evitar RUT)', key: 'identifier', width: 32 },
+    { header: 'Observaciones pedagógicas (sin datos médicos)', key: 'notes', width: 42 },
     { header: 'Asistencia (%)', key: 'attendance', width: 16 },
   ];
   sheet.getRow(1).font = { bold: true };
   sheet.addRow({
     name: 'Ejemplo: Sofía Morales Pérez',
-    identifier: '22.345.678-9',
-    notes: 'Asma leve — portar inhalador en cancha',
+    identifier: 'ALU-01',
+    notes: 'Requiere instrucciones visuales claras (DUA)',
     attendance: 100,
   });
 
@@ -222,10 +233,13 @@ export async function exportIndividualStudentReportPDF(params: {
   course: Course;
   student: Student;
   branding?: InstitutionalBranding;
+  includeHealthNotes?: boolean;
 }): Promise<void> {
   const { jsPDF } = await import('jspdf');
-  const { course, student, branding } = params;
+  const { course, student, branding, includeHealthNotes = false } = params;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const publicCode = resolveStudentPublicCode(student, course.context);
+  const safeIdentifier = maskSensitiveIdentifier(student.identifier);
 
   const avg = student.grades.length > 0 ? calculateStudentAverage(student.grades) : null;
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -246,7 +260,7 @@ export async function exportIndividualStudentReportPDF(params: {
   );
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(15);
-  doc.text('Informe Individual de Progreso', margin + 6, y + 16);
+  doc.text('Informe Individual de Progreso (Confidencial)', margin + 6, y + 16);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text(
@@ -258,19 +272,19 @@ export async function exportIndividualStudentReportPDF(params: {
 
   // Student identity & summary strip
   doc.setFillColor(246, 247, 249);
-  doc.roundedRect(margin, y, contentWidth, 24, 3, 3, 'F');
+  doc.roundedRect(margin, y, contentWidth, 26, 3, 3, 'F');
   doc.setTextColor(17, 18, 20);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.text(student.name, margin + 5, y + 8);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(8.8);
   doc.setTextColor(82, 88, 102);
-  doc.text(`Identificador: ${student.identifier || '—'}`, margin + 5, y + 15);
+  doc.text(`Código Personal (listas públicas): ${publicCode}  ·  Ref.: ${safeIdentifier}`, margin + 5, y + 15);
   doc.text(
-    `Referencia: ${branding?.institutionSubtitle || 'Docente de Educación Física'}`,
+    `Responsable: ${branding?.institutionSubtitle || 'Docente / Entrenador'} · Entrega privada al titular/apoderado`,
     margin + 5,
-    y + 20
+    y + 21
   );
 
   // KPIs on right
@@ -283,14 +297,14 @@ export async function exportIndividualStudentReportPDF(params: {
     y + 10
   );
   doc.text(`Asistencia: ${student.attendancePct}%`, pageWidth - margin - 52, y + 18);
-  y += 32;
+  y += 33;
 
-  // Observations / Health / DUA
-  if (student.notes.trim()) {
+  // Observations only when explicitly opted-in to avoid leaking sensitive health notes by default
+  if (includeHealthNotes && student.notes.trim()) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(17, 18, 20);
-    doc.text('Observaciones pedagógicas y consideraciones de salud', margin, y);
+    doc.text('Observaciones pedagógicas registradas (uso privado)', margin, y);
     y += 5;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);

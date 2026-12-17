@@ -6,10 +6,15 @@ import {
   Award,
   CheckCircle2,
   Loader2,
+  Lock,
   ShieldCheck,
 } from 'lucide-react';
 import type { PublicProgressPortalPayload } from '../types';
-import { fetchPublicProgressPortal } from '../services/progressPortalClient';
+import {
+  fetchPublicProgressPortal,
+  unlockPublicProgressPortal,
+  type LockedPortalMeta,
+} from '../services/progressPortalClient';
 import { formatChileanGrade } from '../utils/themeTokens';
 
 interface PublicProgressPortalPageProps {
@@ -33,14 +38,45 @@ export const PublicProgressPortalPage: React.FC<PublicProgressPortalPageProps> =
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [portal, setPortal] = useState<PublicProgressPortalPayload | null>(null);
+  const [lockedMeta, setLockedMeta] = useState<LockedPortalMeta | null>(null);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
+
+  useEffect(() => {
+    let robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const created = !robotsMeta;
+    const prevContent = robotsMeta?.getAttribute('content') ?? '';
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.name = 'robots';
+      document.head.appendChild(robotsMeta);
+    }
+    robotsMeta.content = 'noindex, nofollow, noarchive';
+    return () => {
+      if (!robotsMeta) return;
+      if (created) {
+        robotsMeta.remove();
+      } else {
+        robotsMeta.content = prevContent;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
+    setLockedMeta(null);
+    setPortal(null);
     fetchPublicProgressPortal(token)
-      .then((data) => {
-        if (active) setPortal(data);
+      .then((res) => {
+        if (!active) return;
+        if (res.requiresPin) {
+          setLockedMeta(res.portalMeta);
+        } else {
+          setPortal(res.portal);
+        }
       })
       .catch((err) => {
         if (active) {
@@ -59,12 +95,96 @@ export const PublicProgressPortalPage: React.FC<PublicProgressPortalPageProps> =
     };
   }, [token]);
 
+  const handleUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPin = pinInput.replace(/\D/g, '').slice(0, 6);
+    if (cleanPin.length < 4) {
+      setPinError('Ingresa el PIN de 4 a 6 dígitos entregado por tu docente o entrenador.');
+      return;
+    }
+    setPinError(null);
+    setUnlocking(true);
+    try {
+      const unlocked = await unlockPublicProgressPortal(token, cleanPin);
+      setPortal(unlocked);
+      setLockedMeta(null);
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : 'PIN incorrecto.');
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAFBFD] flex items-center justify-center p-6">
         <div className="flex items-center gap-3 rounded-2xl bg-white border border-[#ECEEF2] px-6 py-4 text-sm font-medium text-[#111214]">
           <Loader2 className="h-5 w-5 animate-spin text-[#503BB0]" aria-hidden="true" />
           <span>Cargando reporte de progreso...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (lockedMeta && !portal) {
+    return (
+      <div className="min-h-screen bg-[#FAFBFD] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-[28px] border border-[#ECEEF2] bg-white p-7 space-y-5 shadow-[0_18px_48px_rgba(17,18,20,0.08)]">
+          <div className="text-center space-y-2">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+              <Lock className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0]">
+              Portal Protegido con PIN · Ley 21.719
+            </p>
+            <h1 className="font-display text-xl font-bold text-[#111214]">
+              Ingresa el PIN de acceso
+            </h1>
+            <p className="text-xs text-[#525866]">
+              {lockedMeta.courseName} · {lockedMeta.institutionName}
+              <br />
+              Docente / Entrenador: {lockedMeta.coachName}
+            </p>
+          </div>
+
+          <form onSubmit={(e) => void handleUnlock(e)} className="space-y-3">
+            <label htmlFor="unlock-portal-pin" className="sr-only">
+              PIN numérico de acceso
+            </label>
+            <input
+              id="unlock-portal-pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="••••"
+              className="min-h-[48px] w-full rounded-2xl border border-[#D1D5DB] bg-[#FAFBFD] px-4 text-center font-mono text-xl font-bold tracking-[0.4em] text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+            />
+            {pinError && (
+              <p role="alert" className="rounded-xl bg-[#FCEEEC] px-3 py-2 text-center text-xs font-medium text-[#B84A47]">
+                {pinError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={unlocking}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-60"
+            >
+              {unlocking ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>Desbloquear reporte</span>
+            </button>
+          </form>
+
+          <p className="text-center text-[11px] text-[#8E929B]">
+            Este portal es de solo lectura, no se indexa en buscadores y nunca expone datos médicos ni pagos.
+          </p>
         </div>
       </div>
     );

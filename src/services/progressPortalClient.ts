@@ -30,6 +30,8 @@ export async function createProgressShareLink(params: {
   includeGrades: boolean;
   includeFitness: boolean;
   includeAttendance: boolean;
+  expiresInDays?: number;
+  pin?: string;
   snapshot: {
     attendancePct?: number;
     averageGrade?: number | null;
@@ -67,11 +69,45 @@ export async function revokeProgressShareLink(token: string): Promise<void> {
   await parseJson<{ ok: boolean }>(res);
 }
 
+export interface LockedPortalMeta {
+  courseName: string;
+  institutionName: string;
+  coachName: string;
+  updatedAt: string;
+}
+
+export type PublicProgressPortalFetchResult =
+  | { requiresPin: true; portalMeta: LockedPortalMeta }
+  | { requiresPin: false; portal: PublicProgressPortalPayload };
+
 export async function fetchPublicProgressPortal(
   token: string
-): Promise<PublicProgressPortalPayload> {
+): Promise<PublicProgressPortalFetchResult> {
   const res = await fetch(`/api/public/progress/${encodeURIComponent(token)}`, {
     method: 'GET',
+  });
+  const data = await parseJson<{
+    requiresPin?: boolean;
+    portalMeta?: LockedPortalMeta;
+    portal?: PublicProgressPortalPayload;
+  }>(res);
+  if (data.requiresPin && data.portalMeta) {
+    return { requiresPin: true, portalMeta: data.portalMeta };
+  }
+  if (!data.portal) {
+    throw new Error('No se pudo cargar el contenido del portal.');
+  }
+  return { requiresPin: false, portal: data.portal };
+}
+
+export async function unlockPublicProgressPortal(
+  token: string,
+  pin: string
+): Promise<PublicProgressPortalPayload> {
+  const res = await fetch(`/api/public/progress/${encodeURIComponent(token)}/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin: pin.trim() }),
   });
   const data = await parseJson<{ portal: PublicProgressPortalPayload }>(res);
   return data.portal;

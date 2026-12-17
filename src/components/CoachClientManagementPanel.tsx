@@ -5,7 +5,9 @@ import {
   Check,
   CreditCard,
   HeartPulse,
+  Lock,
   Plus,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -64,6 +66,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(
     course.students[0]?.id ?? null
   );
+  const [confirmClearHealthId, setConfirmClearHealthId] = useState<string | null>(null);
 
   // RPE session form
   const [rpeTitle, setRpeTitle] = useState('');
@@ -134,6 +137,14 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
         updatedAt: new Date().toISOString(),
       },
     }));
+  };
+
+  const handleClearHealthProfile = (studentId: string) => {
+    updateStudent(studentId, (s) => {
+      const { healthProfile: _omit, ...rest } = s;
+      return rest;
+    });
+    setConfirmClearHealthId(null);
   };
 
   const handleAddRpeSession = (e: React.FormEvent) => {
@@ -334,9 +345,12 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
 
       {section === 'ficha' && (
         <div className="space-y-3">
-          <p className="text-xs text-[#525866]">
-            Registra datos antropométricos (cálculo automático de IMC) y consideraciones de salud por cliente. <strong>Estos datos son estrictamente privados</strong> y nunca se incluyen en enlaces públicos compartidos.
-          </p>
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-[11px] text-[#166534]">
+            <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="leading-relaxed">
+              <strong>Protección de datos sensibles (Ley 21.719 · Art. 16 bis):</strong> para registrar peso, estatura, alergias, lesiones o contacto de emergencia debes confirmar consentimiento expreso del titular o apoderado (obligatorio para menores de 16 años). Además, esta ficha <strong>no se guarda en el caché local del navegador</strong> para proteger computadores compartidos de colegios.
+            </p>
+          </div>
 
           {course.students.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#D6D9E2] bg-[#F9FAFB] p-6 text-center text-xs text-[#6B7280]">
@@ -346,6 +360,15 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
             <div className="grid grid-cols-1 gap-3">
               {course.students.map((student) => {
                 const hp = student.healthProfile ?? {};
+                const hasConsent = hp.consentStatus === 'autorizado';
+                const hasAnyHealthData = Boolean(
+                  hp.weightKg != null ||
+                    hp.heightCm != null ||
+                    hp.allergies?.trim() ||
+                    hp.injuries?.trim() ||
+                    hp.emergencyContact?.trim() ||
+                    hp.trainingGoal?.trim()
+                );
                 const bmi = calculateBMI(hp.weightKg, hp.heightCm);
                 const isOpen = expandedStudentId === student.id;
                 return (
@@ -361,9 +384,20 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                       className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-left hover:bg-[#FAFBFD]"
                     >
                       <div>
-                        <p className="font-display text-sm font-bold text-[#111214]">
-                          {student.name}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-display text-sm font-bold text-[#111214]">
+                            {student.name}
+                          </p>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                              hasConsent
+                                ? 'bg-[#DCF9E6] text-[#166534]'
+                                : 'bg-[#FEF3C7] text-[#92400E]'
+                            }`}
+                          >
+                            {hasConsent ? 'Consentimiento OK' : 'Sin consentimiento'}
+                          </span>
+                        </div>
                         <p className="text-[11px] text-[#6B7280]">
                           {hp.trainingGoal
                             ? `Objetivo: ${hp.trainingGoal}`
@@ -387,100 +421,194 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                     </button>
 
                     {isOpen && (
-                      <div className="grid grid-cols-1 gap-3 border-t border-[#F1F2F5] bg-[#FAFBFD] p-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
-                            Peso (kg)
+                      <div className="border-t border-[#F1F2F5] bg-[#FAFBFD] p-4 space-y-3.5">
+                        {/* Consent Verification Strip */}
+                        <div
+                          className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                            hasConsent
+                              ? 'border-[#BBF7D0] bg-[#F4FBF6]'
+                              : 'border-[#FDE68A] bg-[#FFFBEB]'
+                          }`}
+                        >
+                          <label className="flex items-start gap-2.5 text-xs font-semibold text-[#111214] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={hasConsent}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                updateHealthField(student.id, {
+                                  consentStatus: checked ? 'autorizado' : 'pendiente',
+                                  consentRecordedAt: checked
+                                    ? new Date().toISOString().slice(0, 10)
+                                    : undefined,
+                                });
+                              }}
+                              className="mt-0.5 h-4 w-4 accent-[#166534] shrink-0"
+                            />
+                            <span>
+                              Confirmo contar con consentimiento expreso del{' '}
+                              {course.context === 'escolar'
+                                ? 'apoderado / representante legal'
+                                : 'cliente o apoderado'}{' '}
+                              para registrar antecedentes físicos y de salud (Ley 21.719).
+                            </span>
                           </label>
-                          <input
-                            type="number"
-                            min={15}
-                            max={250}
-                            step={0.1}
-                            value={hp.weightKg ?? ''}
-                            onChange={(e) =>
-                              updateHealthField(student.id, {
-                                weightKg: e.target.value ? Number(e.target.value) : null,
-                              })
-                            }
-                            placeholder="Ej. 72.5"
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-mono text-[#111214] tabular-nums"
-                          />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                            <input
+                              type="text"
+                              value={hp.consentHolderName ?? ''}
+                              onChange={(e) =>
+                                updateHealthField(student.id, {
+                                  consentHolderName: e.target.value,
+                                })
+                              }
+                              placeholder="Nombre de quien autoriza (opcional)"
+                              className="min-h-[36px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
+                            />
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-[#525866]">
+                              <span>
+                                {hp.consentRecordedAt
+                                  ? `Autorizado el ${hp.consentRecordedAt}`
+                                  : 'Campos clínicos bloqueados hasta confirmar consentimiento.'}
+                              </span>
+                              {hasAnyHealthData && (
+                                confirmClearHealthId === student.id ? (
+                                  <div className="inline-flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleClearHealthProfile(student.id)}
+                                      className="rounded-lg bg-[#B84A47] px-2.5 py-1 text-[10px] font-bold text-white"
+                                    >
+                                      Confirmar borrado
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmClearHealthId(null)}
+                                      className="rounded-lg bg-white border border-[#E5E7EB] px-2 py-1 text-[10px] font-semibold text-[#525866]"
+                                    >
+                                      No
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmClearHealthId(student.id)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B84A47] hover:underline shrink-0"
+                                  >
+                                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                    Borrar ficha
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
-                            Estatura (cm)
-                          </label>
-                          <input
-                            type="number"
-                            min={80}
-                            max={235}
-                            step={1}
-                            value={hp.heightCm ?? ''}
-                            onChange={(e) =>
-                              updateHealthField(student.id, {
-                                heightCm: e.target.value ? Number(e.target.value) : null,
-                              })
-                            }
-                            placeholder="Ej. 175"
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-mono text-[#111214] tabular-nums"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
-                            Objetivo físico / deportivo
-                          </label>
-                          <input
-                            type="text"
-                            value={hp.trainingGoal ?? ''}
-                            onChange={(e) =>
-                              updateHealthField(student.id, { trainingGoal: e.target.value })
-                            }
-                            placeholder="Ej. Mejorar resistencia 10K / fuerza"
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
-                            Lesiones o precauciones articulares
-                          </label>
-                          <input
-                            type="text"
-                            value={hp.injuries ?? ''}
-                            onChange={(e) =>
-                              updateHealthField(student.id, { injuries: e.target.value })
-                            }
-                            placeholder="Ej. Esguince tobillo der. 2025"
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
-                            Alergias / condiciones médicas
-                          </label>
-                          <input
-                            type="text"
-                            value={hp.allergies ?? ''}
-                            onChange={(e) =>
-                              updateHealthField(student.id, { allergies: e.target.value })
-                            }
-                            placeholder="Ej. Asma inducida por ejercicio"
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
-                            Contacto de emergencia
-                          </label>
-                          <input
-                            type="text"
-                            value={hp.emergencyContact ?? ''}
-                            onChange={(e) =>
-                              updateHealthField(student.id, { emergencyContact: e.target.value })
-                            }
-                            placeholder="Nombre y teléfono"
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
-                          />
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          <div>
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                              {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
+                              <span>Peso (kg)</span>
+                            </label>
+                            <input
+                              type="number"
+                              min={15}
+                              max={250}
+                              step={0.1}
+                              disabled={!hasConsent}
+                              value={hp.weightKg ?? ''}
+                              onChange={(e) =>
+                                updateHealthField(student.id, {
+                                  weightKg: e.target.value ? Number(e.target.value) : null,
+                                })
+                              }
+                              placeholder="Ej. 72.5"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-mono text-[#111214] tabular-nums disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                              {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
+                              <span>Estatura (cm)</span>
+                            </label>
+                            <input
+                              type="number"
+                              min={80}
+                              max={235}
+                              step={1}
+                              disabled={!hasConsent}
+                              value={hp.heightCm ?? ''}
+                              onChange={(e) =>
+                                updateHealthField(student.id, {
+                                  heightCm: e.target.value ? Number(e.target.value) : null,
+                                })
+                              }
+                              placeholder="Ej. 175"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-mono text-[#111214] tabular-nums disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
+                              Objetivo físico / deportivo
+                            </label>
+                            <input
+                              type="text"
+                              value={hp.trainingGoal ?? ''}
+                              onChange={(e) =>
+                                updateHealthField(student.id, { trainingGoal: e.target.value })
+                              }
+                              placeholder="Ej. Mejorar resistencia 10K / fuerza"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                              {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
+                              <span>Lesiones o precauciones articulares</span>
+                            </label>
+                            <input
+                              type="text"
+                              disabled={!hasConsent}
+                              value={hp.injuries ?? ''}
+                              onChange={(e) =>
+                                updateHealthField(student.id, { injuries: e.target.value })
+                              }
+                              placeholder="Ej. Esguince tobillo der. 2025"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214] disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                              {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
+                              <span>Alergias / condiciones médicas</span>
+                            </label>
+                            <input
+                              type="text"
+                              disabled={!hasConsent}
+                              value={hp.allergies ?? ''}
+                              onChange={(e) =>
+                                updateHealthField(student.id, { allergies: e.target.value })
+                              }
+                              placeholder="Ej. Asma inducida por ejercicio"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214] disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                              {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
+                              <span>Contacto de emergencia</span>
+                            </label>
+                            <input
+                              type="text"
+                              disabled={!hasConsent}
+                              value={hp.emergencyContact ?? ''}
+                              onChange={(e) =>
+                                updateHealthField(student.id, { emergencyContact: e.target.value })
+                              }
+                              placeholder="Nombre y teléfono"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214] disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                            />
+                          </div>
                         </div>
                       </div>
                     )}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ADMIN_EMAIL,
   ALLOWED_REGISTRATION_DOMAIN,
+  ALLOWED_REGISTRATION_DOMAINS,
   deriveHandleFromEmail,
   deriveInitialsFromName,
   formatPublicHandle,
@@ -22,17 +23,23 @@ import {
   validatePasswordStrength,
 } from './authValidation';
 
-test('isAllowedRegistrationEmail strictly permits only @ufromail.cl addresses', () => {
+test('isAllowedRegistrationEmail strictly permits @ufromail.cl and @ufrontera.cl addresses', () => {
   assert.equal(ALLOWED_REGISTRATION_DOMAIN, 'ufromail.cl');
+  assert.deepEqual(ALLOWED_REGISTRATION_DOMAINS, ['ufromail.cl', 'ufrontera.cl']);
   assert.equal(isAllowedRegistrationEmail('estudiante@ufromail.cl'), true);
   assert.equal(isAllowedRegistrationEmail('  Prof.EF@UFROMail.CL '), true);
+  assert.equal(isAllowedRegistrationEmail('academico@ufrontera.cl'), true);
+  assert.equal(isAllowedRegistrationEmail('  Docente.EF@UFRONTERA.CL '), true);
 
   // Reject non-UFRO domains and domain spoofing
   assert.equal(isAllowedRegistrationEmail('docente@gmail.com'), false);
   assert.equal(isAllowedRegistrationEmail('user@ufromail.cl.evil.com'), false);
+  assert.equal(isAllowedRegistrationEmail('user@ufrontera.cl.evil.com'), false);
   assert.equal(isAllowedRegistrationEmail('user@sub.ufromail.cl'), false);
+  assert.equal(isAllowedRegistrationEmail('user@sub.ufrontera.cl'), false);
   assert.equal(isAllowedRegistrationEmail('a@b@ufromail.cl'), false);
   assert.equal(isAllowedRegistrationEmail('@ufromail.cl'), false);
+  assert.equal(isAllowedRegistrationEmail('@ufrontera.cl'), false);
   assert.equal(isAllowedRegistrationEmail(''), false);
 });
 
@@ -142,8 +149,9 @@ test('isTestAccountEmail and isTestAccountProfile detect QA/seed profiles while 
   );
 });
 
-test('progressive registration helpers validate 6-digit OTPs, referral codes, and UFRO domain', () => {
+test('progressive registration helpers validate 6-digit OTPs, referral codes, and UFRO domains', () => {
   assert.equal(isUfroInstitutionalEmail('docente@ufromail.cl'), true);
+  assert.equal(isUfroInstitutionalEmail('academico@ufrontera.cl'), true);
   assert.equal(isUfroInstitutionalEmail('profe@colegio.cl'), false);
   assert.equal(isValidSixDigitCode('482910'), true);
   assert.equal(isValidSixDigitCode(' 482910 '), true);

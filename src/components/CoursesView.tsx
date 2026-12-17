@@ -2,19 +2,24 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Archive,
   BarChart3,
   Bell,
+  Check,
   ChevronRight,
   Clock,
+  Copy,
   Crown,
   Download,
   FileSpreadsheet,
   FileText,
   HeartPulse,
+  KeyRound,
   Lock,
   Plus,
   Search,
   Share2,
+  ShieldCheck,
   Trash2,
   Upload,
   UserPlus,
@@ -43,8 +48,20 @@ import {
   computeCrossCourseBenchmarks,
 } from '../utils/evaluationIndicators';
 import { getPlanCapabilities } from '../utils/subscriptionLogic';
-import { exportCourseGradesToExcel, exportCourseGradesToPDF } from '../utils/exporters';
+import {
+  exportCourseGradesToExcel,
+  exportCourseGradesToPDF,
+  exportPublicCodesKeyPDF,
+} from '../utils/exporters';
 import { exportIndividualStudentReportPDF } from '../utils/rosterImportExport';
+import {
+  anonymizeCourseForArchive,
+  auditCourseDataPrivacy,
+  detectClinicalTermsInNote,
+  ensureCoursePublicCodes,
+  generateStudentPublicCode,
+  resolveStudentPublicCode,
+} from '../utils/studentPrivacyLogic';
 import { getTodayISO } from '../utils/storage';
 import {
   formatChileanGrade,
@@ -93,6 +110,13 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   );
   const [showNewCourse, setShowNewCourse] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportIncludeAttendance, setExportIncludeAttendance] = useState(true);
+  const [exportIncludeGrades, setExportIncludeGrades] = useState(true);
+  const [exportIncludeNotes, setExportIncludeNotes] = useState(false);
+  const [exportRevealRut, setExportRevealRut] = useState(false);
+  const [confirmAnonymizeCourse, setConfirmAnonymizeCourse] = useState(false);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const [portalStudent, setPortalStudent] = useState<Student | null>(null);
 
   useEffect(() => {
@@ -177,10 +201,15 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   const handleAddStudent = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCourse || !studentName.trim()) return;
+    const usedCodes = activeCourse.students.map((st) =>
+      resolveStudentPublicCode(st, activeCourse.context)
+    );
+    const publicCode = generateStudentPublicCode(usedCodes, activeCourse.context);
     const newStudent: Student = {
       id: `st-${Date.now()}`,
       name: studentName.trim(),
-      identifier: studentIdCode.trim() || `ID-${activeCourse.students.length + 1}`,
+      identifier: studentIdCode.trim() || `N°${activeCourse.students.length + 1}`,
+      publicCode,
       notes: studentNotes.trim(),
       attendancePct: 100,
       grades: [],
@@ -192,28 +221,53 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     setStudentName('');
     setStudentIdCode('');
     setStudentNotes('');
-    notify(`Estudiante ${newStudent.name} agregado al curso.`);
+    notify(`Integrante ${newStudent.name} agregado con código público ${publicCode}.`);
+  };
+
+  const ensureStableCourseForExport = (): Course | null => {
+    if (!activeCourse) return null;
+    const { course: updated, changed } = ensureCoursePublicCodes(activeCourse);
+    if (changed) {
+      onUpdateCourse(updated);
+    }
+    return updated;
+  };
+
+  const handleCopyPublicCode = async (studentId: string, code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCodeId(studentId);
+      window.setTimeout(() => setCopiedCodeId(null), 1800);
+      notify(`Código personal ${code} copiado al portapapeles.`);
+    } catch {
+      notify(`Código personal: ${code}`);
+    }
   };
 
   const handleImportStudents = (newStudents: Student[]) => {
     if (!activeCourse || newStudents.length === 0) return;
-    onUpdateCourse({
+    const merged: Course = {
       ...activeCourse,
       students: [...activeCourse.students, ...newStudents],
-    });
+    };
+    const { course: withCodes } = ensureCoursePublicCodes(merged);
+    onUpdateCourse(withCodes);
     notify(
-      `${newStudents.length} ${newStudents.length === 1 ? 'estudiante importado' : 'estudiantes importados'} en ${activeCourse.name}.`
+      `${newStudents.length} ${newStudents.length === 1 ? 'estudiante importado' : 'estudiantes importados'} con código personal en ${activeCourse.name}.`
     );
   };
 
   const handleExportStudentReport = async (student: Student) => {
-    if (!activeCourse) return;
+    const courseReady = ensureStableCourseForExport();
+    if (!courseReady) return;
+    const readyStudent =
+      courseReady.students.find((s) => s.id === student.id) ?? student;
     await exportIndividualStudentReportPDF({
-      course: activeCourse,
-      student,
+      course: courseReady,
+      student: readyStudent,
       branding: institutionalBranding,
     });
-    notify(`Informe individual PDF de ${student.name} descargado.`);
+    notify(`Informe individual PDF de ${student.name} descargado (sin ficha médica).`);
   };
 
   const handleRemoveStudent = (studentId: string) => {
@@ -296,6 +350,14 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     () => (activeCourse ? computeCourseEvaluationIndicators(activeCourse) : null),
     [activeCourse]
   );
+  const privacyAudit = useMemo(
+    () => (activeCourse ? auditCourseDataPrivacy(activeCourse) : null),
+    [activeCourse]
+  );
+  const draftClinicalTerms = useMemo(
+    () => detectClinicalTermsInNote(studentNotes),
+    [studentNotes]
+  );
   const crossBenchmarks = useMemo(() => computeCrossCourseBenchmarks(courses), [courses]);
 
   const filteredStudents = useMemo(() => {
@@ -303,7 +365,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     const norm = studentQuery.trim().toLowerCase();
     return activeCourse.students.filter((st) => {
       if (norm) {
-        const hay = `${st.name} ${st.identifier} ${st.notes}`.toLowerCase();
+        const publicCode = resolveStudentPublicCode(st, activeCourse.context);
+        const hay = `${st.name} ${st.identifier} ${publicCode} ${st.notes}`.toLowerCase();
         if (!hay.includes(norm)) return false;
       }
       if (studentFilter === 'ungraded') return st.grades.length === 0;
@@ -375,19 +438,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => exportCourseGradesToPDF(activeCourse, institutionalBranding)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                data-testid="open-protected-export-btn"
+                onClick={() => setShowExportModal(true)}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
               >
-                <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
-                PDF Curso
-              </button>
-              <button
-                type="button"
-                onClick={() => void exportCourseGradesToExcel(activeCourse)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
-                Excel
+                <ShieldCheck className="h-3.5 w-3.5 text-[#166534]" aria-hidden="true" />
+                Exportar listas
               </button>
             </>
           )}
@@ -596,8 +652,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                       onChange={(e) => setStudentQuery(e.target.value)}
                       placeholder={
                         isCoachMode
-                          ? 'Buscar atleta por nombre, RUT o nota...'
-                          : 'Buscar estudiante por nombre, código o nota...'
+                          ? 'Buscar atleta por nombre, código personal o nota...'
+                          : 'Buscar estudiante por nombre, código personal o nota...'
                       }
                       aria-label="Buscar en la nómina"
                       className="w-full rounded-2xl border border-[#E5E7EB] bg-white py-2.5 pl-10 pr-9 text-xs text-[#111214] focus:border-[#111214]"
@@ -651,6 +707,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   filteredStudents.map((st) => {
                     const avg = calculateStudentAverage(st.grades);
                     const isAddingHere = gradeStudentId === st.id;
+                    const publicCode = resolveStudentPublicCode(st, activeCourse.context);
                     return (
                       <article
                         key={st.id}
@@ -661,10 +718,23 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                             <p className="font-display text-sm font-bold text-[#111214] truncate">
                               {st.name}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-[#6B7280] tabular-nums">
-                              <span className="font-mono">{st.identifier}</span> · Asist.{' '}
-                              {st.attendancePct}%
-                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#6B7280] tabular-nums">
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyPublicCode(st.id, publicCode)}
+                                title="Copiar código personal para listas públicas (Ley 21.719)"
+                                className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#166534] hover:bg-[#D7F5E3]"
+                              >
+                                <span>{publicCode}</span>
+                                {copiedCodeId === st.id ? (
+                                  <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="h-2.5 w-2.5 opacity-70" aria-hidden="true" />
+                                )}
+                              </button>
+                              <span className="font-mono">{st.identifier}</span>
+                              <span>· Asist. {st.attendancePct}%</span>
+                            </div>
                           </div>
                           {avg !== null ? (
                             <span
@@ -830,13 +900,29 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         filteredStudents.map((st) => {
                         const avg = calculateStudentAverage(st.grades);
                         const isAddingHere = gradeStudentId === st.id;
+                        const publicCode = resolveStudentPublicCode(st, activeCourse.context);
                         return (
                           <React.Fragment key={st.id}>
                             <tr className="hover:bg-[#FAFAFB] transition-colors">
-                              <td className="py-4 pl-5 pr-3 align-middle min-w-[180px]">
-                                <p className="font-display text-[13px] font-semibold text-[#111214]">
-                                  {st.name}
-                                </p>
+                              <td className="py-4 pl-5 pr-3 align-middle min-w-[200px]">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="font-display text-[13px] font-semibold text-[#111214]">
+                                    {st.name}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyPublicCode(st.id, publicCode)}
+                                    title="Copiar código personal seudonimizado para listas públicas (Ley 21.719)"
+                                    className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#166534] hover:bg-[#D7F5E3] transition-colors"
+                                  >
+                                    <span>{publicCode}</span>
+                                    {copiedCodeId === st.id ? (
+                                      <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                                    ) : (
+                                      <Copy className="h-2.5 w-2.5 opacity-70" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
                                 <p className="mt-0.5 text-[11px] text-[#8E929B]">
                                   <span className="font-mono">{st.identifier}</span>
                                   {st.notes && ` · ${st.notes}`}
@@ -1019,24 +1105,24 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label htmlFor="st-id" className="sr-only">RUT o código</label>
+                  <label htmlFor="st-id" className="sr-only">Código interno o número de lista</label>
                   <input
                     id="st-id"
                     type="text"
                     value={studentIdCode}
                     onChange={(e) => setStudentIdCode(e.target.value)}
-                    placeholder="RUT / Código (opc.)"
+                    placeholder="N° lista / Cód. interno (evitar RUT)"
                     className="w-full rounded-2xl bg-white px-3.5 py-2.5 font-mono text-xs text-[#111214]"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label htmlFor="st-notes" className="sr-only">Observaciones</label>
+                  <label htmlFor="st-notes" className="sr-only">Observaciones pedagógicas</label>
                   <input
                     id="st-notes"
                     type="text"
                     value={studentNotes}
                     onChange={(e) => setStudentNotes(e.target.value)}
-                    placeholder="Obs. salud o avance"
+                    placeholder="Obs. pedagógicas / DUA (privado)"
                     className="w-full rounded-2xl bg-white px-3.5 py-2.5 text-xs text-[#111214]"
                   />
                 </div>
@@ -1047,6 +1133,14 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   Agregar
                 </button>
+                {draftClinicalTerms.length > 0 && (
+                  <p className="sm:col-span-12 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#92400E]">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      Detectamos posibles datos de salud o PIE ({draftClinicalTerms.join(', ')}). Por Ley 21.719, registra antecedentes médicos únicamente en la pestaña privada <strong>Pagos, Ficha y RPE</strong> con consentimiento del apoderado/titular y deja este campo solo para apoyos pedagógicos generales.
+                    </span>
+                  </p>
+                )}
               </form>
             </div>
           )}
@@ -1571,6 +1665,308 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {activeCourse && showExportModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Exportar listas con protección de datos"
+          data-testid="protected-export-modal"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#111214]/50 backdrop-blur-[2px] p-0 sm:p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowExportModal(false);
+              setConfirmAnonymizeCourse(false);
+            }
+          }}
+        >
+          <div className="w-full sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white p-5 sm:p-6 shadow-[0_24px_64px_rgba(17,18,20,0.22)] space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#166534]">
+                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                  Protección de Datos · Ley 19.628 / 21.719
+                </span>
+                <h3 className="mt-1.5 font-display text-lg font-bold text-[#111214]">
+                  Exportar y resguardar · {activeCourse.name}
+                </h3>
+                <p className="text-xs text-[#6B7280]">
+                  Elige si el archivo es para publicación grupal (seudonimizado) o para respaldo interno confidencial.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar ventana de exportación"
+                onClick={() => {
+                  setShowExportModal(false);
+                  setConfirmAnonymizeCourse(false);
+                }}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {privacyAudit &&
+              (privacyAudit.withRutIdentifier > 0 ||
+                privacyAudit.withHealthProfile > 0 ||
+                privacyAudit.withClinicalTermsInNotes > 0 ||
+                privacyAudit.missingPublicCode > 0) && (
+              <div className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-[11px] text-[#92400E] space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Resumen de privacidad detectado en este grupo</span>
+                </p>
+                <p className="leading-relaxed">
+                  {privacyAudit.withRutIdentifier > 0 && (
+                    <>Se detectaron <strong>{privacyAudit.withRutIdentifier}</strong> RUT(s) en la nómina (se omiten en listas públicas y se enmascaran por defecto en libros internos). </>
+                  )}
+                  {privacyAudit.withClinicalTermsInNotes > 0 && (
+                    <><strong>{privacyAudit.withClinicalTermsInNotes}</strong> observación(es) contienen términos clínicos o PIE (nunca se exportan en listas públicas; muévelas a la Ficha de Salud privada). </>
+                  )}
+                  {privacyAudit.withHealthProfile > 0 && (
+                    <><strong>{privacyAudit.withHealthProfile}</strong> perfil(es) tienen ficha física/salud{privacyAudit.healthWithoutConsent > 0 ? ` (${privacyAudit.healthWithoutConsent} sin consentimiento registrado aún)` : ''}. </>
+                  )}
+                  {privacyAudit.missingPublicCode > 0 && (
+                    <>Al exportar se asignará automáticamente un Código Personal estable a <strong>{privacyAudit.missingPublicCode}</strong> integrante(s).</>
+                  )}
+                </p>
+              </div>
+            )}
+
+            {/* Option 1: Public Pseudonymized List (Recommended by Default) */}
+            <section className="rounded-[24px] border-2 border-[#16A34A]/35 bg-[#F4FBF6] p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="inline-block rounded-md bg-[#166534] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                    Recomendada para publicar / WhatsApp
+                  </span>
+                  <h4 className="mt-1 font-display text-sm font-bold text-[#111214]">
+                    Lista Pública Seudonimizada (por Código Personal)
+                  </h4>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#4B5563]">
+                    Expone <strong>únicamente</strong> el Código Personal (<span className="font-mono font-semibold">{activeCourse.context === 'academia' ? 'CL-XXXX' : 'EF-XXXX'}</span>) ordenado aleatoriamente. Oculta nombres, RUT, datos médicos/DUA, IMC y pagos.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-[#111214] border border-[#DCEEE2] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={exportIncludeAttendance}
+                    onChange={(e) => setExportIncludeAttendance(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#166534]"
+                  />
+                  Incluir asistencia (%)
+                </label>
+                <label className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-[#111214] border border-[#DCEEE2] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={exportIncludeGrades}
+                    onChange={(e) => setExportIncludeGrades(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#166534]"
+                  />
+                  Incluir calificaciones y promedio
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ready = ensureStableCourseForExport();
+                    if (!ready) return;
+                    await exportCourseGradesToPDF(ready, institutionalBranding, {
+                      visibility: 'public',
+                      includeAttendance: exportIncludeAttendance,
+                      includeGrades: exportIncludeGrades,
+                    });
+                    notify('Lista pública seudonimizada PDF descargada.');
+                  }}
+                  className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#111214] px-3.5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Descargar PDF Público
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ready = ensureStableCourseForExport();
+                    if (!ready) return;
+                    await exportCourseGradesToExcel(ready, {
+                      visibility: 'public',
+                      includeAttendance: exportIncludeAttendance,
+                      includeGrades: exportIncludeGrades,
+                    });
+                    notify('Lista pública seudonimizada Excel descargada.');
+                  }}
+                  className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#166534]/30 bg-white px-3.5 py-2 text-xs font-bold text-[#166534] hover:bg-[#ECFDF5] whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                  Descargar Excel Público
+                </button>
+              </div>
+            </section>
+
+            {/* Option 2: Private Personal Codes Key Sheet */}
+            <section className="rounded-[22px] border border-[#ECEEF2] bg-[#FAFBFD] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#111214]">
+                  <KeyRound className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+                  Hoja Privada de Códigos Personales (PDF)
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                  Tabla privada con Nombre ↔ Código Personal y espacio de firma para entregar a cada apoderado o cliente de forma individual.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ready = ensureStableCourseForExport();
+                  if (!ready) return;
+                  await exportPublicCodesKeyPDF(ready, institutionalBranding);
+                  notify('Hoja privada de códigos personales PDF descargada.');
+                }}
+                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-semibold text-[#111214] hover:border-[#111214] whitespace-nowrap"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+                Descargar Clave PDF
+              </button>
+            </section>
+
+            {/* Option 3: Confidential Internal Book (UTP / Teacher / Coach) */}
+            <section className="rounded-[22px] border border-[#ECEEF2] bg-white p-4 space-y-3">
+              <div>
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#111214]">
+                  <Lock className="h-3.5 w-3.5 text-[#B84A47]" aria-hidden="true" />
+                  Libro Interno Confidencial (solo Docente / UTP / Dirección)
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                  Incluye nombres completos y sello de documento confidencial. No publicar en diarios murales ni grupos de WhatsApp.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="inline-flex items-center gap-2 text-xs text-[#374151] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={exportIncludeNotes}
+                    onChange={(e) => setExportIncludeNotes(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#111214]"
+                  />
+                  Incluir observaciones internas / DUA (omitidas por defecto)
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#374151] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={exportRevealRut}
+                    onChange={(e) => setExportRevealRut(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#111214]"
+                  />
+                  Mostrar RUT completo sin enmascarar (por defecto **.***.*XX-X)
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ready = ensureStableCourseForExport();
+                    if (!ready) return;
+                    await exportCourseGradesToPDF(ready, institutionalBranding, {
+                      visibility: 'internal',
+                      includeNotes: exportIncludeNotes,
+                      revealFullRut: exportRevealRut,
+                    });
+                    notify('Libro interno confidencial PDF descargado.');
+                  }}
+                  className="flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+                  PDF Interno
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ready = ensureStableCourseForExport();
+                    if (!ready) return;
+                    await exportCourseGradesToExcel(ready, {
+                      visibility: 'internal',
+                      includeNotes: exportIncludeNotes,
+                      revealFullRut: exportRevealRut,
+                    });
+                    notify('Libro interno confidencial Excel descargado.');
+                  }}
+                  className="flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+                  Excel Interno
+                </button>
+              </div>
+            </section>
+
+            {/* Option 4: End-of-Year Anonymization & Archival (Ley 21.719 Retention Limit) */}
+            {activeCourse.students.length > 0 && (
+              <section className="rounded-[22px] border border-[#F3D8D6] bg-[#FFF8F8] p-4 space-y-2.5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-[#9A3431]">
+                      <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Cierre de año / Anonimizar nómina (Ley 21.719)
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#6B4A48]">
+                      Conserva promedios, notas y asistencia bajo cada Código Personal, pero elimina permanentemente nombres, RUTs, observaciones, ficha de salud y pagos.
+                    </p>
+                  </div>
+                  {!confirmAnonymizeCourse && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAnonymizeCourse(true)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E7B5B2] bg-white px-3 py-1.5 text-xs font-semibold text-[#B84A47] hover:bg-[#FCEEEC] whitespace-nowrap"
+                    >
+                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                      Anonimizar grupo
+                    </button>
+                  )}
+                </div>
+
+                {confirmAnonymizeCourse && (
+                  <div className="rounded-xl bg-white border border-[#E7B5B2] p-3 space-y-2">
+                    <p className="text-[11px] font-semibold text-[#9A3431]">
+                      Esta acción no se puede deshacer. Descarga antes tu Libro Interno si necesitas respaldo oficial.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const archived = anonymizeCourseForArchive(activeCourse);
+                          onUpdateCourse(archived);
+                          setConfirmAnonymizeCourse(false);
+                          setShowExportModal(false);
+                          notify(
+                            `Grupo archivado y anonimizado: se conservaron métricas por Código Personal sin datos personales.`
+                          );
+                        }}
+                        className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-[#B84A47] px-3.5 py-1.5 text-xs font-bold text-white hover:brightness-95"
+                      >
+                        Confirmar anonimización permanente
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAnonymizeCourse(false)}
+                        className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-[#F4F5F7] px-3.5 py-1.5 text-xs font-semibold text-[#4B5563]"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
         </div>
       )}
 

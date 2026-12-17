@@ -22,6 +22,10 @@ import {
   listMyProgressLinks,
   revokeProgressShareLink,
 } from '../services/progressPortalClient';
+import {
+  formatPortalDisplayIdentity,
+  resolveStudentPublicCode,
+} from '../utils/studentPrivacyLogic';
 
 interface ProgressPortalShareModalProps {
   course: Course;
@@ -45,6 +49,9 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
   const [includeAttendance, setIncludeAttendance] = useState(true);
   const [includeGrades, setIncludeGrades] = useState(true);
   const [includeFitness, setIncludeFitness] = useState(true);
+  const [pseudonymizeName, setPseudonymizeName] = useState(course.context === 'escolar');
+  const [expiresInDays, setExpiresInDays] = useState<30 | 90 | 180>(30);
+  const [optionalPin, setOptionalPin] = useState('');
   const [loadingLinks, setLoadingLinks] = useState(false);
   const [creating, setCreating] = useState(false);
   const [revokingToken, setRevokingToken] = useState<string | null>(null);
@@ -52,6 +59,15 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
   const [allLinks, setAllLinks] = useState<ProgressShareLinkSummary[]>([]);
   const [freshLinkUrl, setFreshLinkUrl] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+
+  const studentPublicCode = useMemo(
+    () => resolveStudentPublicCode(student, course.context),
+    [student, course.context]
+  );
+  const portalDisplayIdentity = useMemo(
+    () => formatPortalDisplayIdentity(student, course.context, pseudonymizeName),
+    [student, course.context, pseudonymizeName]
+  );
 
   const studentLinks = useMemo(
     () =>
@@ -101,6 +117,11 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
 
   const handleCreate = async () => {
     setError(null);
+    const cleanPin = optionalPin.replace(/\D/g, '').slice(0, 6);
+    if (cleanPin && cleanPin.length < 4) {
+      setError('Si usas PIN de acceso, ingresa entre 4 y 6 dígitos numéricos.');
+      return;
+    }
     setCreating(true);
     try {
       const avgGrade = calculateStudentAverage(student.grades);
@@ -108,11 +129,13 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
       const result = await createProgressShareLink({
         courseId: course.id,
         studentId: student.id,
-        studentName: student.name,
+        studentName: portalDisplayIdentity,
         courseName: course.name,
         includeAttendance,
         includeGrades,
         includeFitness,
+        expiresInDays,
+        pin: cleanPin || undefined,
         snapshot: {
           attendancePct: includeAttendance ? student.attendancePct : undefined,
           averageGrade: includeGrades ? avgGrade : undefined,
@@ -184,7 +207,7 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
   const whatsappHref = latestActiveUrl
     ? `https://wa.me/?text=${encodeURIComponent(
         buildWhatsappProgressMessage({
-          studentName: student.name,
+          studentName: portalDisplayIdentity,
           courseName: course.name,
           portalUrl: latestActiveUrl,
         })
@@ -208,7 +231,10 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
             <h2 className="mt-1.5 font-display text-lg font-bold text-[#111214]">
               {student.name}
             </h2>
-            <p className="text-xs text-[#6B7280]">{course.name}</p>
+            <p className="text-xs text-[#6B7280]">
+              {course.name} · Código personal{' '}
+              <span className="font-mono font-semibold text-[#166534]">{studentPublicCode}</span>
+            </p>
           </div>
           <button
             type="button"
@@ -302,6 +328,56 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
                   />
                   Pruebas ({studentFitnessRecords.length})
                 </label>
+              </div>
+              <label className="mt-1 flex items-start gap-2 rounded-xl border border-[#DCEEE2] bg-[#F4FBF6] px-3 py-2 text-[11px] font-medium text-[#166534] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pseudonymizeName}
+                  onChange={(e) => setPseudonymizeName(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#166534] shrink-0"
+                />
+                <span>
+                  Mostrar solo <strong>Código Personal ({studentPublicCode})</strong> en vez del nombre completo (recomendado para menores de edad · Ley 21.719).
+                </span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label
+                    htmlFor="portal-expiry-select"
+                    className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]"
+                  >
+                    Vigencia del enlace
+                  </label>
+                  <select
+                    id="portal-expiry-select"
+                    value={expiresInDays}
+                    onChange={(e) => setExpiresInDays(Number(e.target.value) as 30 | 90 | 180)}
+                    className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#111214]"
+                  >
+                    <option value={30}>30 días (Recomendado)</option>
+                    <option value={90}>90 días (Trimestral)</option>
+                    <option value={180}>180 días (Semestral)</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="portal-pin-input"
+                    className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]"
+                  >
+                    PIN de acceso opcional (4–6 dígitos)
+                  </label>
+                  <input
+                    id="portal-pin-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={optionalPin}
+                    onChange={(e) => setOptionalPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Ej. 4821 (dejar vacío sin PIN)"
+                    className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#111214]"
+                  />
+                </div>
               </div>
             </div>
 
@@ -406,9 +482,17 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
                         className="flex items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="font-mono text-[11px] font-semibold text-[#111214] truncate">
-                            /progreso/{link.token.slice(0, 10)}…
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-mono text-[11px] font-semibold text-[#111214] truncate">
+                              /progreso/{link.token.slice(0, 10)}…
+                            </p>
+                            {link.hasPin && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-[#ECE8FE] px-1.5 py-0.5 text-[9px] font-bold text-[#503BB0] shrink-0">
+                                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                PIN
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-[#6B7280] tabular-nums">
                             Creado {link.createdAt.slice(0, 10)}
                             {link.expiresAt ? ` · Válido hasta ${link.expiresAt.slice(0, 10)}` : ''}
