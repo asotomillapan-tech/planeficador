@@ -862,7 +862,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         {pendingIncoming.length > 0 && (
           <section
             data-testid="feed-pending-requests"
-            className="rounded-3xl border border-[#E8EE63] bg-[#F9FBD8] p-4 space-y-3"
+            className="rounded-3xl border border-[#0057FF] bg-[#E8F0FF] p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-xs font-bold text-[#111214]">
@@ -871,7 +871,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenProfile}
-                className="text-[11px] font-semibold text-[#5C5E12] hover:underline"
+                className="text-[11px] font-semibold text-[#003EB8] hover:underline"
               >
                 Ver todas
               </button>

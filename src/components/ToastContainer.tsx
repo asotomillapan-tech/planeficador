@@ -38,7 +38,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
 
         const iconColor =
           toast.tone === 'success'
-            ? 'text-[#E8EE63]'
+            ? 'text-[#38BDF8]'
             : toast.tone === 'error'
             ? 'text-[#E54848]'
             : toast.tone === 'warning'

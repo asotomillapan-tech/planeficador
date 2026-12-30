@@ -86,6 +86,19 @@ export function clearLocalWorkspaceState(): void {
     lastPersistedJson = '';
     window.localStorage.removeItem(STORAGE_KEY);
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    window.localStorage.removeItem('planeficador_offline_queue_v1');
+    if ('caches' in window && typeof window.caches?.keys === 'function') {
+      void window.caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((k) => k.includes('workspace-api') || k.includes('planeficador-'))
+              .map((k) => window.caches.delete(k))
+          )
+        )
+        .catch(() => {});
+    }
   } catch {
     // Ignore storage errors
   }

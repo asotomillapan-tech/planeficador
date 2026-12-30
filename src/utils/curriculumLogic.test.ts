@@ -245,7 +245,7 @@ test('getUnitsForLevel restricts units strictly to the selected level and includ
       linkedPlanIds: [],
       objectivesSummary: '',
       assessmentStrategy: '',
-      color: '#E8EE63',
+      color: '#0057FF',
       updatedAt: '2026-04-01',
     },
     {

@@ -55,7 +55,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#FAFBFD] text-[#111214] selection:bg-[#E8EE63] selection:text-[#111214]">
+    <div className="min-h-screen bg-[#FAFBFD] text-[#111214] selection:bg-[#0057FF] selection:text-white">
       {/* Strict 3-Zone Top Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-black/[0.05] bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 sm:h-[72px] max-w-[1320px] items-center justify-between gap-8 px-4 sm:px-8">
@@ -64,7 +64,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
             className="flex items-center gap-2.5 whitespace-nowrap focus-visible:outline-2 rounded-lg"
           >
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-extrabold tracking-tight text-[#E8EE63]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-extrabold tracking-tight text-[#38BDF8]"
               aria-hidden="true"
             >
               PE
@@ -114,7 +114,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               onClick={() => onEnterApp({ authMode: 'register' })}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-sm font-semibold text-[#E8EE63] transition-colors hover:bg-[#24262C] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-sm font-semibold text-[#38BDF8] transition-colors hover:bg-[#24262C] whitespace-nowrap shrink-0"
             >
               <span>Comenzar gratis</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -145,7 +145,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
 
           <div className="relative z-10 grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-12 lg:items-center lg:p-14">
             <div className="lg:col-span-6 space-y-6">
-              <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#E8EE63]">
+              <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#38BDF8]">
                 Beta cerrada · Educación Física y Deporte
               </p>
 
@@ -164,7 +164,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                   whileHover={{ y: -1, scale: 1.015 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => onEnterApp({ authMode: 'register' })}
-                  className="inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#E8EE63] px-7 py-3 text-sm font-bold text-[#111214] shadow-[0_14px_32px_rgba(232,238,99,0.25)] hover:bg-[#eff478]"
+                  className="inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#0057FF] px-7 py-3 text-sm font-bold text-white shadow-[0_14px_32px_rgba(0,87,255,0.25)] hover:bg-[#0046D1]"
                 >
                   <span>Crear cuenta gratis</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -184,7 +184,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
 
               <p className="text-xs font-medium text-white/65">
                 Sala Cuna a IV° Medio · Academias y Clubes · Funciona sin conexión en terreno ·{' '}
-                <Link to={CATALOG_ROUTE} className="text-[#E8EE63] underline underline-offset-2 hover:text-white">
+                <Link to={CATALOG_ROUTE} className="text-[#38BDF8] underline underline-offset-2 hover:text-white">
                   Explorar catálogo público
                 </Link>
               </p>
@@ -211,7 +211,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                     {(
                       [
                         { id: 'overview', label: 'Resumen', activeBg: 'bg-[#111214] text-white' },
-                        { id: 'court', label: 'En Cancha', activeBg: 'bg-[#E8EE63] text-[#111214]' },
+                        { id: 'court', label: 'En Cancha', activeBg: 'bg-[#0057FF] text-white' },
                         { id: 'collab', label: 'Equipo', activeBg: 'bg-[#9884F4] text-white' },
                       ] as const
                     ).map((item) => {
@@ -310,13 +310,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                         className="rounded-2xl bg-[#0D0F12] p-4 text-white space-y-3"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-[#E8EE63] px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-[#111214]">
+                          <span className="rounded-full bg-[#0057FF] px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
                             DESARROLLO · BLOQUE 2/3
                           </span>
                           <span className="font-mono text-xs text-white/70">Asistencia: 32/34</span>
                         </div>
                         <div className="flex items-baseline justify-between">
-                          <p className="font-mono text-4xl font-extrabold text-[#E8EE63] tabular-nums">
+                          <p className="font-mono text-4xl font-extrabold text-[#38BDF8] tabular-nums">
                             38:45
                           </p>
                           <div className="text-right text-[11px] text-white/75">
@@ -329,8 +329,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                             <p className="text-white/60">Inicio</p>
                             <p className="font-bold text-white">15 min ✓</p>
                           </div>
-                          <div className="rounded-xl bg-[#E8EE63]/15 border border-[#E8EE63]/40 p-2">
-                            <p className="text-[#E8EE63]">Desarrollo</p>
+                          <div className="rounded-xl bg-[#0057FF]/15 border border-[#0057FF]/40 p-2">
+                            <p className="text-[#38BDF8]">Desarrollo</p>
                             <p className="font-bold text-white">60 min</p>
                           </div>
                           <div className="rounded-xl bg-white/10 p-2">
@@ -362,11 +362,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                           </p>
                         </div>
                         <div className="rounded-2xl bg-[#111214] p-3.5 text-white sm:col-span-5 space-y-2">
-                          <p className="text-[10px] font-semibold text-[#E8EE63]">Chat del departamento</p>
+                          <p className="text-[10px] font-semibold text-[#38BDF8]">Chat del departamento</p>
                           <div className="rounded-xl bg-white/10 p-2 text-[11px]">
                             <strong>Camila:</strong> Sumé la variante DUA en estación 3.
                           </div>
-                          <div className="rounded-xl bg-[#E8EE63] p-2 text-[11px] text-[#111214]">
+                          <div className="rounded-xl bg-[#0057FF] p-2 text-[11px] text-white">
                             <strong>Tú:</strong> Perfecto, guardemos versión final.
                           </div>
                         </div>
@@ -390,7 +390,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                       <FilePenLine className="h-3 w-3" aria-hidden="true" />
                       Planificador
                     </span>
-                    <span className="hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-1 text-[#5C5E12]">
+                    <span className="hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-1 text-[#003EB8]">
                       <MessageSquare className="h-3 w-3" aria-hidden="true" />
                       Colaborar
                     </span>
@@ -436,7 +436,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                 className="absolute inset-0 bg-gradient-to-t from-[#0D0F12]/95 via-[#0D0F12]/60 to-transparent"
               />
               <div className="relative z-10 p-7 sm:p-9 space-y-3">
-                <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-[#E8EE63]">
+                <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-[#38BDF8]">
                   <Timer className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>MODO CLASE EN CANCHA · ENTRENADOR Y PRO</span>
                 </div>
@@ -464,7 +464,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                   className="absolute inset-0 bg-gradient-to-t from-[#0D0F12]/95 via-[#0D0F12]/65 to-transparent"
                 />
                 <div className="relative z-10 p-6 space-y-2">
-                  <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-[#E8EE63]">
+                  <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-[#38BDF8]">
                     <Activity className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>BATERÍA DE PRUEBAS FÍSICAS · ENTRENADOR Y PRO</span>
                   </div>
@@ -545,8 +545,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#E8EE63]">Incluido en todos los planes</span>
-                  <FileSpreadsheet className="h-5 w-5 text-[#E8EE63]" aria-hidden="true" />
+                  <span className="font-mono text-xs text-[#38BDF8]">Incluido en todos los planes</span>
+                  <FileSpreadsheet className="h-5 w-5 text-[#38BDF8]" aria-hidden="true" />
                 </div>
                 <h3 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
                   Importa Excel/CSV e Informes PDF por estudiante
@@ -558,7 +558,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               <button
                 type="button"
                 onClick={() => onEnterApp({ authMode: 'register', targetPath: '/app/cursos' })}
-                className="mt-6 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#E8EE63] px-4 py-2 text-xs font-bold text-[#111214]"
+                className="mt-6 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#0057FF] px-4 py-2 text-xs font-bold text-white"
               >
                 <span>Probar gratis</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -589,19 +589,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
 
             <motion.article
               whileHover={{ y: -2 }}
-              className="lg:col-span-4 flex flex-col justify-between rounded-[30px] bg-[#E8EE63] p-7 text-[#111214]"
+              className="lg:col-span-4 flex flex-col justify-between rounded-[30px] bg-[#0057FF] p-7 text-white"
             >
               <div className="space-y-2.5">
-                <span className="font-mono text-xs text-[#111214]/70">Colaboración en vivo</span>
+                <span className="font-mono text-xs text-white/80">Colaboración en vivo</span>
                 <h3 className="font-display text-xl font-bold">Planifica en equipo</h3>
-                <p className="text-sm text-[#111214]/80">
+                <p className="text-sm text-white/90">
                   Edición simultánea por bloques, historial de versiones, comentarios anclados y chat de departamento en tiempo real.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onEnterApp({ targetPath: '/app/colaborar' })}
-                className="mt-5 inline-flex w-fit items-center gap-1.5 text-xs font-bold text-[#111214] hover:underline"
+                className="mt-5 inline-flex w-fit items-center gap-1.5 text-xs font-bold text-white hover:underline"
               >
                 <span>Abrir salas</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -754,8 +754,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                 regularPrice: '$5.990',
                 launchNote: '3m $8.970 ($2.990/m)',
                 audience: 'Clubes, academias y clientes',
-                surface: 'bg-[#E8EE63] text-[#111214]',
-                ctaBg: 'bg-[#111214] text-[#E8EE63] hover:bg-[#24262C]',
+                surface: 'bg-[#0057FF] text-white',
+                ctaBg: 'bg-[#111214] text-[#38BDF8] hover:bg-[#24262C]',
                 ctaLabel: 'Elegir Plan Entrenador',
                 items: [
                   'Pagos/mensualidades de clientes + Ficha Médica e IMC',
@@ -772,7 +772,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                 launchNote: 'Beta · 3m $12.990',
                 audience: 'Suite total: aula + cancha + IA',
                 surface: 'bg-[#111214] text-white',
-                ctaBg: 'bg-[#E8EE63] text-[#111214] hover:bg-[#dfe651]',
+                ctaBg: 'bg-[#0057FF] text-white hover:bg-[#0046D1]',
                 ctaLabel: 'Elegir Plan Pro',
                 items: [
                   'Todo Plan Plus + Todo Plan Entrenador sin límites',
@@ -805,7 +805,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                         <span
                           className={`font-mono text-[11px] font-bold ${
                             p.tier === 'pro'
-                              ? 'text-[#E8EE63]'
+                              ? 'text-[#38BDF8]'
                               : p.tier === 'coach'
                               ? 'text-[#111214]'
                               : 'text-white'
@@ -831,7 +831,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
                         <li key={item} className="flex items-start gap-2 text-xs leading-relaxed">
                           <Check
                             className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                              p.tier === 'pro' ? 'text-[#E8EE63]' : ''
+                              p.tier === 'pro' ? 'text-[#38BDF8]' : ''
                             }`}
                             aria-hidden="true"
                           />
@@ -874,7 +874,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
             <button
               type="button"
               onClick={() => onEnterApp({ authMode: 'register' })}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#E8EE63] px-7 py-3 text-sm font-bold text-[#111214] hover:bg-[#eef37a]"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#0057FF] px-7 py-3 text-sm font-bold text-white hover:bg-[#0046D1]"
             >
               <span>Crear cuenta gratis</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

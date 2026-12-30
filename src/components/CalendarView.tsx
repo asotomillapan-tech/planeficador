@@ -606,7 +606,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     className={`h-1 w-1 rounded-full ${
                       hasActivity
                         ? isSelected
-                          ? 'bg-[#E8EE63]'
+                          ? 'bg-[#0057FF]'
                           : 'bg-[#111214]'
                         : 'bg-transparent'
                     }`}
@@ -795,7 +795,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       isSelected
                         ? 'bg-[#111214] text-white'
                         : isToday
-                        ? 'bg-[#E8EE63] text-[#111214]'
+                        ? 'bg-[#0057FF] text-white'
                         : cell.inMonth
                         ? 'bg-[#F6F7F9] text-[#111214] hover:bg-[#ECEEF2]'
                         : 'bg-transparent text-[#C5C8D0]'

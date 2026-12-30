@@ -15,10 +15,10 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'PlanEFIcador — Planificador de Educación Física',
+          name: 'PlanEFIcador — Educación Física y Entrenamiento',
           short_name: 'PlanEFIcador',
-          description: 'Planificador docente de Educación Física y entrenamiento deportivo basado en las Bases Curriculares MINEDUC.',
-          theme_color: '#111214',
+          description: 'Red profesional y planificador docente de Educación Física y entrenamiento deportivo basado en las Bases Curriculares MINEDUC.',
+          theme_color: '#090B0F',
           background_color: '#ffffff',
           display: 'standalone',
           start_url: '/',
@@ -50,18 +50,18 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
+          cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
               urlPattern: ({ url }) =>
                 url.pathname.startsWith('/api/plans') ||
-                url.pathname.startsWith('/api/courses') ||
                 url.pathname.startsWith('/api/events') ||
                 url.pathname.startsWith('/api/annual-units') ||
                 url.pathname.startsWith('/api/collab/rooms') ||
                 url.pathname.startsWith('/api/collections'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'planeficador-workspace-api-v1',
+                cacheName: 'planeficador-workspace-api-v2',
                 networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 80,

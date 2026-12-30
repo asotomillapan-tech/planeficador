@@ -51,10 +51,10 @@ export const QUICK_ACCESS_TONES: Record<QuickAccessTone, QuickAccessToneStyle> =
   lime: {
     id: 'lime',
     label: 'Lima',
-    bg: 'bg-[#E8EE63]',
+    bg: 'bg-[#0057FF]',
     text: 'text-[#111214]',
     subtext: 'text-[#111214]/70',
-    swatch: '#E8EE63',
+    swatch: '#0057FF',
     iconBg: 'bg-[#111214]/10 text-[#111214]',
   },
   lavender: {
@@ -100,7 +100,7 @@ export const QUICK_ACCESS_TONES: Record<QuickAccessTone, QuickAccessToneStyle> =
     text: 'text-white',
     subtext: 'text-white/75',
     swatch: '#111214',
-    iconBg: 'bg-white/15 text-[#E8EE63]',
+    iconBg: 'bg-white/15 text-[#38BDF8]',
   },
 };
 

@@ -594,7 +594,7 @@ export const CurriculumSearchView: React.FC<CurriculumSearchViewProps> = ({
                     </div>
 
                     {savedNote && !isEditing && (
-                      <div className="mt-3 rounded-2xl bg-[#F9FBD8] p-3 text-xs text-[#111214]">
+                      <div className="mt-3 rounded-2xl bg-[#E8F0FF] p-3 text-xs text-[#111214]">
                         <span className="font-semibold">Nota local: </span>
                         {savedNote}
                       </div>

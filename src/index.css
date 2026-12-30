@@ -4,12 +4,17 @@
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-brand: #0057FF;
+  --color-brand-hover: #0046D1;
+  --color-brand-soft: #E8F0FF;
+  --color-brand-cyan: #06B6D4;
+  --color-brand-bio: #10B981;
 }
 
 @layer base {
   html, body {
     font-family: var(--font-sans);
-    color: #111214;
+    color: #0B0F17;
     background-color: #ffffff;
     scroll-behavior: smooth;
     overflow-x: clip;
@@ -33,7 +38,7 @@
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #111214;
+    outline: 2px solid #0057FF;
     outline-offset: 2px;
   }
 

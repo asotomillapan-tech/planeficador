@@ -244,7 +244,7 @@ export const DepartmentCollectionsPanel: React.FC<DepartmentCollectionsPanelProp
               >
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: isSelected ? '#E8EE63' : col.color || '#111214' }}
+                  style={{ backgroundColor: isSelected ? '#0057FF' : col.color || '#111214' }}
                   aria-hidden="true"
                 />
                 <div className="min-w-0">

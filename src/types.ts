@@ -91,6 +91,8 @@ export interface AuthBootstrapStatus {
   allowedDomain: string;
   openRegistrationEnabled?: boolean;
   transactionalEmailEnabled?: boolean;
+  googleAuthEnabled?: boolean;
+  googleClientId?: string | null;
   storageEngine: 'turso' | 'local-sqlite';
 }
 

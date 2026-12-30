@@ -61,7 +61,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
         className="rounded-[26px] border border-[#E6E8EE] bg-white p-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
       >
         <div className="flex items-start gap-3.5 max-w-2xl">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
             <Lock className="h-4.5 w-4.5" aria-hidden="true" />
           </span>
           <div>
@@ -81,7 +81,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
           <button
             type="button"
             onClick={onOpenPricing}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors whitespace-nowrap"
           >
             <span>Desbloquear con PRO</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -153,7 +153,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-4 rounded-2xl bg-[#111214] p-5 text-white flex flex-col justify-between">
           <div>
-            <p className="font-mono text-[11px] text-[#E8EE63]">{selectedLevel}</p>
+            <p className="font-mono text-[11px] text-[#38BDF8]">{selectedLevel}</p>
             <p className="mt-2 font-display text-4xl font-bold tabular-nums">
               {report.coveragePct}%
             </p>
@@ -163,7 +163,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
           </div>
           <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/15">
             <div
-              className="h-full rounded-full bg-[#E8EE63] transition-all"
+              className="h-full rounded-full bg-[#0057FF] transition-all"
               style={{ width: `${report.coveragePct}%` }}
             />
           </div>
@@ -253,7 +253,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
                     type="button"
                     data-testid={`coverage-create-oa-${item.oa.id}`}
                     onClick={() => onCreatePlanForOA(item.oa)}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
                   >
                     <FilePlus2 className="h-3 w-3" aria-hidden="true" />
                     Crear clase

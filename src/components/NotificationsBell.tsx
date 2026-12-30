@@ -135,7 +135,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
         {totalBadgeCount > 0 && (
           <span
             data-testid="notifications-badge"
-            className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[10px] font-bold text-[#111214] tabular-nums shadow-xs"
+            className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0057FF] px-1 font-mono text-[10px] font-bold text-white tabular-nums shadow-xs"
           >
             {totalBadgeCount > 99 ? '99+' : totalBadgeCount}
           </span>
@@ -157,7 +157,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
               <div className="flex items-center gap-2">
                 <p className="text-sm font-bold text-[#111214]">Notificaciones</p>
                 {pendingTotal > 0 && (
-                  <span className="rounded-full bg-[#111214] px-2 py-0.5 font-mono text-[10px] font-bold text-[#E8EE63] tabular-nums">
+                  <span className="rounded-full bg-[#111214] px-2 py-0.5 font-mono text-[10px] font-bold text-[#38BDF8] tabular-nums">
                     {pendingTotal} {pendingTotal === 1 ? 'pendiente' : 'pendientes'}
                   </span>
                 )}
@@ -218,7 +218,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               disabled={isBusy}
                               data-testid={`notif-accept-collab-${inv.id}`}
                               onClick={() => void handleCollabAction(inv.id, 'accept')}
-                              className="inline-flex flex-1 min-h-[36px] items-center justify-center gap-1 rounded-full bg-[#111214] px-3 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-50 transition-colors"
+                              className="inline-flex flex-1 min-h-[36px] items-center justify-center gap-1 rounded-full bg-[#111214] px-3 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-50 transition-colors"
                             >
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
                               {isBusy ? 'Aceptando...' : 'Aceptar'}
@@ -334,7 +334,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                         <div
                           key={item.id}
                           className={`rounded-2xl p-2.5 transition-colors ${
-                            item.isRead ? 'bg-[#F9FAFB]' : 'bg-[#F9FBD8]/70 border border-[#E8EE63]/70'
+                            item.isRead ? 'bg-[#F9FAFB]' : 'bg-[#E8F0FF]/70 border border-[#0057FF]/70'
                           }`}
                         >
                           <div className="flex items-start gap-2.5">

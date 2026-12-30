@@ -310,7 +310,7 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={acceptSuggestion}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-2.5 py-0.5 text-[10px] font-bold text-[#E8EE63] hover:bg-[#24262C] transition-colors"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-2.5 py-0.5 text-[10px] font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors"
                 >
                   <Check className="h-3 w-3" aria-hidden="true" />
                   Aceptar

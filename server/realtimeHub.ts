@@ -90,7 +90,7 @@ async function resolveUserMetaFromToken(
   try {
     const res = await client.execute({
       sql: `SELECT s.user_id, s.expires_at,
-                   u.name, u.avatar_initials, u.avatar_color, u.avatar_url
+                   u.name, u.avatar_initials, u.avatar_color, u.avatar_url, u.must_change_password
             FROM sessions s
             INNER JOIN users u ON u.id = s.user_id
             WHERE s.token_hash = ?
@@ -99,6 +99,9 @@ async function resolveUserMetaFromToken(
     });
     if (res.rows.length === 0) return null;
     const row = res.rows[0];
+    if (Number(row.must_change_password || 0) === 1) {
+      return null;
+    }
     const expiresAt = String(row.expires_at || '');
     if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) {
       return null;
@@ -354,6 +357,21 @@ export function attachRealtimeWebSocketServer(
       if (url.pathname !== '/ws/realtime') {
         return;
       }
+      const origin = request.headers.origin;
+      if (origin) {
+        try {
+          const originHost = new URL(origin).host;
+          if (originHost !== host) {
+            socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+            socket.destroy();
+            return;
+          }
+        } catch {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+      }
 
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
@@ -384,22 +402,25 @@ export function attachRealtimeWebSocketServer(
     const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const initialToken = cookieToken || bearerToken;
 
-    let authTimer: NodeJS.Timeout | null = null;
+    let authTimer: NodeJS.Timeout | null = setTimeout(() => {
+      if (!ws.userId && ws.readyState === WebSocket.OPEN) {
+        ws.close(4401, 'Unauthorized');
+      }
+    }, 6000);
 
     if (initialToken) {
       void resolveUserMetaFromToken(getDb(), initialToken).then((meta) => {
         if (meta && ws.readyState === WebSocket.OPEN) {
+          if (authTimer) {
+            clearTimeout(authTimer);
+            authTimer = null;
+          }
           registerSocketForUser(meta, ws);
           sendConnected(meta.id);
-        }
-      });
-    } else {
-      // Allow brief first-frame `{ type: 'auth', token }` handshake before closing unauthenticated sockets
-      authTimer = setTimeout(() => {
-        if (!ws.userId && ws.readyState === WebSocket.OPEN) {
+        } else if (!meta && !ws.userId && ws.readyState === WebSocket.OPEN) {
           ws.close(4401, 'Unauthorized');
         }
-      }, 6000);
+      });
     }
 
     ws.on('pong', () => {

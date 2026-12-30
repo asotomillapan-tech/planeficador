@@ -507,7 +507,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => onLaunchLiveCourtMode(lastPlan)}
-              className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#E8EE63] px-3.5 py-2 text-xs font-bold text-[#111214] hover:brightness-95 transition-all whitespace-nowrap"
+              className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#0057FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-95 transition-all whitespace-nowrap"
             >
               <Timer className="h-3.5 w-3.5" aria-hidden="true" />
               <span>En Cancha</span>
@@ -531,7 +531,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="space-y-5 sm:space-y-6" data-testid="free-tier-home">
         {/* Clean Base Gratis Focus Banner (Upgrade card moves below plans on mobile for immediate utility) */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="rounded-[26px] sm:rounded-[30px] bg-[#E8EE63] p-5 sm:p-7 text-[#111214] lg:col-span-7 flex flex-col justify-between">
+          <div className="rounded-[26px] sm:rounded-[30px] bg-[#0057FF] p-5 sm:p-7 text-white lg:col-span-7 flex flex-col justify-between">
             <div className="space-y-1.5 sm:space-y-2">
               <p className="font-mono text-[11px] sm:text-xs font-semibold text-[#111214]/70">
                 Cuenta Base Gratis · {roleMode === 'estudiante' ? 'Estudiante' : 'Profesor'}
@@ -565,7 +565,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <div className="hidden lg:flex rounded-[30px] bg-[#111214] p-6 sm:p-7 text-white lg:col-span-5 flex-col justify-between">
             <div className="space-y-2">
-              <p className="font-mono text-[11px] font-semibold text-[#E8EE63]">
+              <p className="font-mono text-[11px] font-semibold text-[#38BDF8]">
                 BETA CERRADA · Plus $2.990 · Entrenador $3.490 · Pro $5.490/mes · Pack 3 meses especial
               </p>
               <h3 className="font-display text-xl font-bold">
@@ -579,7 +579,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="inline-flex min-h-[40px] items-center rounded-full bg-[#E8EE63] px-5 py-2 text-xs font-bold text-[#111214] hover:bg-[#E1E853]"
+                className="inline-flex min-h-[40px] items-center rounded-full bg-[#0057FF] px-5 py-2 text-xs font-bold text-white hover:bg-[#0046D1]"
               >
                 Ver planes mensuales
               </button>
@@ -664,7 +664,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Compact Mobile Upgrade Banner at bottom so actions stay above the fold */}
         <section className="lg:hidden rounded-[24px] bg-[#111214] p-4 text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-mono text-[10px] font-semibold text-[#E8EE63]">
+            <p className="font-mono text-[10px] font-semibold text-[#38BDF8]">
               BETA · Plus $2.990 · Entrenador $3.490 · Pro $5.490 · Pack 3m
             </p>
             <p className="mt-0.5 font-display text-sm font-bold truncate">
@@ -674,7 +674,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             onClick={onOpenPricing}
-            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-[#E8EE63] px-4 py-1.5 text-xs font-bold text-[#111214]"
+            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-[#0057FF] px-4 py-1.5 text-xs font-bold text-white"
           >
             Ver planes
           </button>
@@ -1222,7 +1222,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onLaunchLiveCourtMode(recentPlans[0])}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1 text-[11px] font-bold text-[#111214] hover:brightness-95"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#0057FF] px-3 py-1 text-[11px] font-bold text-white hover:brightness-95"
                   >
                     <Timer className="h-3 w-3" aria-hidden="true" />
                     Clase en Cancha
@@ -1319,7 +1319,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           {/* Subtle Student Mode Banner if active */}
           {roleMode === 'estudiante' && (
-            <div className="flex items-center justify-between gap-3 rounded-3xl bg-[#F9FBD8] px-5 py-3.5 text-xs text-[#111214]">
+            <div className="flex items-center justify-between gap-3 rounded-3xl bg-[#E8F0FF] px-5 py-3.5 text-xs text-[#111214]">
               <div className="flex items-center gap-2.5">
                 <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <p>

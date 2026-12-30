@@ -173,7 +173,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
               onClick={() => setOnlyNoEquipment((v) => !v)}
               className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 onlyNoEquipment
-                  ? 'bg-[#E8EE63] text-[#111214]'
+                  ? 'bg-[#0057FF] text-white'
                   : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
               }`}
             >
@@ -255,7 +255,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                         <button
                           type="button"
                           onClick={onOpenPricing}
-                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
                         >
                           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Desbloquear en Plus, Entrenador o Pro</span>
@@ -268,7 +268,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                             onClick={() => onInsertActivity(item.block, item)}
                             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#24262C] whitespace-nowrap"
                           >
-                            <Plus className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+                            <Plus className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
                             <span>Insertar en {BLOCK_LABELS[item.block]}</span>
                           </button>
                           <div className="flex items-center gap-1">

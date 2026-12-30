@@ -135,7 +135,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
             {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-[#F1F2F5] px-6 py-5">
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
                   <Compass className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
@@ -165,7 +165,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
               {/* General Walkthrough Card */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#111214] p-4 text-white">
                 <div className="min-w-0 flex-1">
-                  <p className="font-display text-sm font-bold text-[#E8EE63]">
+                  <p className="font-display text-sm font-bold text-[#38BDF8]">
                     Recorrido inicial completo
                   </p>
                   <p className="mt-0.5 text-xs text-white/75">
@@ -175,7 +175,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
                 <button
                   type="button"
                   onClick={onOpenGeneralWalkthrough}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#E8EE63] px-4 py-1.5 text-xs font-bold text-[#111214] hover:bg-[#DFE64E] transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#0057FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#0046D1] transition-colors whitespace-nowrap"
                 >
                   <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                   Ver recorrido

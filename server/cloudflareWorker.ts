@@ -6,6 +6,7 @@ import {
   handleSitemapRequest,
   type ApiEnv,
 } from './coreApi.ts';
+import { runDailySubscriptionMaintenance } from './platformExtensions.ts';
 
 interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -17,12 +18,14 @@ export interface CloudflareWorkerEnv extends ApiEnv {
   TURSO_AUTH_TOKEN?: string;
   GEMINI_API_KEY?: string;
   ADMIN_INITIAL_PASSWORD?: string;
+  ADMIN_SETUP_TOKEN?: string;
   APP_URL?: string;
   MERCADOPAGO_ACCESS_TOKEN?: string;
   MERCADOPAGO_WEBHOOK_SECRET?: string;
   PAYMENT_BANK_INFO?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  GOOGLE_CLIENT_ID?: string;
 }
 
 function normalizeTursoWebUrl(rawUrl: string): string {
@@ -95,6 +98,7 @@ export default {
         env: {
           GEMINI_API_KEY: env.GEMINI_API_KEY,
           ADMIN_INITIAL_PASSWORD: env.ADMIN_INITIAL_PASSWORD,
+          ADMIN_SETUP_TOKEN: env.ADMIN_SETUP_TOKEN,
           TURSO_DATABASE_URL: env.TURSO_DATABASE_URL,
           TURSO_AUTH_TOKEN: env.TURSO_AUTH_TOKEN,
           APP_URL: env.APP_URL,
@@ -103,15 +107,48 @@ export default {
           PAYMENT_BANK_INFO: env.PAYMENT_BANK_INFO,
           RESEND_API_KEY: env.RESEND_API_KEY,
           EMAIL_FROM: env.EMAIL_FROM,
+          GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
         },
         clientIp,
       });
     }
 
     if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      const assetRes = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetRes.headers);
+      headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+      if (url.pathname.startsWith('/progreso/')) {
+        headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        headers.set('Cache-Control', 'no-store');
+      }
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
     }
 
     return new Response('Not Found', { status: 404 });
+  },
+
+  async scheduled(
+    _controller: { scheduledTime?: number; cron?: string },
+    env: CloudflareWorkerEnv,
+    ctx: { waitUntil(promise: Promise<unknown>): void }
+  ): Promise<void> {
+    if (!env.TURSO_DATABASE_URL?.trim() || !env.TURSO_AUTH_TOKEN?.trim()) return;
+    ctx.waitUntil(
+      (async () => {
+        const db = createTursoWebClient(env);
+        await ensureDatabaseReady(db, env);
+        await runDailySubscriptionMaintenance(db, {
+          RESEND_API_KEY: env.RESEND_API_KEY,
+          EMAIL_FROM: env.EMAIL_FROM,
+          APP_URL: env.APP_URL,
+          MERCADOPAGO_ACCESS_TOKEN: env.MERCADOPAGO_ACCESS_TOKEN,
+        });
+      })()
+    );
   },
 };

@@ -27,7 +27,7 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
     subtitle: 'El punto de partida para ver tus clases recientes y entrar rápido a cada herramienta.',
     accentBg: 'bg-[#111214]',
     accentText: 'text-white',
-    badgeBg: 'bg-[#E8EE63]',
+    badgeBg: 'bg-[#0057FF]',
     badgeText: 'text-[#111214]',
     steps: [
       {
@@ -175,7 +175,7 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
     tab: 'collaborate',
     title: 'Modo Colaborativo y Chat',
     subtitle: 'Planifica en equipo con tus amigos usando un editor compartido y chat por sección.',
-    accentBg: 'bg-[#E8EE63]',
+    accentBg: 'bg-[#0057FF]',
     accentText: 'text-[#111214]',
     badgeBg: 'bg-[#111214]/10',
     badgeText: 'text-[#111214]',
@@ -252,7 +252,7 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
     subtitle: 'Presenta tu trabajo como docente o estudiante y conecta con otros profesionales.',
     accentBg: 'bg-[#1F242D]',
     accentText: 'text-white',
-    badgeBg: 'bg-[#E8EE63]',
+    badgeBg: 'bg-[#0057FF]',
     badgeText: 'text-[#111214]',
     steps: [
       {
@@ -275,10 +275,10 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
     tab: 'pricing',
     title: 'Planes, Pagos y Canje de Códigos',
     subtitle: 'Beta cerrada: Plus $2.990, Entrenador $3.490 y Pro $5.490/mes (con Pack especial 3 meses en todos los planes).',
-    accentBg: 'bg-[#E8EE63]',
+    accentBg: 'bg-[#0057FF]',
     accentText: 'text-[#111214]',
     badgeBg: 'bg-[#111214]',
-    badgeText: 'text-[#E8EE63]',
+    badgeText: 'text-[#38BDF8]',
     steps: [
       {
         title: 'Compara Gratis, Plus, Entrenador y Pro',
@@ -302,7 +302,7 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
     subtitle: 'Controla cuentas registradas, planes activos y generación de Keys promocionales.',
     accentBg: 'bg-[#111214]',
     accentText: 'text-white',
-    badgeBg: 'bg-[#E8EE63]',
+    badgeBg: 'bg-[#0057FF]',
     badgeText: 'text-[#111214]',
     steps: [
       {

@@ -80,16 +80,16 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onEnterApp
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-[32px] bg-[#E8EE63] p-7 sm:p-10"
+          className="rounded-[32px] bg-[#0057FF] p-7 sm:p-10 text-white"
         >
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#111214]/75">
+          <div className="flex items-center gap-2 text-xs font-semibold text-white/80">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             <span>Transparencia, privacidad y cuidado de datos sensibles · BETA</span>
           </div>
-          <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111214]">
+          <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
             Política de Privacidad
           </h1>
-          <p className="mt-2 max-w-2xl text-sm sm:text-base text-[#111214]/80">
+          <p className="mt-2 max-w-2xl text-sm sm:text-base text-white/85">
             Compromiso claro sobre cómo PlanEFIcador resguarda tus planificaciones, datos escolares,
             fichas físicas/médicas de clientes o estudiantes y portales privados de progreso.
           </p>

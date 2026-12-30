@@ -249,7 +249,7 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
         {!canUseClientPortal ? (
           <div className="mt-5 rounded-3xl border border-[#ECEEF2] bg-[#FAFBFD] p-5 space-y-4">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E8EE63] text-[#111214] shrink-0">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0057FF] text-white shrink-0">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
@@ -396,7 +396,7 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
               {creating ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Link2 className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
+                <Link2 className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
               )}
               <span>{studentLinks.length > 0 ? 'Generar nuevo enlace actualizado' : 'Crear enlace privado de progreso'}</span>
             </button>

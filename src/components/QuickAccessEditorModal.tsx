@@ -395,7 +395,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                 onClick={handleConfirm}
                 className="inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-full bg-[#111214] px-6 text-xs font-bold text-white hover:bg-[#26282E] active:scale-[0.98] transition-transform"
               >
-                <Check className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
+                <Check className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
                 Guardar accesos
               </button>
             </div>

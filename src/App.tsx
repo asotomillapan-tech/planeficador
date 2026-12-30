@@ -543,8 +543,17 @@ export default function App() {
         }
         current = dequeueOfflineMutation(current, item.id);
         syncedCount += 1;
-      } catch {
-        // Stop replaying if network drops again
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        const status = typeof (err as { status?: unknown })?.status === 'number' ? (err as { status: number }).status : 0;
+        const isPermanentClientError =
+          (status >= 400 && status < 500 && status !== 408 && status !== 429) ||
+          /\b(400|403|404|409|422)\b/.test(msg);
+        if (isPermanentClientError) {
+          current = dequeueOfflineMutation(current, item.id);
+          continue;
+        }
+        // Stop replaying if network drops again or server has transient 5xx error
         break;
       }
     }
@@ -1495,6 +1504,9 @@ export default function App() {
     clearLocalWorkspaceState();
     saveOfflineQueue([]);
     setOfflineQueue([]);
+    setCollections([]);
+    setRoomVersionsByRoom({});
+    setRoomCommentsByRoom({});
     const clean = createInitialSeedState();
     setState(clean);
     setActivePlan(createBlankPlan(clean.templates[0], undefined, clean.useCalendarDates));
@@ -1512,6 +1524,9 @@ export default function App() {
       clearLocalWorkspaceState();
       saveOfflineQueue([]);
       setOfflineQueue([]);
+      setCollections([]);
+      setRoomVersionsByRoom({});
+      setRoomCommentsByRoom({});
       const clean = createInitialSeedState();
       setState(clean);
       setActivePlan(createBlankPlan(clean.templates[0], undefined, clean.useCalendarDates));
@@ -2574,22 +2589,22 @@ export default function App() {
     changedFields?: Partial<LessonPlan>,
     options?: { createSnapshot?: boolean; snapshotLabel?: string }
   ) => {
+    const existingRoom = state.collabRooms.find((r) => r.id === roomId);
+    const roomTitle = existingRoom?.title || updatedPlan.title || 'Sala colaborativa';
     let computedDelta: Partial<LessonPlan> = changedFields ?? {};
-    let roomTitle = updatedPlan.title || 'Sala colaborativa';
+    if (!changedFields && existingRoom) {
+      const diff: Record<string, unknown> = {};
+      for (const key of Object.keys(updatedPlan) as Array<keyof LessonPlan>) {
+        if (JSON.stringify(existingRoom.plan[key]) !== JSON.stringify(updatedPlan[key])) {
+          diff[key] = updatedPlan[key];
+        }
+      }
+      computedDelta = diff as Partial<LessonPlan>;
+    }
     setState((prev) => ({
       ...prev,
       collabRooms: prev.collabRooms.map((r) => {
         if (r.id !== roomId) return r;
-        roomTitle = r.title;
-        if (!changedFields) {
-          const diff: Record<string, unknown> = {};
-          for (const key of Object.keys(updatedPlan) as Array<keyof LessonPlan>) {
-            if (JSON.stringify(r.plan[key]) !== JSON.stringify(updatedPlan[key])) {
-              diff[key] = updatedPlan[key];
-            }
-          }
-          computedDelta = diff as Partial<LessonPlan>;
-        }
         return {
           ...r,
           plan: updatedPlan,
@@ -2854,18 +2869,23 @@ export default function App() {
   };
 
   const handleToggleCollabRoomMember = (roomId: string, friendId: string) => {
-    let nextMembers: string[] | null = null;
+    const existingRoom = state.collabRooms.find((r) => r.id === roomId);
+    const nextMembers = existingRoom
+      ? existingRoom.collaboratorIds.includes(friendId)
+        ? existingRoom.collaboratorIds.filter((id) => id !== friendId)
+        : [...existingRoom.collaboratorIds, friendId]
+      : null;
     setState((prev) => ({
       ...prev,
       collabRooms: prev.collabRooms.map((r) => {
         if (r.id !== roomId) return r;
         const exists = r.collaboratorIds.includes(friendId);
-        nextMembers = exists
+        const updated = exists
           ? r.collaboratorIds.filter((id) => id !== friendId)
           : [...r.collaboratorIds, friendId];
         return {
           ...r,
-          collaboratorIds: nextMembers,
+          collaboratorIds: updated,
         };
       }),
     }));
@@ -3068,7 +3088,7 @@ export default function App() {
             <span
               data-testid="app-beta-badge"
               className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0] shrink-0"
-              title="PlanEFIcador en Beta cerrada"
+              title="PlanEFIcador Beta — Chile"
             >
               BETA
             </span>
@@ -3076,12 +3096,12 @@ export default function App() {
               {formatShortSpanishDate(todayISO)}
             </span>
             {state.roleMode === 'estudiante' && (
-              <span className="hidden md:inline rounded-full bg-[#E8EE63] px-2.5 py-0.5 text-[11px] font-semibold text-[#111214] whitespace-nowrap">
+              <span className="hidden md:inline rounded-full bg-[#0057FF] px-2.5 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap">
                 Modo Estudiante
               </span>
             )}
             {state.roleMode === 'entrenador' && (
-              <span className="hidden md:inline rounded-full bg-[#111214] px-2.5 py-0.5 text-[11px] font-semibold text-[#E8EE63] whitespace-nowrap">
+              <span className="hidden md:inline rounded-full bg-[#111214] px-2.5 py-0.5 text-[11px] font-semibold text-[#38BDF8] whitespace-nowrap">
                 Modo Entrenador
               </span>
             )}
@@ -3151,9 +3171,9 @@ export default function App() {
               onClick={() => navigateToTab('pricing')}
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 state.subscriptionTier === 'pro'
-                  ? 'bg-[#111214] text-[#E8EE63] hover:bg-black'
+                  ? 'bg-[#111214] text-[#38BDF8] hover:bg-black'
                   : state.subscriptionTier === 'coach'
-                  ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dfe651]'
+                  ? 'bg-[#0057FF] text-white hover:bg-[#0046D1]'
                   : state.subscriptionTier === 'plus'
                   ? 'bg-[#9884F4] text-white hover:bg-[#826CEB]'
                   : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#E7E9EE]'
@@ -3272,7 +3292,7 @@ export default function App() {
                           {state.profile.name}
                         </p>
                         {authUser?.systemRole === 'admin' && (
-                          <span className="rounded-full bg-[#111214] px-2 py-0.5 font-mono text-[10px] font-bold text-[#E8EE63] shrink-0">
+                          <span className="rounded-full bg-[#111214] px-2 py-0.5 font-mono text-[10px] font-bold text-[#38BDF8] shrink-0">
                             ADMIN
                           </span>
                         )}
@@ -3320,7 +3340,7 @@ export default function App() {
                           onClick={() => handleSetRoleMode('entrenador')}
                           className={`inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${
                             state.roleMode === 'entrenador'
-                              ? 'bg-[#111214] text-[#E8EE63]'
+                              ? 'bg-[#111214] text-[#38BDF8]'
                               : !caps.canUseCoachMode
                               ? 'text-[#9CA3AF] cursor-not-allowed'
                               : 'text-[#6B7280] hover:text-[#111214]'
@@ -3418,9 +3438,9 @@ export default function App() {
                             navigateToTab('admin');
                             setShowProfileMenu(false);
                           }}
-                          className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-semibold text-[#111214] bg-[#F9FBD8] hover:bg-[#E8EE63]"
+                          className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-semibold text-[#003EB8] bg-[#E8F0FF] hover:bg-[#0057FF] hover:text-white transition-colors"
                         >
-                          <ShieldCheck className="h-4 w-4 text-[#111214]" aria-hidden="true" />
+                          <ShieldCheck className="h-4 w-4 text-current" aria-hidden="true" />
                           Panel Admin (cuentas y keys)
                         </button>
                       )}
@@ -3532,7 +3552,7 @@ export default function App() {
                 type="button"
                 disabled={syncingQueue}
                 onClick={() => void replayOfflineQueue()}
-                className="min-h-[34px] shrink-0 rounded-full bg-[#111214] px-3.5 py-1 text-[11px] font-bold text-[#E8EE63] hover:bg-[#26282E] disabled:opacity-60 whitespace-nowrap"
+                className="min-h-[34px] shrink-0 rounded-full bg-[#111214] px-3.5 py-1 text-[11px] font-bold text-[#38BDF8] hover:bg-[#26282E] disabled:opacity-60 whitespace-nowrap"
               >
                 {syncingQueue ? 'Sincronizando...' : 'Sincronizar ahora'}
               </button>
@@ -4047,7 +4067,7 @@ export default function App() {
                 {item.id === 'profile' && pendingIncomingFriendsCount > 0 && (
                   <span
                     data-testid="dock-friend-requests-badge"
-                    className="relative z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+                    className="relative z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0057FF] px-1 font-mono text-[10px] font-bold text-white tabular-nums"
                   >
                     {pendingIncomingFriendsCount}
                   </span>
@@ -4136,12 +4156,12 @@ export default function App() {
               >
                 <span
                   className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                    active ? 'bg-[#111214] text-[#E8EE63]' : 'text-[#525866]'
+                    active ? 'bg-[#111214] text-[#38BDF8]' : 'text-[#525866]'
                   }`}
                 >
                   <Menu className="h-[18px] w-[18px]" aria-hidden="true" />
                   {pendingIncomingFriendsCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E8EE63] px-1 font-mono text-[9px] font-bold text-[#111214] tabular-nums">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0057FF] px-1 font-mono text-[9px] font-bold text-white tabular-nums">
                       {pendingIncomingFriendsCount}
                     </span>
                   )}

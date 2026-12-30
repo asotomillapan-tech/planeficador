@@ -166,9 +166,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   onClick={() => handleGo('pricing')}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
                     subscriptionTier === 'pro'
-                      ? 'bg-[#111214] text-[#E8EE63]'
+                      ? 'bg-[#111214] text-[#38BDF8]'
                       : subscriptionTier === 'coach'
-                      ? 'bg-[#E8EE63] text-[#111214]'
+                      ? 'bg-[#0057FF] text-white'
                       : subscriptionTier === 'plus'
                       ? 'bg-[#9884F4] text-white'
                       : 'bg-[#F4F5F7] text-[#111214]'
@@ -222,7 +222,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     onClick={() => onSetRoleMode('entrenador')}
                     className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors ${
                       roleMode === 'entrenador'
-                        ? 'bg-[#111214] text-[#E8EE63]'
+                        ? 'bg-[#111214] text-[#38BDF8]'
                         : !caps.canUseCoachMode
                         ? 'text-[#9CA3AF]'
                         : 'text-[#525866] hover:text-[#111214]'
@@ -252,7 +252,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     >
                       <span
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                          active ? 'bg-white/15 text-[#E8EE63]' : 'bg-white text-[#111214]'
+                          active ? 'bg-white/15 text-[#38BDF8]' : 'bg-white text-[#111214]'
                         }`}
                       >
                         <Icon className="h-4 w-4" aria-hidden="true" />
@@ -264,7 +264,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                             <Lock className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
                           )}
                           {dest.badge && (
-                            <span className="rounded-full bg-[#E8EE63] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111214] tabular-nums">
+                            <span className="rounded-full bg-[#0057FF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
                               {dest.badge}
                             </span>
                           )}
@@ -332,7 +332,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   <button
                     type="button"
                     onClick={() => handleGo('admin')}
-                    className="flex min-h-[50px] w-full items-center gap-3 bg-[#F9FBD8] px-4 text-left text-xs font-bold text-[#111214]"
+                    className="flex min-h-[50px] w-full items-center gap-3 bg-[#E8F0FF] px-4 text-left text-xs font-bold text-[#111214]"
                   >
                     <ShieldCheck className="h-4 w-4 text-[#111214]" aria-hidden="true" />
                     <span>Panel Admin (cuentas y keys)</span>

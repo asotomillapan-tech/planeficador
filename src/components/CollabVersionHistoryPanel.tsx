@@ -74,7 +74,7 @@ export const CollabVersionHistoryPanel: React.FC<CollabVersionHistoryPanelProps>
             type="submit"
             disabled={saving}
             data-testid="collab-checkpoint-save-btn"
-            className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#111214] px-3 text-xs font-semibold text-[#E8EE63] hover:bg-[#26282E] disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#111214] px-3 text-xs font-semibold text-[#38BDF8] hover:bg-[#26282E] disabled:opacity-50 whitespace-nowrap"
           >
             <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
             {saving ? 'Guardando...' : 'Guardar'}

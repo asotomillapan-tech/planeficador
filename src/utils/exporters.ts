@@ -47,8 +47,8 @@ const PALETTE = {
   muted: [107, 114, 128] as RGB,
   softSurface: [246, 247, 249] as RGB,
   border: [232, 234, 240] as RGB,
-  lime: [232, 238, 99] as RGB,
-  limeSoft: [250, 252, 224] as RGB,
+  lime: [0, 87, 255] as RGB,
+  limeSoft: [232, 240, 255] as RGB,
   coral: [242, 102, 102] as RGB,
   coralSoft: [253, 241, 240] as RGB,
   sky: [124, 212, 250] as RGB,
@@ -156,7 +156,7 @@ function drawBrandedHeroBanner(
 function drawDefaultMonogram(doc: jsPDF, x: number, y: number, darkBanner: boolean): void {
   doc.setFillColor(...(darkBanner ? PALETTE.white : PALETTE.ink));
   doc.roundedRect(x, y, 11, 11, 3, 3, 'F');
-  doc.setTextColor(...(darkBanner ? PALETTE.ink : PALETTE.lime));
+  doc.setTextColor(...(darkBanner ? PALETTE.ink : PALETTE.sky));
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.text('PE', x + 5.5, y + 7, { align: 'center' });
@@ -311,7 +311,7 @@ export async function buildPlanPDFDocument(
   doc.setFontSize(8);
   doc.text(`${plan.level}`, pillX + pillW / 2, pillY + 5, { align: 'center' });
 
-  doc.setTextColor(...(darkBanner ? PALETTE.muted : PALETTE.lime));
+  doc.setTextColor(...(darkBanner ? PALETTE.muted : PALETTE.sky));
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text(`${plan.durationMinutes || 45} min  ·  ${plan.date || 'Sin fecha'}`, pillX + pillW / 2, pillY + 9.5, {
@@ -1013,7 +1013,7 @@ export async function downloadMinistryDocumentPDF(
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   doc.setFillColor(...PALETTE.ink);
   doc.roundedRect(14, 12, 182, 28, 6, 6, 'F');
-  doc.setTextColor(...PALETTE.lime);
+  doc.setTextColor(...PALETTE.sky);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.text(`${docMeta.type.toUpperCase()} · ${docMeta.cycle} · ${docMeta.year}`, 20, 20);

@@ -78,7 +78,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           >
             <div className="flex items-center justify-between border-b border-[#F1F2F5] px-6 py-4">
               <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#111214] font-display text-[11px] font-bold text-[#E8EE63]">
+                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#111214] font-display text-[11px] font-bold text-[#38BDF8]">
                   PE
                 </span>
                 <span className="font-mono text-xs text-[#6B7280] tabular-nums">
@@ -108,11 +108,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 >
                   {step === 0 && (
                     <>
-                      <div className="rounded-3xl bg-[#E8EE63] p-5 text-[#111214]">
+                      <div className="rounded-3xl bg-[#0057FF] p-5 text-white">
                         <h2 id="onboarding-title" className="font-display text-2xl font-bold">
                           Bienvenido a PlanEFIcador
                         </h2>
-                        <p className="mt-1 text-sm text-[#111214]/80">
+                        <p className="mt-1 text-sm text-white/85">
                           Elige cómo quieres comenzar:
                         </p>
                       </div>
@@ -144,7 +144,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           onClick={() => onSetRoleMode('estudiante')}
                           className={`rounded-2xl border-2 p-4 text-left transition-colors ${
                             roleMode === 'estudiante'
-                              ? 'border-[#111214] bg-[#F9FBD8]'
+                              ? 'border-[#111214] bg-[#E8F0FF]'
                               : 'border-[#ECEEF2] bg-white'
                           }`}
                         >
@@ -175,10 +175,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         {[
                           { label: 'Feed público', color: 'bg-[#F26666] text-white' },
                           { label: 'Planificador + IA', color: 'bg-[#9884F4] text-white' },
-                          { label: 'Colaborar + Chat', color: 'bg-[#E8EE63] text-[#111214]' },
+                          { label: 'Colaborar + Chat', color: 'bg-[#0057FF] text-white' },
                           { label: 'Calendario', color: 'bg-[#7CD4FA] text-[#111214]' },
                           { label: 'Mis Cursos', color: 'bg-[#85E8A8] text-[#111214]' },
-                          { label: 'Perfil y Amigos', color: 'bg-[#1F242D] text-[#E8EE63]' },
+                          { label: 'Perfil y Amigos', color: 'bg-[#1F242D] text-[#38BDF8]' },
                         ].map((item) => (
                           <div
                             key={item.label}
@@ -201,7 +201,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         marques la autorización.
                       </p>
                       <div className="rounded-3xl bg-[#111214] p-5 text-white space-y-3">
-                        <div className="flex items-center gap-2 text-[#E8EE63] text-xs font-semibold">
+                        <div className="flex items-center gap-2 text-[#38BDF8] text-xs font-semibold">
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           <span>Revisar · Sugerencias · Corregir en tu tono</span>
                         </div>
@@ -228,7 +228,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           <p className="mt-2 font-display text-sm font-bold text-[#111214]">Feed</p>
                           <p className="mt-0.5 text-xs text-[#525866]">Publica, comenta y guarda.</p>
                         </div>
-                        <div className="rounded-2xl bg-[#F9FBD8] p-4 text-[#5C5E12]">
+                        <div className="rounded-2xl bg-[#E8F0FF] p-4 text-[#003EB8]">
                           <MessageSquare className="h-4 w-4" aria-hidden="true" />
                           <p className="mt-2 font-display text-sm font-bold text-[#111214]">Colaborar</p>
                           <p className="mt-0.5 text-xs text-[#525866]">Edita y chatea con amigos.</p>
