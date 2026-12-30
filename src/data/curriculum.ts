@@ -755,7 +755,7 @@ export const MINISTRY_DOCUMENTS: MinistryDocument[] = [
     type: 'Orientación Deportiva',
     levels: ['Academia / Entrenamiento Deportivo'],
     cycle: 'Categorías Formativas, Juveniles y Adultos',
-    year: 'Marco Metodológico Muvik 2026',
+    year: 'Marco Metodológico PlanEFIcador 2026',
     summary:
       'Estructura de referencia para planificación de sesiones deportivas, dosificación de volumen/intensidad, progresiones técnico-tácticas, prevención de lesiones y evaluación del rendimiento por microciclo.',
     keyAxes: ['Activación Neuromuscular Preventiva', 'Bloque Técnico-Táctico Situacional', 'Preparación Física y Cargas', 'Recuperación y Feedback'],

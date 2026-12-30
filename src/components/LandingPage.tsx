@@ -47,7 +47,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
 
   useEffect(() => {
     applyPageSeo({
-      title: 'Muvik · Planificación de Educación Física y Deporte',
+      title: 'PlanEFIcador · Planificación de Educación Física y Deporte',
       description:
         'Planifica clases de Educación Física alineadas a las Bases MINEDUC, ejecuta sesiones en cancha con cronómetro, evalúa pruebas físicas y gestiona tus cursos en un solo lugar.',
       canonicalPath: '/',
@@ -67,10 +67,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-extrabold tracking-tight text-[#38BDF8]"
               aria-hidden="true"
             >
-              MV
+              PE
             </span>
             <span className="font-display text-lg font-bold tracking-tight text-[#111214]">
-              Muvik
+              PlanEFIcador
             </span>
             <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0]">
               BETA
@@ -895,7 +895,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterApp }) => {
       <footer className="border-t border-[#ECEEF2] bg-white">
         <div className="mx-auto flex max-w-[1320px] flex-col gap-3 px-4 py-7 text-xs text-[#6B7280] sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <div className="flex items-center gap-2 font-display font-semibold text-[#111214]">
-            <span>Muvik</span>
+            <span>PlanEFIcador</span>
             <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0]">
               BETA
             </span>

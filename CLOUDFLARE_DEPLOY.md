@@ -1,8 +1,6 @@
-# Despliegue de Muvik en Cloudflare Workers
+# Despliegue de PlanEFIcador en Cloudflare Workers
 
-Muvik está configurado para desplegarse en **Cloudflare Workers con Static Assets** (`wrangler.toml` + `server/cloudflareWorker.ts`), sirviendo el frontend SPA desde `./dist` y la API `/api/*` conectada a **Turso** mediante `@libsql/client/web`.
-
-> Nota: `wrangler.toml` mantiene `name = "planeficador"` para conservar intactos el Worker existente, el dominio conectado y los Secrets configurados en Cloudflare.
+PlanEFIcador está configurado para desplegarse en **Cloudflare Workers con Static Assets** (`wrangler.toml` + `server/cloudflareWorker.ts`), sirviendo el frontend SPA desde `./dist` y la API `/api/*` conectada a **Turso** mediante `@libsql/client/web`.
 
 ## 1. Requisitos previos
 
@@ -14,7 +12,7 @@ Muvik está configurado para desplegarse en **Cloudflare Workers con Static Asse
 ## 2. Despliegue automático desde Git (Cloudflare Workers Builds)
 
 1. En **Cloudflare Dashboard**, ve a **Workers & Pages → Create → Import a repository**.
-2. Selecciona el repositorio de **Muvik** (`asotomillapan-tech/planeficador`).
+2. Selecciona el repositorio de **PlanEFIcador** (`asotomillapan-tech/planeficador`).
 3. Configura los comandos:
    - **Build command**: `npm run build`
    - **Deploy command**: `npx wrangler deploy`
@@ -24,11 +22,11 @@ Muvik está configurado para desplegarse en **Cloudflare Workers con Static Asse
 | --- | --- | --- |
 | `TURSO_DATABASE_URL` | Sí | URL de tu base Turso (`libsql://...turso.io` o `https://...turso.io`) |
 | `TURSO_AUTH_TOKEN` | Sí | Token de acceso de Turso |
-| `APP_URL` | Recomendada | URL pública de la app (ej. `https://muvik.cl` o `https://planeficador.cl`) para enlaces de pago y correos |
+| `APP_URL` | Recomendada | URL pública de la app (ej. `https://planeficador.cl`) para enlaces de pago y correos |
 | `GEMINI_API_KEY` | Para Plus/Pro | API Key de Gemini para funciones de IA |
 | `GOOGLE_CLIENT_ID` | Para Google OAuth | Web Client ID de Google Cloud Console (habilita "Continuar con Google") |
 | `RESEND_API_KEY` | Para correos | API Key de Resend (plan gratuito: 3.000 correos/mes) para recuperación de contraseña, bienvenida, recibos y recordatorios |
-| `EMAIL_FROM` | Para correos | Remitente verificado en Resend (ej. `Muvik <hola@tudominio.cl>` o `Muvik <onboarding@resend.dev>` para pruebas) |
+| `EMAIL_FROM` | Para correos | Remitente verificado en Resend (ej. `PlanEFIcador <hola@tudominio.cl>` o `PlanEFIcador <onboarding@resend.dev>` para pruebas) |
 | `MERCADOPAGO_ACCESS_TOKEN` | Para pagos MP | Access Token de producción Mercado Pago Chile |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Obligatoria con MP | Secreto HMAC de webhook Mercado Pago (rechaza webhooks sin firma válida) |
 | `PAYMENT_BANK_INFO` | Opcional | Datos de cuenta bancaria para transferencias manuales |

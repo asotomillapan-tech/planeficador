@@ -53,7 +53,7 @@ export const PWAInstallButton: React.FC = () => {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 id="pwa-guide-title" className="font-display text-base font-semibold text-[#111214]">
-                  Instalar Muvik en Android, iOS o escritorio
+                  Instalar PlanEFIcador en Android, iOS o escritorio
                 </h3>
                 <p className="mt-1 text-xs text-[#6B7280]">
                   Funciona en cancha sin señal: guarda asistencia, evaluaciones y planificaciones localmente y sincroniza al reconectar.

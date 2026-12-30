@@ -1654,7 +1654,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </p>
                             <p className="font-mono text-[11px] text-[#6B7280] truncate">
                               {person.handle}
-                              {person.institution && person.institution !== 'Muvik'
+                              {person.institution && person.institution !== 'PlanEFIcador'
                                 ? ` · ${person.institution}`
                                 : ''}
                             </p>
@@ -1797,7 +1797,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 />
               ) : (
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 font-display text-sm font-bold text-[#38BDF8]">
-                  MV
+                  PE
                 </div>
               )}
               <div className="min-w-0">

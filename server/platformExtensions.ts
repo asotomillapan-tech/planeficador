@@ -430,7 +430,7 @@ export async function sendTransactionalEmail(
     return { sent: false, configured: false };
   }
   const from =
-    env.EMAIL_FROM?.trim() || 'Muvik <onboarding@resend.dev>';
+    env.EMAIL_FROM?.trim() || 'PlanEFIcador <onboarding@resend.dev>';
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -468,14 +468,14 @@ function buildEmailLayout(title: string, bodyHtml: string): string {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e8eaf0; border-radius: 20px; overflow: hidden;">
       <div style="background: #0057FF; padding: 24px 28px; color: #ffffff;">
-        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em;">Muvik</div>
+        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em;">PlanEFIcador</div>
         <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25;">${escapeHtml(title)}</h1>
       </div>
       <div style="padding: 26px 28px; color: #1f2329; font-size: 15px; line-height: 1.6;">
         ${bodyHtml}
       </div>
       <div style="padding: 16px 28px; background: #f6f7f9; color: #6b7280; font-size: 12px;">
-        Muvik · Planificación docente de Educación Física y entrenamiento deportivo.
+        PlanEFIcador · Planificación docente de Educación Física y entrenamiento deportivo.
       </div>
     </div>
   `.trim();
@@ -516,8 +516,8 @@ export async function createAndSendEmailOtp(
 
   const isReset = params.purpose === 'password_reset';
   const subject = isReset
-    ? 'Código para recuperar tu contraseña en Muvik'
-    : 'Tu código de verificación en Muvik';
+    ? 'Código para recuperar tu contraseña en PlanEFIcador'
+    : 'Tu código de verificación en PlanEFIcador';
   const heading = isReset ? 'Recuperación de contraseña' : 'Verifica tu correo electrónico';
   const greeting = params.recipientName ? `Hola ${escapeHtml(params.recipientName)},` : 'Hola,';
 
@@ -527,8 +527,8 @@ export async function createAndSendEmailOtp(
       <p style="margin-top: 0;">${greeting}</p>
       <p>${
         isReset
-          ? 'Usa este código de 6 dígitos para definir una nueva contraseña en Muvik:'
-          : 'Ingresa este código de 6 dígitos para completar tu registro en Muvik:'
+          ? 'Usa este código de 6 dígitos para definir una nueva contraseña en PlanEFIcador:'
+          : 'Ingresa este código de 6 dígitos para completar tu registro en PlanEFIcador:'
       }</p>
       <div style="margin: 22px 0; text-align: center; background: #111214; color: #38BDF8; font-size: 32px; font-weight: 800; letter-spacing: 8px; padding: 18px 14px; border-radius: 14px;">
         ${rawCode}
@@ -537,7 +537,7 @@ export async function createAndSendEmailOtp(
     `
   );
 
-  const text = `${heading}\n\nTu código de 6 dígitos en Muvik es: ${rawCode}\nVence en 15 minutos.`;
+  const text = `${heading}\n\nTu código de 6 dígitos en PlanEFIcador es: ${rawCode}\nVence en 15 minutos.`;
 
   const delivery = await sendTransactionalEmail(env, {
     to: normalizedEmail,
@@ -628,15 +628,15 @@ export async function sendWelcomeEmailAsync(env: EmailEnv, to: string, name: str
   if (!isTransactionalEmailConfigured(env)) return;
   await sendTransactionalEmail(env, {
     to,
-    subject: '¡Bienvenido/a a Muvik!',
+    subject: '¡Bienvenido/a a PlanEFIcador!',
     html: buildEmailLayout(
       `¡Te damos la bienvenida, ${name}!`,
       `
-        <p style="margin-top: 0;">Tu cuenta docente en Muvik ya está activa y sincronizada en la nube.</p>
+        <p style="margin-top: 0;">Tu cuenta docente en PlanEFIcador ya está activa y sincronizada en la nube.</p>
         <p>Ya puedes crear planificaciones alineadas al currículum MINEDUC, generar rúbricas con escala chilena, armar tu planificación anual y compartir recursos con colegas.</p>
       `
     ),
-    text: `¡Bienvenido/a ${name} a Muvik! Tu cuenta ya está activa y sincronizada en la nube.`,
+    text: `¡Bienvenido/a ${name} a PlanEFIcador! Tu cuenta ya está activa y sincronizada en la nube.`,
   });
 }
 
@@ -648,7 +648,7 @@ export async function sendPaymentReceiptEmailAsync(
   const formatted = `$${Math.round(params.amountCLP).toLocaleString('es-CL')} CLP`;
   await sendTransactionalEmail(env, {
     to: params.to,
-    subject: `Plan ${params.tier.toUpperCase()} activado en Muvik`,
+    subject: `Plan ${params.tier.toUpperCase()} activado en PlanEFIcador`,
     html: buildEmailLayout(
       `¡Tu Plan ${params.tier.toUpperCase()} ya está activo!`,
       `
@@ -657,7 +657,7 @@ export async function sendPaymentReceiptEmailAsync(
         <p>Todas las funciones de tu plan ya se encuentran desbloqueadas en tu cuenta.</p>
       `
     ),
-    text: `Hola ${params.name}, tu Plan ${params.tier.toUpperCase()} (${params.billingLabel}) por ${formatted} ya está activo en Muvik.`,
+    text: `Hola ${params.name}, tu Plan ${params.tier.toUpperCase()} (${params.billingLabel}) por ${formatted} ya está activo en PlanEFIcador.`,
   });
 }
 
@@ -670,7 +670,7 @@ export async function sendSubscriptionReminderEmailAsync(
   const formattedDate = params.renewsAtIso.slice(0, 10);
   const expired = params.daysLeft <= 0;
   const subject = expired
-    ? `Tu Plan ${params.tier.toUpperCase()} venció en Muvik`
+    ? `Tu Plan ${params.tier.toUpperCase()} venció en PlanEFIcador`
     : `Tu Plan ${params.tier.toUpperCase()} vence en ${params.daysLeft} ${params.daysLeft === 1 ? 'día' : 'días'}`;
   const heading = expired
     ? `Tu Plan ${params.tier.toUpperCase()} pasó a Base Gratis`
@@ -1107,7 +1107,7 @@ export async function handlePublicCatalogRequest(
           authorId: String(row.author_id || ''),
           authorName: String(row.author_name || 'Docente'),
           authorHandle: String(row.author_handle || '@docente'),
-          authorInstitution: String(row.author_institution || 'Muvik'),
+          authorInstitution: String(row.author_institution || 'PlanEFIcador'),
           authorInitials: String(row.author_initials || 'PE'),
           authorColor: String(row.author_color || '#111214'),
           authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,
@@ -1149,7 +1149,7 @@ export async function handlePublicCatalogRequest(
       authorId: String(row.author_id || ''),
       authorName: String(row.author_name || 'Docente'),
       authorHandle: String(row.author_handle || '@docente'),
-      authorInstitution: String(row.author_institution || 'Muvik'),
+      authorInstitution: String(row.author_institution || 'PlanEFIcador'),
       authorInitials: String(row.author_initials || 'PE'),
       authorColor: String(row.author_color || '#111214'),
       authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,

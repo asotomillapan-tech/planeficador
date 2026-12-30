@@ -79,7 +79,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             <div className="flex items-center justify-between border-b border-[#F1F2F5] px-6 py-4">
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#111214] font-display text-[11px] font-bold text-[#38BDF8]">
-                  MV
+                  PE
                 </span>
                 <span className="font-mono text-xs text-[#6B7280] tabular-nums">
                   Paso {step + 1} de {TOTAL_STEPS}
@@ -110,7 +110,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <>
                       <div className="rounded-3xl bg-[#0057FF] p-5 text-white">
                         <h2 id="onboarding-title" className="font-display text-2xl font-bold">
-                          Bienvenido a Muvik
+                          Bienvenido a PlanEFIcador
                         </h2>
                         <p className="mt-1 text-sm text-white/85">
                           Elige cómo quieres comenzar:

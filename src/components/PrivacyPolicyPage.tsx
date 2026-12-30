@@ -33,7 +33,7 @@ const SECTIONS = [
   {
     num: '05',
     title: 'Suscripciones mensuales Beta y Packs de 3 meses',
-    text: 'Los pagos mensuales o packs especiales de 3 meses (Plus, Entrenador o Pro) mediante tarjeta o débito se procesan en plataformas certificadas como Mercado Pago, o por transferencia bancaria verificada. Muvik nunca almacena números de tarjeta ni códigos de seguridad.',
+    text: 'Los pagos mensuales o packs especiales de 3 meses (Plus, Entrenador o Pro) mediante tarjeta o débito se procesan en plataformas certificadas como Mercado Pago, o por transferencia bancaria verificada. PlanEFIcador nunca almacena números de tarjeta ni códigos de seguridad.',
   },
   {
     num: '06',
@@ -45,9 +45,9 @@ const SECTIONS = [
 export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onEnterApp }) => {
   useEffect(() => {
     applyPageSeo({
-      title: 'Política de Privacidad — Muvik (BETA)',
+      title: 'Política de Privacidad — PlanEFIcador (BETA)',
       description:
-        'Cómo protegemos tus planificaciones, fichas físicas/médicas, datos de estudiantes y portales privados de progreso en Muvik Chile.',
+        'Cómo protegemos tus planificaciones, fichas físicas/médicas, datos de estudiantes y portales privados de progreso en PlanEFIcador Chile.',
       canonicalPath: '/privacidad',
     });
   }, []);
@@ -90,7 +90,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onEnterApp
             Política de Privacidad
           </h1>
           <p className="mt-2 max-w-2xl text-sm sm:text-base text-white/85">
-            Compromiso claro sobre cómo Muvik resguarda tus planificaciones, datos escolares,
+            Compromiso claro sobre cómo PlanEFIcador resguarda tus planificaciones, datos escolares,
             fichas físicas/médicas de clientes o estudiantes y portales privados de progreso.
           </p>
         </motion.section>
@@ -114,7 +114,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onEnterApp
         </div>
 
         <footer className="border-t border-[#ECEEF2] pt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-[#6B7280]">
-          <span>Muvik (BETA) · Chile · Última actualización: diciembre 2026</span>
+          <span>PlanEFIcador (BETA) · Chile · Última actualización: diciembre 2026</span>
           <div className="flex items-center gap-4">
             <Link to={TERMS_ROUTE} className="font-medium text-[#111214] hover:underline">
               Términos de uso

@@ -3088,7 +3088,7 @@ export default function App() {
             <span
               data-testid="app-beta-badge"
               className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0] shrink-0"
-              title="Muvik Beta — Chile"
+              title="PlanEFIcador Beta — Chile"
             >
               BETA
             </span>

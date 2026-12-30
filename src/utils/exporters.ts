@@ -149,7 +149,7 @@ function drawBrandedHeroBanner(
   doc.setTextColor(...primaryText);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13.5);
-  const titleLines = doc.splitTextToSize(title || 'Documento Muvik', contentWidth - 14);
+  const titleLines = doc.splitTextToSize(title || 'Documento PlanEFIcador', contentWidth - 14);
   doc.text(titleLines.slice(0, 2), marginX + 6, 38.5);
 }
 
@@ -159,15 +159,15 @@ function drawDefaultMonogram(doc: jsPDF, x: number, y: number, darkBanner: boole
   doc.setTextColor(...(darkBanner ? PALETTE.ink : PALETTE.sky));
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  doc.text('MV', x + 5.5, y + 7, { align: 'center' });
+  doc.text('PE', x + 5.5, y + 7, { align: 'center' });
 }
 
 function drawPageFooters(doc: jsPDF, subtitle: string, branding?: InstitutionalBranding): void {
   const totalPages = doc.getNumberOfPages();
   const hasCustomInstitution = Boolean(branding?.institutionName?.trim());
   const brandLabel = hasCustomInstitution
-    ? `${branding!.institutionName!.trim()} · Muvik`
-    : 'Planificado en Muvik Beta · planeficador.cl';
+    ? `${branding!.institutionName!.trim()} · PlanEFIcador`
+    : 'Planificado en PlanEFIcador Beta · planeficador.cl';
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     const pageW = doc.internal.pageSize.getWidth();
@@ -195,7 +195,7 @@ async function downloadWorkbookAsXlsx(
 ): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Muvik';
+  workbook.creator = 'PlanEFIcador';
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet(sheetName, {
@@ -486,7 +486,7 @@ export async function exportRubricToPDF(
     marginX: 14,
     contentWidth: 182,
     title: rubric.title || 'Rúbrica de Evaluación',
-    kicker: 'Muvik · Instrumento de Evaluación MINEDUC',
+    kicker: 'PlanEFIcador · Instrumento de Evaluación MINEDUC',
     subtitle: `${rubric.level}  ·  ${rubric.oaCodes.join(', ') || 'OA flexible'}  ·  ${maxPoints} pts máx. (${rubric.exigenciaPct}% exigencia)`,
     branding,
   });
@@ -573,7 +573,7 @@ export async function exportAnnualPlanToPDF(
     marginX: 14,
     contentWidth: 182,
     title: `Planificación Anual y Carta Gantt ${year}`,
-    kicker: 'Muvik · Distribución Semestral y Unidades MINEDUC',
+    kicker: 'PlanEFIcador · Distribución Semestral y Unidades MINEDUC',
     subtitle: `${units.length} unidades planificadas  ·  ${plans.length} clases vinculables`,
     branding,
   });
@@ -840,7 +840,7 @@ export async function exportCourseGradesToPDF(
       marginX: 14,
       contentWidth: 182,
       title: `Lista Pública Seudonimizada · ${course.name}`,
-      kicker: 'Muvik · Listado Apto para Difusión (Ley 21.719 Chile)',
+      kicker: 'PlanEFIcador · Listado Apto para Difusión (Ley 21.719 Chile)',
       subtitle: `${course.level}  ·  ${course.institution}  ·  Promedio grupal: ${avg !== null ? avg.toFixed(1).replace('.', ',') : 'S/N'}`,
       branding,
     });

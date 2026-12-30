@@ -49,7 +49,7 @@ function buildPortalPayloadFromRow(row: Record<string, unknown>) {
     token: String(row.token),
     studentName: String(row.student_name || 'Estudiante'),
     courseName: String(row.course_name || 'Grupo'),
-    institutionName: String(row.institution || 'Muvik'),
+    institutionName: String(row.institution || 'PlanEFIcador'),
     institutionSubtitle:
       ownerIsPro && row.institution_subtitle ? String(row.institution_subtitle) : null,
     institutionAccentColor:
@@ -158,7 +158,7 @@ export async function handlePublicProgressPortalRoute(params: {
         requiresPin: true,
         portalMeta: {
           courseName: String(row.course_name || 'Grupo'),
-          institutionName: String(row.institution || 'Muvik'),
+          institutionName: String(row.institution || 'PlanEFIcador'),
           coachName: String(row.coach_name || 'Docente / Entrenador'),
           updatedAt: String(row.created_at),
         },

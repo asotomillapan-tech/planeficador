@@ -109,10 +109,10 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
           setIsFollowing(res.isFollowing);
         }
         applyPageSeo({
-          title: `${res.profile.name} (${res.profile.handle}) — Muvik`,
+          title: `${res.profile.name} (${res.profile.handle}) — PlanEFIcador`,
           description:
             res.profile.bio ||
-            `Perfil docente público de ${res.profile.name} en Muvik con ${res.publicPlans.length} planificaciones públicas.`,
+            `Perfil docente público de ${res.profile.name} en PlanEFIcador con ${res.publicPlans.length} planificaciones públicas.`,
           canonicalPath: publicProfilePath(res.profile.handle),
         });
       })
@@ -220,10 +220,10 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             className="flex items-center gap-2.5 whitespace-nowrap"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
-              MV
+              PE
             </span>
             <span className="font-display text-base font-bold tracking-tight text-[#111214]">
-              Muvik
+              PlanEFIcador
             </span>
           </Link>
 

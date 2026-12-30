@@ -157,7 +157,7 @@ export function buildMercadoPagoPreapprovalPayload(params: {
       ? ` (-${params.promoDiscountPercent}%)`
       : ' (Descuento Beta)';
   return {
-    reason: `Muvik ${planLabel} · ${cycleLabel}${discountSuffix}`,
+    reason: `PlanEFIcador ${planLabel} · ${cycleLabel}${discountSuffix}`,
     external_reference: params.externalReference,
     payer_email: params.payerEmail,
     auto_recurring: {

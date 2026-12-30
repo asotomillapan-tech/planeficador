@@ -54,10 +54,10 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
           if (!active) return;
           setSelectedItem(item);
           applyPageSeo({
-            title: `${item.plan.title} (${item.plan.level}) — Catálogo Muvik`,
+            title: `${item.plan.title} (${item.plan.level}) — Catálogo PlanEFIcador`,
             description:
               item.plan.objetivoClase ||
-              `Planificación pública de Educación Física para ${item.plan.level} compartida por ${item.authorName} en Muvik.`,
+              `Planificación pública de Educación Física para ${item.plan.level} compartida por ${item.authorName} en PlanEFIcador.`,
             canonicalPath: `/catalogo/${encodeURIComponent(item.id)}`,
             jsonLd: {
               '@context': 'https://schema.org',
@@ -83,14 +83,14 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
           if (!active) return;
           setItems(list);
           applyPageSeo({
-            title: 'Catálogo Público de Planificaciones de Educación Física — Muvik',
+            title: 'Catálogo Público de Planificaciones de Educación Física — PlanEFIcador',
             description:
               'Explora planificaciones públicas de Educación Física y Salud alineadas al currículum MINEDUC y sesiones deportivas compartidas por docentes chilenos.',
             canonicalPath: '/catalogo',
             jsonLd: {
               '@context': 'https://schema.org',
               '@type': 'CollectionPage',
-              name: 'Catálogo Público Muvik',
+              name: 'Catálogo Público PlanEFIcador',
               inLanguage: 'es-CL',
               description: 'Planificaciones públicas de Educación Física MINEDUC y entrenamiento.',
             },
@@ -126,10 +126,10 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#111214] text-[#38BDF8] font-display font-extrabold text-sm flex items-center justify-center">
-              MV
+              PE
             </div>
             <div>
-              <div className="font-display font-extrabold text-base leading-none">Muvik</div>
+              <div className="font-display font-extrabold text-base leading-none">PlanEFIcador</div>
               <div className="text-[11px] text-[#6B7280] font-medium">Catálogo público docente</div>
             </div>
           </Link>
@@ -247,7 +247,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                     className="px-5 py-2.5 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold hover:opacity-90 flex items-center gap-1.5"
                   >
                     <Copy className="w-4 h-4" />
-                    {isAuthenticated ? 'Clonar en mi biblioteca' : 'Usar en Muvik'}
+                    {isAuthenticated ? 'Clonar en mi biblioteca' : 'Usar en PlanEFIcador'}
                   </button>
                 </div>
               </div>

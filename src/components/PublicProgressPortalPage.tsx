@@ -209,7 +209,7 @@ export const PublicProgressPortalPage: React.FC<PublicProgressPortalPageProps> =
             className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-white hover:bg-[#24262C]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Ir a Muvik</span>
+            <span>Ir a PlanEFIcador</span>
           </button>
         </div>
       </div>
@@ -389,7 +389,7 @@ export const PublicProgressPortalPage: React.FC<PublicProgressPortalPageProps> =
           <section className="rounded-[26px] border border-[#E6E8EE] bg-white p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0]">
-                Muvik · BETA
+                PlanEFIcador · BETA
               </p>
               <p className="mt-0.5 font-display text-sm font-bold text-[#111214]">
                 ¿Eres profesor de Educación Física o entrenador?
@@ -417,7 +417,7 @@ export const PublicProgressPortalPage: React.FC<PublicProgressPortalPageProps> =
             onClick={onGoHome}
             className="font-semibold text-[#111214] hover:underline"
           >
-            Muvik (BETA)
+            PlanEFIcador (BETA)
           </button>
         </footer>
       </div>

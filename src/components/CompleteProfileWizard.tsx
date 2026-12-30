@@ -161,10 +161,10 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
-              MV
+              PE
             </span>
             <span className="font-display text-base sm:text-lg font-bold tracking-tight">
-              Muvik
+              PlanEFIcador
             </span>
             <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-[#6B7280]">
               BETA
@@ -207,7 +207,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               Paso 2 de 2 · Completa tu perfil (Opcional)
             </p>
             <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#111214]">
-              Hola {user.name.split(' ')[0]}, adapta Muvik a tu realidad
+              Hola {user.name.split(' ')[0]}, adapta PlanEFIcador a tu realidad
             </h1>
             <p className="text-sm leading-relaxed text-[#525866]">
               Todo lo que ves aquí es opcional y puedes modificarlo cuando quieras. Nos ayuda a ajustar tus accesos y mostrarte recomendaciones o beneficios acordes a cómo trabajas.
@@ -652,7 +652,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
                 <>
-                  <span>Guardar perfil y entrar a Muvik</span>
+                  <span>Guardar perfil y entrar a PlanEFIcador</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </>
               )}

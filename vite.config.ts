@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Muvik — Educación Física y Entrenamiento',
-          short_name: 'Muvik',
+          name: 'PlanEFIcador — Educación Física y Entrenamiento',
+          short_name: 'PlanEFIcador',
           description: 'Red profesional y planificador docente de Educación Física y entrenamiento deportivo basado en las Bases Curriculares MINEDUC.',
           theme_color: '#090B0F',
           background_color: '#ffffff',

@@ -89,8 +89,8 @@ export function buildHorizontalPlanPdfModel(
 ): HorizontalPlanPdfModel {
   const kicker =
     plan.context === 'academia'
-      ? 'Muvik · Academia / Entrenamiento Deportivo'
-      : 'Muvik · Planificación Escolar MINEDUC';
+      ? 'PlanEFIcador · Academia / Entrenamiento Deportivo'
+      : 'PlanEFIcador · Planificación Escolar MINEDUC';
 
   const institutionHeader = branding?.institutionName?.trim()
     ? `${branding.institutionName.trim()}${

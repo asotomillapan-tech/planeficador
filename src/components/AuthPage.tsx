@@ -412,9 +412,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <header className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between px-4 sm:px-8">
           <Link to={LANDING_ROUTE} className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
-              MV
+              PE
             </span>
-            <span className="font-display text-lg font-bold tracking-tight">Muvik</span>
+            <span className="font-display text-lg font-bold tracking-tight">PlanEFIcador</span>
           </Link>
           {onLogout && (
             <button
@@ -576,9 +576,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
-                    MV
+                    PE
                   </span>
-                  <span className="font-display text-xl font-bold tracking-tight">Muvik</span>
+                  <span className="font-display text-xl font-bold tracking-tight">PlanEFIcador</span>
                 </div>
                 <span className="font-mono text-[11px] font-bold tracking-wider uppercase text-white/80">
                   CHILE · ACCESO ABIERTO
@@ -821,7 +821,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
                     <>
-                      <span>Entrar a Muvik</span>
+                      <span>Entrar a PlanEFIcador</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </>
                   )}

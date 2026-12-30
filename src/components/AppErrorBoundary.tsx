@@ -24,7 +24,7 @@ export class AppErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('Muvik unexpected UI error:', error, info.componentStack);
+    console.error('PlanEFIcador unexpected UI error:', error, info.componentStack);
     reportClientError({
       source: 'error-boundary',
       message: error?.message || 'Unexpected React render error',

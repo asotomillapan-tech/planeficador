@@ -119,7 +119,7 @@ export async function buildPersonalDataExport(
   const userRow = userRes.rows[0] ?? null;
 
   return {
-    schemaVersion: 'muvik-export-v1',
+    schemaVersion: 'planeficador-export-v1',
     exportedAt: new Date().toISOString(),
     account: userRow
       ? {
