@@ -448,18 +448,26 @@ export async function sendTransactionalEmail(
     });
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
+      const errorMsg = `Resend HTTP ${res.status}: ${errBody.slice(0, 200)}`;
+      console.error('[resend] email delivery failed', {
+        status: res.status,
+        from,
+        error: errBody.slice(0, 200),
+      });
       return {
         sent: false,
         configured: true,
-        error: `Resend HTTP ${res.status}: ${errBody.slice(0, 200)}`,
+        error: errorMsg,
       };
     }
     return { sent: true, configured: true };
   } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : 'Error de red enviando correo';
+    console.error('[resend] email delivery exception', { from, error: errorMsg });
     return {
       sent: false,
       configured: true,
-      error: err instanceof Error ? err.message : 'Error de red enviando correo',
+      error: errorMsg,
     };
   }
 }
