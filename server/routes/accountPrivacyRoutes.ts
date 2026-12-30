@@ -94,12 +94,12 @@ export async function buildPersonalDataExport(
       args: [userId],
     }),
     client.execute({
-      sql: `SELECT id, title, date, start_time, end_time, type, payload_json
-            FROM calendar_events WHERE user_id = ? ORDER BY date DESC`,
+      sql: `SELECT id, title, event_date, type, payload_json
+            FROM calendar_events WHERE user_id = ? ORDER BY event_date DESC`,
       args: [userId],
     }),
     client.execute({
-      sql: `SELECT id, title, level, semester, payload_json, updated_at
+      sql: `SELECT id, title, year, semester, payload_json, updated_at
             FROM annual_units WHERE user_id = ? ORDER BY updated_at DESC`,
       args: [userId],
     }),
@@ -119,7 +119,7 @@ export async function buildPersonalDataExport(
   const userRow = userRes.rows[0] ?? null;
 
   return {
-    schemaVersion: 'planeficador-export-v1',
+    schemaVersion: 'muvik-export-v1',
     exportedAt: new Date().toISOString(),
     account: userRow
       ? {
@@ -157,23 +157,30 @@ export async function buildPersonalDataExport(
       updatedAt: String(r.updated_at),
       data: safeParseJson<Record<string, unknown>>(r.payload_json, {}),
     })),
-    calendarEvents: eventsRes.rows.map((r) => ({
-      id: String(r.id),
-      title: String(r.title),
-      date: String(r.date),
-      startTime: String(r.start_time),
-      endTime: String(r.end_time),
-      type: String(r.type),
-      data: safeParseJson<Record<string, unknown>>(r.payload_json, {}),
-    })),
-    annualUnits: unitsRes.rows.map((r) => ({
-      id: String(r.id),
-      title: String(r.title),
-      level: String(r.level),
-      semester: String(r.semester),
-      updatedAt: String(r.updated_at),
-      data: safeParseJson<Record<string, unknown>>(r.payload_json, {}),
-    })),
+    calendarEvents: eventsRes.rows.map((r) => {
+      const data = safeParseJson<Record<string, unknown>>(r.payload_json, {});
+      return {
+        id: String(r.id),
+        title: String(r.title),
+        date: String(r.event_date ?? data.date ?? ''),
+        startTime: String(data.startTime ?? ''),
+        endTime: String(data.endTime ?? ''),
+        type: String(r.type),
+        data,
+      };
+    }),
+    annualUnits: unitsRes.rows.map((r) => {
+      const data = safeParseJson<Record<string, unknown>>(r.payload_json, {});
+      return {
+        id: String(r.id),
+        title: String(r.title),
+        year: Number(r.year ?? data.year ?? 0),
+        level: String(data.level ?? ''),
+        semester: String(r.semester),
+        updatedAt: String(r.updated_at),
+        data,
+      };
+    }),
     progressShareLinks: linksRes.rows.map((r) => ({
       tokenPrefix: `${String(r.token).slice(0, 8)}…`,
       studentName: String(r.student_name),

@@ -53,7 +53,7 @@ test('buildHorizontalPlanPdfModel defines landscape A4 and exact 5 columns in re
     institutionName: 'Colegio Modelo Temuco',
     institutionSubtitle: 'Depto. Educación Física',
     institutionLogoUrl: null,
-    institutionAccentColor: '#E8EE63',
+    institutionAccentColor: '#0057FF',
   });
 
   assert.equal(model.orientation, 'landscape');

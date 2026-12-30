@@ -431,7 +431,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 type="button"
                 data-testid="open-roster-import-btn"
                 onClick={() => setShowImportModal(true)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#E8EE63] px-3.5 py-2 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#0057FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 Importar Excel/CSV
@@ -1183,7 +1183,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           {/* TAB 2: AUTOMATIC EVALUATION INDICATORS (PLUS & PRO) */}
           {innerTab === 'indicators' && !caps.canUseCoursesAndGrades && (
             <div className="rounded-[26px] border border-[#E5E7EB] bg-[#FAFBFD] p-8 text-center space-y-3">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
                 <Crown className="h-5 w-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-[#111214]">
@@ -1196,7 +1196,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPricing}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:opacity-90"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#38BDF8] hover:opacity-90"
                 >
                   Ver planes Plus y PRO
                 </button>
@@ -1309,7 +1309,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                           : bucket.key === 'logrado'
                           ? 'bg-[#7CD4FA]'
                           : bucket.key === 'desarrollo'
-                          ? 'bg-[#E8EE63]'
+                          ? 'bg-[#0057FF]'
                           : 'bg-[#F26666]';
                       return (
                         <div key={bucket.key} className="space-y-1">
@@ -1380,7 +1380,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     <h3 className="font-display text-sm font-bold">
                       Comparativa global de {isCoachMode ? 'planteles' : 'cursos'} (PRO)
                     </h3>
-                    <span className="font-mono text-[11px] text-[#E8EE63]">
+                    <span className="font-mono text-[11px] text-[#38BDF8]">
                       {crossBenchmarks.length} grupos
                     </span>
                   </div>
@@ -1396,7 +1396,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                           {b.courseName}
                         </p>
                         <div className="mt-2 flex items-baseline justify-between font-mono text-xs tabular-nums">
-                          <span className="text-[#E8EE63] font-bold">
+                          <span className="text-[#38BDF8] font-bold">
                             {b.average !== null ? formatChileanGrade(b.average) : 'S/N'}
                           </span>
                           <span className="text-white/70">
@@ -1420,7 +1420,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           {/* TAB 3: COURSE SCHEDULE */}
           {innerTab === 'schedule' && !caps.canUseCoursesAndGrades && (
             <div className="rounded-[26px] border border-[#E5E7EB] bg-[#FAFBFD] p-8 text-center space-y-3">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
                 <Crown className="h-5 w-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-[#111214]">
@@ -1433,7 +1433,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPricing}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:opacity-90"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#38BDF8] hover:opacity-90"
                 >
                   Ver planes Plus y PRO
                 </button>
@@ -1540,7 +1540,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           {/* TAB 4: EXAMS & CALENDAR REMINDERS */}
           {innerTab === 'exams' && !caps.canUseCoursesAndGrades && (
             <div className="rounded-[26px] border border-[#E5E7EB] bg-[#FAFBFD] p-8 text-center space-y-3">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
                 <Crown className="h-5 w-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-[#111214]">
@@ -1553,7 +1553,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPricing}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#E8EE63] hover:opacity-90"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#38BDF8] hover:opacity-90"
                 >
                   Ver planes Plus y PRO
                 </button>
@@ -1786,7 +1786,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     });
                     notify('Lista pública seudonimizada PDF descargada.');
                   }}
-                  className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#111214] px-3.5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+                  className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#111214] px-3.5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   Descargar PDF Público

@@ -33,9 +33,9 @@ export const UpgradeGate: React.FC<UpgradeGateProps> = ({
         <span
           className={`flex h-11 w-11 items-center justify-center rounded-2xl ${
             isPro
-              ? 'bg-[#111214] text-[#E8EE63]'
+              ? 'bg-[#111214] text-[#38BDF8]'
               : isCoach
-              ? 'bg-[#E8EE63] text-[#111214]'
+              ? 'bg-[#0057FF] text-white'
               : 'bg-[#9884F4] text-white'
           }`}
         >
@@ -78,7 +78,7 @@ export const UpgradeGate: React.FC<UpgradeGateProps> = ({
           <button
             type="button"
             onClick={onOpenAdminPanel}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#E8EE63] px-5 py-2.5 text-xs font-bold text-[#111214] hover:bg-[#E1E853]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#0057FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0046D1]"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             <span>Panel Admin y Keys</span>

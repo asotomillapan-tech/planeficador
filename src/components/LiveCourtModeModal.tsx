@@ -222,7 +222,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
       {/* Top Bar */}
       <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-white/10 bg-[#0D0F12]/95 px-4 py-3.5 sm:px-6 backdrop-blur-md">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[11px] font-mono text-[#E8EE63]">
+          <div className="flex items-center gap-2 text-[11px] font-mono text-[#38BDF8]">
             <span>MODO CLASE EN CANCHA</span>
             <span aria-hidden="true">·</span>
             <span className="text-white/70">{plan.level}</span>
@@ -254,7 +254,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
             }`}
           >
             {soundEnabled ? (
-              <Volume2 className="h-4 w-4 text-[#E8EE63]" aria-hidden="true" />
+              <Volume2 className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
             ) : (
               <VolumeX className="h-4 w-4" aria-hidden="true" />
             )}
@@ -264,7 +264,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white text-[#0D0F12] px-4 text-xs font-bold hover:bg-[#E8EE63] transition-colors whitespace-nowrap"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white text-[#0D0F12] px-4 text-xs font-bold hover:bg-[#0057FF] hover:text-white transition-colors whitespace-nowrap"
           >
             <X className="h-4 w-4" aria-hidden="true" />
             <span>Salir</span>
@@ -287,7 +287,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   onClick={() => selectBlock(idx)}
                   className={`rounded-xl px-3 py-2.5 text-left transition-colors ${
                     active
-                      ? 'bg-[#E8EE63] text-[#0D0F12]'
+                      ? 'bg-[#0057FF] text-white'
                       : 'text-white/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -296,7 +296,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   </p>
                   <p
                     className={`font-mono text-xs font-semibold tabular-nums ${
-                      active ? 'text-[#0D0F12]/80' : 'text-white/50'
+                      active ? 'text-white/80' : 'text-white/50'
                     }`}
                   >
                     {b.minutes} min
@@ -309,7 +309,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
           {/* Master Clock Card */}
           <div className="rounded-[28px] border border-white/10 bg-[#15181E] p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#E8EE63]">{activeBlock.label}</span>
+              <span className="text-xs font-semibold text-[#38BDF8]">{activeBlock.label}</span>
               <span className="font-mono text-xs text-white/60 tabular-nums">
                 Bloque {activeBlockIdx + 1} de {blocks.length} · {blockProgressPct}% transcurrido
               </span>
@@ -322,7 +322,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   blockSecondsLeft === 0
                     ? 'text-[#F26666]'
                     : blockSecondsLeft <= 60
-                    ? 'text-[#E8EE63]'
+                    ? 'text-[#38BDF8]'
                     : 'text-white'
                 }`}
               >
@@ -336,7 +336,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                     if (!blockRunning && soundEnabled) playWhistleTone('short');
                     setBlockRunning((r) => !r);
                   }}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#E8EE63] px-6 py-3 text-sm font-bold text-[#0D0F12] hover:bg-[#dce34f] transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#0057FF] px-6 py-3 text-sm font-bold text-white hover:bg-[#0046D1] transition-colors whitespace-nowrap"
                 >
                   {blockRunning ? (
                     <>
@@ -388,7 +388,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
 
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full rounded-full bg-[#E8EE63] transition-all duration-300"
+                className="h-full rounded-full bg-[#0057FF] transition-all duration-300"
                 style={{ width: `${blockProgressPct}%` }}
               />
             </div>
@@ -465,7 +465,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                 <span
                   className={`rounded-full px-3 py-1 font-mono text-xs font-bold ${
                     intervalPhase === 'work'
-                      ? 'bg-[#E8EE63] text-[#0D0F12]'
+                      ? 'bg-[#0057FF] text-white'
                       : 'bg-[#7CD4FA] text-[#0D0F12]'
                   }`}
                 >
@@ -499,7 +499,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                 <p
                   data-testid="court-interval-clock"
                   className={`mt-1 font-mono text-6xl font-bold tabular-nums ${
-                    intervalPhase === 'work' ? 'text-[#E8EE63]' : 'text-[#7CD4FA]'
+                    intervalPhase === 'work' ? 'text-[#38BDF8]' : 'text-[#7CD4FA]'
                   }`}
                 >
                   {formatClockMMSS(intervalSecondsLeft)}
@@ -511,7 +511,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                       if (!intervalRunning && soundEnabled) playWhistleTone('short');
                       setIntervalRunning((v) => !v);
                     }}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#0D0F12] hover:bg-[#E8EE63] whitespace-nowrap"
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#0D0F12] hover:bg-[#0057FF] hover:text-white transition-colors whitespace-nowrap"
                   >
                     {intervalRunning ? (
                       <>
@@ -617,7 +617,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                 <>
                   <div className="flex items-center justify-between text-xs font-mono tabular-nums text-white/75">
                     <span>
-                      Presentes: <strong className="text-[#E8EE63]">{presentIds.length}</strong> /{' '}
+                      Presentes: <strong className="text-[#38BDF8]">{presentIds.length}</strong> /{' '}
                       {selectedCourse.students.length}
                     </span>
                     <button
@@ -646,7 +646,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold">{st.name}</p>
                             {st.notes && (
-                              <p className="truncate text-[10px] text-[#E8EE63]/85">{st.notes}</p>
+                              <p className="truncate text-[10px] text-[#38BDF8]/85">{st.notes}</p>
                             )}
                           </div>
                           <span
@@ -667,7 +667,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveAttendance}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#E8EE63] px-5 py-2.5 text-xs font-bold text-[#0D0F12] hover:bg-[#dce34f] transition-colors"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0057FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0046D1] transition-colors"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     Guardar asistencia de hoy

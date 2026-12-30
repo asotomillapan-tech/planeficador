@@ -413,7 +413,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                       onStartNewPlan();
                     }
                   }}
-                  className="mt-3.5 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                  className="mt-3.5 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
                 >
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Clonar en mi biblioteca</span>
@@ -805,12 +805,12 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 onClick={() => onLaunchLiveCourtMode(plan)}
                                 title="Ejecutar en Modo Clase en Cancha (PRO)"
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1.5 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#0057FF] px-3 py-1.5 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
                               >
                                 <Timer className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>En Cancha</span>
                                 {!canUseLiveCourtMode && (
-                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#E8EE63]">
+                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#38BDF8]">
                                     PRO
                                   </span>
                                 )}
@@ -858,12 +858,12 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 onClick={() => onLaunchLiveCourtMode(plan)}
                                 title="Ejecutar en Modo Clase en Cancha (PRO)"
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1.5 text-xs font-bold text-[#111214] hover:brightness-95 whitespace-nowrap"
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#0057FF] px-3 py-1.5 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
                               >
                                 <Timer className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>En Cancha</span>
                                 {!canUseLiveCourtMode && (
-                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#E8EE63]">
+                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#38BDF8]">
                                     PRO
                                   </span>
                                 )}

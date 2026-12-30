@@ -125,7 +125,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
         {/* Option 1: Upload File + Template */}
         <div className="rounded-2xl border border-dashed border-[#D1D5DB] bg-[#FAFBFD] p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
               {loadingFile ? (
                 <Loader2 className="h-4.5 w-4.5 animate-spin" aria-hidden="true" />
               ) : (
@@ -249,7 +249,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
             data-testid="confirm-import-roster-btn"
             disabled={activeStudents.length === 0}
             onClick={handleConfirmImport}
-            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-40 whitespace-nowrap"
           >
             Importar {activeStudents.length > 0 ? `${activeStudents.length} estudiantes` : ''}
           </button>

@@ -193,7 +193,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
               onClick={() => setSection(tab.id)}
               className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-[#111214] text-[#E8EE63]'
+                  ? 'bg-[#111214] text-[#38BDF8]'
                   : 'text-[#525866] hover:text-[#111214]'
               }`}
             >
@@ -326,7 +326,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                             <button
                               type="button"
                               onClick={() => handleMarkPaidToday(student)}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
                             >
                               <Check className="h-3 w-3" aria-hidden="true" />
                               <span>Registrar pago</span>
@@ -649,7 +649,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                   <button
                     type="button"
                     onClick={onOpenPricing}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#E8EE63]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#38BDF8]"
                   >
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
                     <span>Alertas sobrecarga en PRO</span>
@@ -711,7 +711,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
               <button
                 type="submit"
                 data-testid="add-rpe-session-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Guardar sesión sRPE</span>

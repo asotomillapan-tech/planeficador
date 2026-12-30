@@ -164,6 +164,7 @@ export async function completeUserProfile(params: {
 
 export async function completeAdminFirstSetup(params: {
   email: string;
+  setupToken: string;
   newPassword: string;
   confirmPassword: string;
 }): Promise<{ token: string; user: AuthUser }> {
@@ -251,6 +252,21 @@ export async function deleteMyAccount(password: string): Promise<{ ok: boolean }
   return data;
 }
 
+export async function loginWithGoogleCredential(params: {
+  credential: string;
+  referralCode?: string;
+}): Promise<{ token: string; user: AuthUser; isNewUser?: boolean }> {
+  const res = await fetch('/api/auth/google', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(params),
+  });
+  const data = await parseJsonResponse<{ token: string; user: AuthUser; isNewUser?: boolean }>(res);
+  setSessionToken(data.token);
+  return data;
+}
+
 export async function logoutSession(): Promise<void> {
   try {
     await fetch('/api/auth/logout', {
@@ -258,6 +274,8 @@ export async function logoutSession(): Promise<void> {
       headers: getAuthHeaders(),
       credentials: 'include',
     });
+  } catch {
+    // Ignore network errors when logging out offline so local state cleanup still runs
   } finally {
     setSessionToken(null);
   }

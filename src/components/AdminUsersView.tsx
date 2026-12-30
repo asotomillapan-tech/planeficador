@@ -361,11 +361,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       {/* Dark Admin Header */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-[28px] bg-[#111214] p-6 text-white">
         <div className="flex items-center gap-3.5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E8EE63] text-[#111214]">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0057FF] text-white">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <p className="font-mono text-[11px] font-semibold text-[#E8EE63]">
+            <p className="font-mono text-[11px] font-semibold text-[#38BDF8]">
               Panel administrador · Cuentas, pagos y keys
             </p>
             <h2 className="font-display text-xl font-bold">
@@ -376,7 +376,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
         <div className="flex items-center gap-2.5">
           <span className="inline-flex items-center gap-1.5 font-mono text-xs text-white/80">
-            <Database className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+            <Database className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
             <span>{storageEngine === 'turso' ? 'Turso Cloud' : 'SQLite local'}</span>
           </span>
           <button
@@ -410,7 +410,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('payments')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'payments'
-              ? 'bg-[#111214] text-[#E8EE63]'
+              ? 'bg-[#111214] text-[#38BDF8]'
               : 'text-[#525866] hover:text-[#111214]'
           }`}
         >
@@ -426,7 +426,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('keys')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'keys'
-              ? 'bg-[#111214] text-[#E8EE63]'
+              ? 'bg-[#111214] text-[#38BDF8]'
               : 'text-[#525866] hover:text-[#111214]'
           }`}
         >
@@ -439,7 +439,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('feedback')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'feedback'
-              ? 'bg-[#111214] text-[#E8EE63]'
+              ? 'bg-[#111214] text-[#38BDF8]'
               : 'text-[#525866] hover:text-[#111214]'
           }`}
         >
@@ -458,7 +458,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('metrics')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'metrics'
-              ? 'bg-[#111214] text-[#E8EE63]'
+              ? 'bg-[#111214] text-[#38BDF8]'
               : 'text-[#525866] hover:text-[#111214]'
           }`}
         >
@@ -785,7 +785,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                   type="button"
                                   disabled={busyPaymentId === order.id}
                                   onClick={() => void handleResolvePayment(order.id, 'approve')}
-                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-50 whitespace-nowrap"
+                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-50 whitespace-nowrap"
                                 >
                                   <Check className="h-3 w-3" aria-hidden="true" />
                                   <span>Aprobar {order.billingMonths === 3 ? '3 meses' : '1 mes'}</span>
@@ -832,7 +832,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   Solo el administrador puede crear códigos de activación directa o descuento para Plus ($2.990), Entrenador ($3.490) y Pro ($5.490).
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#5C5E12]">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#003EB8]">
                 <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                 Exclusivo Admin
               </span>
@@ -862,7 +862,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       onClick={() => setKind('discount')}
                       className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
                         kind === 'discount'
-                          ? 'bg-[#111214] text-[#E8EE63]'
+                          ? 'bg-[#111214] text-[#38BDF8]'
                           : 'text-[#6B7280] hover:text-[#111214]'
                       }`}
                     >
@@ -893,7 +893,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       onClick={() => setTargetTier('coach')}
                       className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
                         targetTier === 'coach'
-                          ? 'bg-[#E8EE63] text-[#111214]'
+                          ? 'bg-[#0057FF] text-white'
                           : 'text-[#6B7280] hover:text-[#111214]'
                       }`}
                     >
@@ -904,7 +904,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       onClick={() => setTargetTier('pro')}
                       className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
                         targetTier === 'pro'
-                          ? 'bg-[#111214] text-[#E8EE63]'
+                          ? 'bg-[#111214] text-[#38BDF8]'
                           : 'text-[#6B7280] hover:text-[#111214]'
                       }`}
                     >
@@ -994,7 +994,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             onClick={() => setDurationMonths(preset.value)}
                             className={`rounded-lg px-2 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
                               durationMonths === preset.value
-                                ? 'bg-[#111214] text-[#E8EE63]'
+                                ? 'bg-[#111214] text-[#38BDF8]'
                                 : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
                             }`}
                           >
@@ -1089,7 +1089,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   type="submit"
                   disabled={creatingKey}
                   data-testid="admin-generate-key-btn"
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] disabled:opacity-60"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-60"
                 >
                   {creatingKey ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1102,9 +1102,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             </form>
 
             {lastCreatedKey && (
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F9FBD8] border border-[#E8EE63] px-4 py-3.5">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#E8F0FF] border border-[#0057FF] px-4 py-3.5">
                 <div className="space-y-0.5">
-                  <p className="text-[11px] font-semibold text-[#5C5E12]">
+                  <p className="text-[11px] font-semibold text-[#003EB8]">
                     Key generada y guardada:
                     {lastCreatedKey.kind === 'activate_plan'
                       ? ` Plan ${lastCreatedKey.targetTier.toUpperCase()} · ${formatPromoDurationLabel(lastCreatedKey.durationMonths)}`
@@ -1124,7 +1124,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 >
                   {copiedCode === lastCreatedKey.code ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+                      <Check className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
                       <span>Copiada</span>
                     </>
                   ) : (
@@ -1407,7 +1407,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           {isBusy ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                           ) : (
-                            <Check className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+                            <Check className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
                           )}
                           <span>Guardar respuesta</span>
                         </button>

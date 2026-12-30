@@ -51,7 +51,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
     >
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl space-y-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8EE63] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#111214]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0057FF] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-white">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Prueba interactiva sin registro
           </span>
@@ -104,7 +104,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   onClick={() => setRainOnly((v) => !v)}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     rainOnly
-                      ? 'bg-[#111214] text-[#E8EE63]'
+                      ? 'bg-[#111214] text-[#38BDF8]'
                       : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
                   }`}
                 >
@@ -116,7 +116,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   onClick={() => setNoEquipOnly((v) => !v)}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     noEquipOnly
-                      ? 'bg-[#111214] text-[#E8EE63]'
+                      ? 'bg-[#111214] text-[#38BDF8]'
                       : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
                   }`}
                 >
@@ -157,7 +157,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   >
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-full bg-[#111214] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#E8EE63]">
+                        <span className="rounded-full bg-[#111214] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#38BDF8]">
                           {item.block} · {item.durationMin} min
                         </span>
                         <span className="font-mono text-[10px] text-[#6B7280]">
@@ -187,7 +187,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
               <button
                 type="button"
                 onClick={() => onEnterApp({ authMode: 'register' })}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
               >
                 <span>Usar Banco de Juegos gratis</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -230,7 +230,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums">
-                  <span className="rounded-lg bg-[#E8EE63] px-2.5 py-1 text-[#111214]">
+                  <span className="rounded-lg bg-[#0057FF] px-2.5 py-1 text-white">
                     Inicio {activeTemplate.inicioMinutes}m
                   </span>
                   <span className="rounded-lg bg-[#111214] px-2.5 py-1 text-white">
@@ -292,7 +292,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
               <button
                 type="button"
                 onClick={() => onEnterApp({ authMode: 'register' })}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
               >
                 <span>Clonar y editar esta clase</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -328,7 +328,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
               <button
                 type="button"
                 onClick={() => onEnterApp({ authMode: 'register' })}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
               >
                 <span>Crear mi primer portal</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -339,7 +339,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
               <div className="rounded-[28px] border border-[#E6E8EE] bg-[#FAFBFD] p-5 space-y-4">
                 <div className="rounded-2xl bg-[#111214] p-4 text-white flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#E8EE63]">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#38BDF8]">
                       Academia Atletismo Temuco · Portal Privado
                     </p>
                     <p className="mt-0.5 font-display text-lg font-bold">

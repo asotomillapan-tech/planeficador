@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
@@ -20,19 +20,21 @@ import {
 import type { AuthBootstrapStatus, AuthUser } from '../types';
 import {
   ADMIN_EMAIL,
-  ALLOWED_REGISTRATION_DOMAINS_LABEL,
-  isAllowedRegistrationEmail,
   isUfroInstitutionalEmail,
   isValidEmailFormat,
+  isValidSixDigitCode,
   normalizeReferralCode,
   validatePasswordRotation,
   validatePasswordStrength,
 } from '../utils/authValidation';
 import {
   completeAdminFirstSetup,
+  confirmPasswordReset,
   fetchBootstrapStatus,
   loginWithEmail,
+  loginWithGoogleCredential,
   registerWithUfroEmail,
+  requestPasswordResetCode,
   rotatePassword,
 } from '../services/authClient';
 import {
@@ -42,7 +44,27 @@ import {
   TERMS_ROUTE,
 } from '../utils/routingAndOnboarding';
 
-type AuthMode = 'login' | 'register' | 'admin_setup';
+type AuthMode = 'login' | 'register' | 'forgot_password' | 'admin_setup';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: { credential?: string }) => void;
+            auto_select?: boolean;
+          }) => void;
+          renderButton: (
+            element: HTMLElement,
+            options: Record<string, string | number>
+          ) => void;
+        };
+      };
+    };
+  }
+}
 
 interface AuthPageProps {
   initialMode: 'login' | 'register' | 'change_password';
@@ -69,6 +91,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  // Forgot password / OTP reset fields
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
+  const [resetCode, setResetCode] = useState('');
+
   // Optional referral code from invite link
   const [referralCode, setReferralCode] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -77,6 +103,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   });
 
   // Admin first-setup / password change fields
+  const [adminSetupToken, setAdminSetupToken] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -84,6 +111,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const referralRef = useRef(referralCode);
+  referralRef.current = referralCode;
 
   useEffect(() => {
     if (initialMode === 'register') setMode('register');
@@ -103,6 +134,81 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       active = false;
     };
   }, []);
+
+  // Load Google Identity Services button when GOOGLE_CLIENT_ID is configured on the server
+  useEffect(() => {
+    const clientId = bootstrap?.googleClientId;
+    if (!clientId || (mode !== 'login' && mode !== 'register')) return;
+    let cancelled = false;
+
+    const mountButton = () => {
+      if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (resp) => {
+          if (!resp.credential) return;
+          setError(null);
+          setInfoMessage(null);
+          setLoading(true);
+          try {
+            const { user } = await loginWithGoogleCredential({
+              credential: resp.credential,
+              referralCode: referralRef.current.trim()
+                ? normalizeReferralCode(referralRef.current)
+                : undefined,
+            });
+            onAuthSuccess(user);
+          } catch (err) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : 'No se pudo iniciar sesión con Google. Intenta nuevamente.'
+            );
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: mode === 'register' ? 'signup_with' : 'continue_with',
+        locale: 'es',
+        width: 340,
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      mountButton();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    if (existingScript) {
+      existingScript.addEventListener('load', mountButton);
+      return () => {
+        cancelled = true;
+        existingScript.removeEventListener('load', mountButton);
+      };
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = mountButton;
+    document.head.appendChild(script);
+    return () => {
+      cancelled = true;
+    };
+  }, [bootstrap?.googleClientId, mode, onAuthSuccess]);
 
   const isChangePasswordScreen =
     initialMode === 'change_password' || Boolean(currentUser?.mustChangePassword);
@@ -127,7 +233,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         setEmail(ADMIN_EMAIL);
         setMode('admin_setup');
         setInfoMessage(
-          'Tu cuenta administradora está lista para activar su contraseña personal por primera vez.'
+          'Tu cuenta administradora está lista para activar su contraseña personal usando el token de activación del servidor.'
         );
       } else {
         setError(typedErr.message || 'No se pudo iniciar sesión.');
@@ -150,12 +256,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
     if (!isValidEmailFormat(email)) {
       setError('Ingresa un correo electrónico válido.');
-      return;
-    }
-    if (!isAllowedRegistrationEmail(email)) {
-      setError(
-        `Por ahora el registro está habilitado solo para correos institucionales ${ALLOWED_REGISTRATION_DOMAINS_LABEL}.`
-      );
       return;
     }
     const passCheck = validatePasswordStrength(password);
@@ -185,10 +285,71 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMessage(null);
+    if (!isValidEmailFormat(email)) {
+      setError('Ingresa un correo electrónico válido.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await requestPasswordResetCode(email.trim());
+      setInfoMessage(res.message);
+      setResetStep('confirm');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'No pudimos enviar el código de recuperación.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMessage(null);
+    if (!isValidEmailFormat(email)) {
+      setError('Ingresa un correo electrónico válido.');
+      return;
+    }
+    if (!isValidSixDigitCode(resetCode)) {
+      setError('Ingresa el código numérico de 6 dígitos enviado a tu correo.');
+      return;
+    }
+    const validation = validatePasswordRotation({ newPassword, confirmPassword });
+    if (!validation.valid) {
+      setError(validation.reason || 'Revisa la nueva contraseña.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { user } = await confirmPasswordReset({
+        email: email.trim(),
+        code: resetCode.trim(),
+        newPassword,
+        confirmPassword,
+      });
+      onAuthSuccess(user);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'No pudimos restablecer tu contraseña.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleAdminSetupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    if (!adminSetupToken.trim()) {
+      setError('Ingresa el token ADMIN_SETUP_TOKEN configurado en el servidor.');
+      return;
+    }
     const validation = validatePasswordRotation({ newPassword, confirmPassword });
     if (!validation.valid) {
       setError(validation.reason || 'Revisa la contraseña ingresada.');
@@ -199,6 +360,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     try {
       const { user } = await completeAdminFirstSetup({
         email: ADMIN_EMAIL,
+        setupToken: adminSetupToken.trim(),
         newPassword,
         confirmPassword,
       });
@@ -249,10 +411,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       <div className="min-h-screen bg-[#F6F7F9] text-[#111214] flex flex-col">
         <header className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between px-4 sm:px-8">
           <Link to={LANDING_ROUTE} className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#E8EE63]">
-              PE
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
+              MV
             </span>
-            <span className="font-display text-lg font-bold tracking-tight">PlanEFIcador</span>
+            <span className="font-display text-lg font-bold tracking-tight">Muvik</span>
           </Link>
           {onLogout && (
             <button
@@ -272,7 +434,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             data-testid="force-password-change-card"
             className="w-full rounded-[32px] border border-[#ECEEF2] bg-white p-7 sm:p-8 shadow-[0_12px_40px_rgba(17,18,20,0.06)]"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E8EE63] text-[#111214]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0057FF] text-white">
               <KeyRound className="h-5 w-5" aria-hidden="true" />
             </div>
             <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">
@@ -409,33 +571,32 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       <main className="mx-auto flex flex-1 w-full max-w-[1060px] items-center px-4 py-6 sm:px-8 sm:py-10">
         <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
           {/* Left Editorial Summary Card */}
-          <section className="lg:col-span-5 flex flex-col justify-between rounded-[32px] bg-[#E8EE63] p-7 sm:p-9 text-[#111214]">
+          <section className="lg:col-span-5 flex flex-col justify-between rounded-[32px] bg-[#0057FF] p-7 sm:p-9 text-white">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#E8EE63]">
-                    PE
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
+                    MV
                   </span>
-                  <span className="font-display text-xl font-bold tracking-tight">PlanEFIcador</span>
+                  <span className="font-display text-xl font-bold tracking-tight">Muvik</span>
                 </div>
-                <span className="font-mono text-[11px] font-bold tracking-wider uppercase text-[#111214]/75">
-                  BETA CERRADA
+                <span className="font-mono text-[11px] font-bold tracking-wider uppercase text-white/80">
+                  CHILE · ACCESO ABIERTO
                 </span>
               </div>
 
               <h1 className="mt-7 font-display text-3xl sm:text-4xl font-bold leading-[1.08] tracking-tight">
                 Tus clases y entrenamientos en la nube.
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-[#111214]/80">
-                Estás accediendo a la versión <strong>BETA</strong> de PlanEFIcador: planificaciones MINEDUC, gestión de cursos o planteles y soporte offline en cancha.
+              <p className="mt-3 text-sm leading-relaxed text-white/85">
+                Planificaciones MINEDUC, gestión de cursos o planteles, comunidad de colegas y soporte offline en cancha.
               </p>
 
-              <ul className="mt-6 space-y-3 text-xs font-medium text-[#111214]/85">
+              <ul className="mt-6 space-y-3 text-xs font-medium text-white/90">
                 <li className="flex items-start gap-2.5">
                   <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Registro institucional directo para correos{' '}
-                    <strong className="font-mono">{ALLOWED_REGISTRATION_DOMAINS_LABEL}</strong>.
+                    Registro gratuito abierto a docentes, practicantes y entrenadores de todo Chile (con Google o correo).
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -455,11 +616,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
             {bootstrap?.adminNeedsSetup && (
               <div className="mt-8 rounded-2xl bg-[#111214] p-4 text-white">
-                <p className="font-mono text-[11px] font-semibold text-[#E8EE63]">
+                <p className="font-mono text-[11px] font-semibold text-[#38BDF8]">
                   PRIMER ACCESO ADMIN
                 </p>
                 <p className="mt-1 text-xs text-white/85">
-                  La cuenta administradora <span className="font-mono">{bootstrap.adminEmail}</span> aún no define su contraseña personal.
+                  La cuenta administradora aún no define su contraseña personal.
                 </p>
                 <button
                   type="button"
@@ -468,7 +629,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     setInfoMessage(null);
                     setMode('admin_setup');
                   }}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E8EE63] px-3.5 py-1.5 text-xs font-bold text-[#111214] hover:bg-[#DCE352]"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#0057FF] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#0046D1]"
                 >
                   <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Activar cuenta Admin</span>
@@ -521,7 +682,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   }}
                   className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
                     mode === 'admin_setup'
-                      ? 'bg-[#111214] text-[#E8EE63]'
+                      ? 'bg-[#111214] text-[#38BDF8]'
                       : 'text-[#525866] hover:text-[#111214]'
                   }`}
                 >
@@ -533,7 +694,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             {infoMessage && (
               <div
                 role="status"
-                className="mt-5 flex items-start gap-2 rounded-2xl bg-[#F9FBD8] px-4 py-3 text-xs font-medium text-[#5C5E12]"
+                className="mt-5 flex items-start gap-2 rounded-2xl bg-[#E8F0FF] px-4 py-3 text-xs font-medium text-[#003EB8]"
               >
                 <KeyRound className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{infoMessage}</span>
@@ -559,9 +720,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     Bienvenido de vuelta
                   </h2>
                   <p className="mt-1 text-xs text-[#6B7280]">
-                    Ingresa con tu correo registrado para sincronizar tus planificaciones y cursos.
+                    Ingresa con tu correo registrado o con Google para sincronizar tus planificaciones y cursos.
                   </p>
                 </div>
+
+                {bootstrap?.googleAuthEnabled && (
+                  <div className="space-y-3">
+                    <div ref={googleBtnRef} className="flex justify-center min-h-[44px]" />
+                    <div className="relative flex items-center py-1">
+                      <div className="flex-grow border-t border-[#E5E7EB]" />
+                      <span className="mx-3 shrink-0 text-[11px] font-medium text-[#8E929B]">
+                        o con tu correo
+                      </span>
+                      <div className="flex-grow border-t border-[#E5E7EB]" />
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label
@@ -579,7 +753,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="login-email"
                       type="email"
                       autoComplete="email"
-                      placeholder="tu.nombre@ufromail.cl o @ufrontera.cl"
+                      placeholder="profe@colegio.cl o tu correo personal"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -589,12 +763,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="login-password"
-                    className="mb-1.5 block text-xs font-semibold text-[#374151]"
-                  >
-                    Contraseña
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-semibold text-[#374151]"
+                    >
+                      Contraseña
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setInfoMessage(null);
+                        setResetStep('request');
+                        setResetCode('');
+                        setNewPassword('');
+                        setConfirmPassword('');
+                        setMode('forgot_password');
+                      }}
+                      className="text-[11px] font-semibold text-[#525866] hover:text-[#111214] underline-offset-2 hover:underline"
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </button>
+                  </div>
                   <div className="relative">
                     <Lock
                       className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E929B]"
@@ -630,7 +821,147 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
                     <>
-                      <span>Entrar a PlanEFIcador</span>
+                      <span>Entrar a Muvik</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {/* FORGOT / RESET PASSWORD FORM */}
+            {mode === 'forgot_password' && (
+              <form
+                onSubmit={
+                  resetStep === 'request' ? handleRequestPasswordReset : handleConfirmPasswordReset
+                }
+                className="mt-6 space-y-4"
+                data-testid="forgot-password-form"
+              >
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setError(null);
+                      setInfoMessage(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#525866] hover:text-[#111214]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Volver a iniciar sesión</span>
+                  </button>
+                  <h2 className="mt-2 font-display text-2xl font-bold text-[#111214]">
+                    Recupera tu contraseña
+                  </h2>
+                  <p className="mt-1 text-xs text-[#6B7280]">
+                    {resetStep === 'request'
+                      ? 'Te enviaremos un código de 6 dígitos a tu correo para crear una nueva contraseña.'
+                      : 'Ingresa el código de 6 dígitos que enviamos a tu correo y define tu nueva contraseña.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reset-email"
+                    className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                  >
+                    Correo electrónico
+                  </label>
+                  <div className="relative">
+                    <Mail
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E929B]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="reset-email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="profe@colegio.cl"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] py-3 pl-10 pr-4 text-sm text-[#111214] placeholder:text-[#9CA3AF] focus:border-[#111214] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {resetStep === 'confirm' && (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="reset-code"
+                        className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                      >
+                        Código de 6 dígitos
+                      </label>
+                      <input
+                        id="reset-code"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="123456"
+                        value={resetCode}
+                        onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        required
+                        className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 font-mono text-base tracking-[0.35em] text-center text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="reset-new-pass"
+                        className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                      >
+                        Nueva contraseña (mínimo 8 caracteres)
+                      </label>
+                      <input
+                        id="reset-new-pass"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        required
+                        minLength={8}
+                        className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="reset-confirm-pass"
+                        className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                      >
+                        Confirmar nueva contraseña
+                      </label>
+                      <input
+                        id="reset-confirm-pass"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        required
+                        minLength={8}
+                        className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="mt-2 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-6 py-3 text-sm font-semibold text-white hover:bg-black disabled:opacity-60 transition-colors"
+                >
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <>
+                      <span>
+                        {resetStep === 'request'
+                          ? 'Enviar código de recuperación'
+                          : 'Guardar nueva contraseña y entrar'}
+                      </span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </>
                   )}
@@ -647,16 +978,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               >
                 <div>
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-                    Paso 1 de 2 · Acceso Beta cerrada
+                    Paso 1 de 2 · Abierto a todo Chile
                   </p>
                   <h2 className="mt-1 font-display text-2xl font-bold text-[#111214]">
                     Crea tu cuenta gratuita
                   </h2>
                   <p className="mt-1 text-xs text-[#6B7280]">
-                    Registro directo para correos institucionales{' '}
-                    <strong className="font-mono text-[#111214]">{ALLOWED_REGISTRATION_DOMAINS_LABEL}</strong>. Luego podrás personalizar tu perfil.
+                    Disponible para docentes de Educación Física, estudiantes de pedagogía y entrenadores deportivos de todo Chile.
                   </p>
                 </div>
+
+                {bootstrap?.googleAuthEnabled && (
+                  <div className="space-y-3">
+                    <div ref={googleBtnRef} className="flex justify-center min-h-[44px]" />
+                    <div className="relative flex items-center py-1">
+                      <div className="flex-grow border-t border-[#E5E7EB]" />
+                      <span className="mx-3 shrink-0 text-[11px] font-medium text-[#8E929B]">
+                        o regístrate con correo
+                      </span>
+                      <div className="flex-grow border-t border-[#E5E7EB]" />
+                    </div>
+                  </div>
+                )}
 
                 {/* 1. Nombre completo */}
                 <div>
@@ -701,7 +1044,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="reg-email"
                       type="email"
                       autoComplete="email"
-                      placeholder="tu.nombre@ufromail.cl o @ufrontera.cl"
+                      placeholder="profe@colegio.cl o tu correo personal"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -712,7 +1055,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   {emailIsUfro && (
                     <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1A6B40]">
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Correo institucional UFRO válido</span>
+                      <span>Correo institucional UFRO detectado</span>
                     </p>
                   )}
                 </div>
@@ -855,16 +1198,32 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 data-testid="admin-setup-form"
               >
                 <div>
-                  <span className="inline-flex rounded-full bg-[#111214] px-3 py-1 font-mono text-[10px] font-bold text-[#E8EE63]">
+                  <span className="inline-flex rounded-full bg-[#111214] px-3 py-1 font-mono text-[10px] font-bold text-[#38BDF8]">
                     ACTIVACIÓN ÚNICA · ROL ADMIN
                   </span>
                   <h2 className="mt-2.5 font-display text-2xl font-bold text-[#111214]">
                     Configura tu clave de Administrador
                   </h2>
                   <p className="mt-1 text-xs text-[#6B7280]">
-                    Define la contraseña personal para{' '}
-                    <strong className="font-mono text-[#111214]">{ADMIN_EMAIL}</strong>. Una vez guardada, este formulario se bloqueará automáticamente.
+                    Requiere el secreto <strong className="font-mono text-[#111214]">ADMIN_SETUP_TOKEN</strong> configurado en el servidor. Una vez guardada, este formulario se bloqueará automáticamente.
                   </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-setup-token"
+                    className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                  >
+                    Token de activación del servidor
+                  </label>
+                  <input
+                    id="admin-setup-token"
+                    type="password"
+                    value={adminSetupToken}
+                    onChange={(e) => setAdminSetupToken(e.target.value)}
+                    required
+                    className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 font-mono text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                  />
                 </div>
 
                 <div>
@@ -908,7 +1267,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-6 py-3 text-sm font-semibold text-[#E8EE63] hover:bg-black disabled:opacity-60 transition-colors"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-6 py-3 text-sm font-semibold text-[#38BDF8] hover:bg-black disabled:opacity-60 transition-colors"
                 >
                   {loading ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

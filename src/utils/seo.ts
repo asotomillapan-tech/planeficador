@@ -33,7 +33,7 @@ export function applyPageSeo(options: PageSeoOptions): void {
   upsertMetaTag('name', 'description', options.description);
   upsertMetaTag('property', 'og:title', options.title);
   upsertMetaTag('property', 'og:description', options.description);
-  upsertMetaTag('property', 'og:site_name', 'PlanEFIcador');
+  upsertMetaTag('property', 'og:site_name', 'Muvik');
   upsertMetaTag('name', 'twitter:title', options.title);
   upsertMetaTag('name', 'twitter:description', options.description);
 

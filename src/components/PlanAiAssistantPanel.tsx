@@ -277,7 +277,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8EE63] text-[#111214]">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0057FF] text-white">
                 <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <h4 className="font-display text-xs font-bold text-[#111214]">
@@ -355,7 +355,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                 onClick={() => setLocalCategoryFilter(active ? 'all' : cat.category)}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                   active
-                    ? 'bg-[#111214] text-[#E8EE63]'
+                    ? 'bg-[#111214] text-[#38BDF8]'
                     : 'bg-[#F6F7F9] text-[#111214] hover:bg-[#ECEEF2]'
                 }`}
               >
@@ -409,7 +409,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                     type="button"
                     data-testid={`collab-apply-local-${sug.id}`}
                     onClick={() => handleApplyLocalSuggestion(sug)}
-                    className="shrink-0 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#E8EE63] hover:bg-[#24262C] transition-colors"
+                    className="shrink-0 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors"
                   >
                     Aplicar
                   </button>
@@ -526,14 +526,14 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
             <div className="rounded-xl bg-[#111214] p-3 text-white space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
-                  <Radio className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+                  <Radio className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
                   Pulso IA Rápido (PRO)
                 </span>
                 <button
                   type="button"
                   disabled={!geminiAuthorized || realtimeLoading || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
                   onClick={() => void triggerRealtimePulse()}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-2.5 py-1 text-[10px] font-bold text-[#111214] hover:bg-[#DFE64E] disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#0057FF] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#0046D1] disabled:opacity-40"
                 >
                   {realtimeLoading ? (
                     <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -554,11 +554,11 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                   {realtimeResult.liveTips.map((tip) => (
                     <div key={tip.id} className="rounded-lg bg-white/10 p-2.5 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold text-[#E8EE63]">{tip.fieldLabel}</span>
+                        <span className="text-[10px] font-bold text-[#38BDF8]">{tip.fieldLabel}</span>
                         <button
                           type="button"
                           onClick={() => applyRealtimeTip(tip)}
-                          className="rounded-full bg-[#E8EE63] px-2 py-0.5 text-[10px] font-bold text-[#111214]"
+                          className="rounded-full bg-[#0057FF] px-2 py-0.5 text-[10px] font-bold text-white"
                         >
                           Aplicar
                         </button>
@@ -606,7 +606,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
               data-testid="collab-gemini-correct-btn"
               disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
               onClick={() => void handleGeminiAction('correct')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#E8EE63] px-3 py-2 text-xs font-bold text-[#111214] hover:bg-[#DFE64E] disabled:bg-[#E5E7EB] disabled:text-[#9CA3AF] transition-colors"
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#0057FF] px-3 py-2 text-xs font-bold text-white hover:bg-[#0046D1] disabled:bg-[#E5E7EB] disabled:text-[#9CA3AF] transition-colors"
             >
               {geminiLoading === 'correct' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -755,7 +755,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                   <button
                     type="button"
                     onClick={applyAllCorrections}
-                    className="w-full rounded-full bg-[#111214] px-3 py-2 text-xs font-semibold text-[#E8EE63] hover:bg-[#24262C]"
+                    className="w-full rounded-full bg-[#111214] px-3 py-2 text-xs font-semibold text-[#38BDF8] hover:bg-[#24262C]"
                   >
                     Aplicar corrección completa a la sala
                   </button>

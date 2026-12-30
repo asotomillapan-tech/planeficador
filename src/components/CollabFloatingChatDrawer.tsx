@@ -392,7 +392,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
           aria-label="Abrir chat del equipo colaborativo"
           className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-40 inline-flex min-h-[46px] items-center gap-2.5 rounded-full bg-[#111214] pl-4 pr-4 py-2.5 text-xs font-semibold text-white shadow-[0_14px_34px_-8px_rgba(17,18,20,0.45)] hover:bg-[#24262C] transition-all"
         >
-          <MessageSquare className="h-4 w-4 text-[#E8EE63] shrink-0" aria-hidden="true" />
+          <MessageSquare className="h-4 w-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
           <span className="whitespace-nowrap">Chat equipo</span>
           {remotePeers.length > 0 && (
             <span className="hidden sm:inline-flex -space-x-1.5">
@@ -412,7 +412,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
           {unreadCount > 0 ? (
             <span
               data-testid="collab-floating-chat-unread"
-              className="rounded-full bg-[#E8EE63] px-2 py-0.5 font-mono text-[10px] font-bold text-[#111214] tabular-nums"
+              className="rounded-full bg-[#0057FF] px-2 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums"
             >
               +{unreadCount}
             </span>
@@ -577,7 +577,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                       {count !== null && count > 0 && (
                         <span
                           className={`font-mono text-[9px] tabular-nums ${
-                            active ? 'text-[#E8EE63]' : 'text-[#111214]'
+                            active ? 'text-[#38BDF8]' : 'text-[#111214]'
                           }`}
                         >
                           {count}
@@ -610,15 +610,15 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
             <>
               {/* Pinned Agreements Banner */}
               {pinnedMessages.length > 0 && chatFilter !== 'pinned' && (
-                <div className="border-b border-[#E6E8EE] bg-[#F9FBD8] px-4 py-2 flex items-start justify-between gap-2 shrink-0">
+                <div className="border-b border-[#E6E8EE] bg-[#E8F0FF] px-4 py-2 flex items-start justify-between gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setChatFilter('pinned')}
                     className="flex items-start gap-2 text-left min-w-0 group"
                   >
-                    <Pin className="h-3.5 w-3.5 mt-0.5 text-[#5C5E12] shrink-0" aria-hidden="true" />
+                    <Pin className="h-3.5 w-3.5 mt-0.5 text-[#003EB8] shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-[#5C5E12]">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-[#003EB8]">
                         Acuerdo fijado ({pinnedMessages.length})
                       </p>
                       <p className="text-xs font-medium text-[#111214] truncate group-hover:underline">
@@ -689,13 +689,13 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                               isMine
                                 ? 'bg-[#111214] text-white'
                                 : 'bg-white text-[#111214] border border-[#ECEEF2]'
-                            } ${msg.isPinned ? 'ring-2 ring-[#E8EE63]' : ''}`}
+                            } ${msg.isPinned ? 'ring-2 ring-[#0057FF]' : ''}`}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span
                                   className={`text-[10px] font-bold ${
-                                    isMine ? 'text-[#E8EE63]' : 'text-[#525866]'
+                                    isMine ? 'text-[#38BDF8]' : 'text-[#525866]'
                                   }`}
                                 >
                                   {isMine ? 'Tú' : getDisplayFirstName(msg.senderName)}
@@ -712,8 +712,8 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                                     }
                                     className={`rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${
                                       isMine
-                                        ? 'bg-white/15 text-[#E8EE63] hover:bg-white/25'
-                                        : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#E8EE63]'
+                                        ? 'bg-white/15 text-[#38BDF8] hover:bg-white/25'
+                                        : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#0057FF] hover:text-white'
                                     }`}
                                   >
                                     #{msg.sectionTag}
@@ -722,7 +722,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                                 {msg.isPinned && (
                                   <Pin
                                     className={`h-3 w-3 shrink-0 ${
-                                      isMine ? 'text-[#E8EE63]' : 'text-[#5C5E12]'
+                                      isMine ? 'text-[#38BDF8]' : 'text-[#003EB8]'
                                     }`}
                                     aria-label="Acuerdo fijado"
                                   />
@@ -741,7 +741,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                               <div
                                 className={`mb-1.5 rounded-xl border-l-2 px-2.5 py-1 text-[11px] ${
                                   isMine
-                                    ? 'border-[#E8EE63] bg-white/10 text-white/80'
+                                    ? 'border-[#0057FF] bg-white/10 text-white/80'
                                     : 'border-[#111214] bg-[#F6F7F9] text-[#525866]'
                                 }`}
                               >
@@ -774,7 +774,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                                       }
                                       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                                         reacted
-                                          ? 'bg-[#E8EE63] text-[#111214]'
+                                          ? 'bg-[#0057FF] text-white'
                                           : isMine
                                           ? 'bg-white/15 text-white hover:bg-white/25'
                                           : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
@@ -815,7 +815,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                                   onClick={() => onTogglePinMessage(room.id, msg.id)}
                                   className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
                                     msg.isPinned
-                                      ? 'bg-[#F9FBD8] text-[#5C5E12]'
+                                      ? 'bg-[#E8F0FF] text-[#003EB8]'
                                       : 'text-[#6B7280] hover:bg-white hover:text-[#111214]'
                                   }`}
                                 >
@@ -891,7 +891,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                       onClick={() => setChatTag(sec)}
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${
                         chatTag === sec
-                          ? 'bg-[#E8EE63] text-[#111214]'
+                          ? 'bg-[#0057FF] text-white'
                           : 'bg-[#F4F5F7] text-[#6B7280] hover:text-[#111214]'
                       }`}
                     >

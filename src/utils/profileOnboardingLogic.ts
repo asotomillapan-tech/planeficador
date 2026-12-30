@@ -27,7 +27,7 @@ export const PROFILE_ROLE_DESCRIPTIONS: ProfileRoleDescription[] = [
       'Buscador de OA oficial y ejemplos estructurados',
       'Exportación PDF horizontal MINEDUC y Excel',
     ],
-    accentBg: 'bg-[#E8EE63]',
+    accentBg: 'bg-[#0057FF]',
     accentText: 'text-[#111214]',
   },
   {
@@ -56,7 +56,7 @@ export const PROFILE_ROLE_DESCRIPTIONS: ProfileRoleDescription[] = [
       'Batería de Pruebas Físicas y evolución de rendimiento',
     ],
     accentBg: 'bg-[#111214]',
-    accentText: 'text-[#E8EE63]',
+    accentText: 'text-[#38BDF8]',
   },
 ];
 

@@ -224,7 +224,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 onClose();
                 onOpenPricing();
               }}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Ver Plan Plus ($2.990/m) o Pack 3m</span>
@@ -351,7 +351,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 </select>
               </div>
               <div className="md:col-span-2 flex flex-col justify-end">
-                <div className="px-3.5 py-2 rounded-xl bg-[#E8EE63]/40 border border-[#D7DE44] text-center">
+                <div className="px-3.5 py-2 rounded-xl bg-[#0057FF]/40 border border-[#BFDBFE] text-center">
                   <div className="text-[10px] font-bold uppercase text-[#565A16]">Puntaje Máx.</div>
                   <div className="font-display font-extrabold text-base text-[#111214] tabular-nums">
                     {maxPoints} pts
@@ -408,7 +408,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                     >
                       <div className="flex flex-wrap items-center gap-3 justify-between">
                         <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                          <span className="w-6 h-6 rounded-full bg-[#111214] text-[#E8EE63] text-xs font-bold flex items-center justify-center shrink-0">
+                          <span className="w-6 h-6 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold flex items-center justify-center shrink-0">
                             {index + 1}
                           </span>
                           <input
@@ -438,7 +438,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                           [
                             ['destacado', 'Destacado (4)', 'border-[#85E8A8] bg-[#F2FCF5]'],
                             ['logrado', 'Competente / Logrado (3)', 'border-[#7CD4FA] bg-[#F0FAFF]'],
-                            ['medianamente', 'Básico / Med. Logrado (2)', 'border-[#E8EE63] bg-[#FCFDED]'],
+                            ['medianamente', 'Básico / Med. Logrado (2)', 'border-[#0057FF] bg-[#FCFDED]'],
                             ['porLograr', 'Por Mejorar (1)', 'border-[#F26666]/40 bg-[#FFF5F5]'],
                           ] as const
                         ).map(([key, label, tone]) => (
@@ -485,7 +485,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 <button
                   type="button"
                   onClick={handleInsert}
-                  className="min-h-[40px] px-5 py-2 rounded-full bg-[#111214] text-[#E8EE63] text-xs font-bold hover:opacity-90 flex items-center gap-2 transition-opacity"
+                  className="min-h-[40px] px-5 py-2 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold hover:opacity-90 flex items-center gap-2 transition-opacity"
                 >
                   <Check className="w-3.5 h-3.5" />
                   Insertar en la planificación
@@ -525,7 +525,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         }
                         className={`h-8 w-8 rounded-full text-xs font-bold transition-colors ${
                           portfolioDraft.secuenciaClaseNumero === num
-                            ? 'bg-[#111214] text-[#E8EE63]'
+                            ? 'bg-[#111214] text-[#38BDF8]'
                             : 'text-[#525866] hover:text-[#111214]'
                         }`}
                       >
@@ -608,7 +608,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         onClose();
                         onTriggerPortfolioAi();
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Revisar coherencia con IA PRO</span>
@@ -705,7 +705,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopyPortfolio()}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C]"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
               >
                 {copiedPortfolio ? (
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />

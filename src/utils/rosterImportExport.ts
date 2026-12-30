@@ -416,7 +416,7 @@ export async function exportIndividualStudentReportPDF(params: {
     doc.setFontSize(7.5);
     doc.setTextColor(142, 146, 155);
     doc.text(
-      'Generado con PlanEFIcador Beta · planeficador.cl',
+      'Generado con Muvik Beta · planeficador.cl',
       pageWidth / 2,
       footerY + 6,
       { align: 'center' }

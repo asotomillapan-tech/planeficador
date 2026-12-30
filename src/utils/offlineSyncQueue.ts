@@ -1,4 +1,5 @@
 import type { AnnualUnit, CalendarEvent, Course, LessonPlan } from '../types.ts';
+import { stripSensitiveHealthForLocalCache } from './studentPrivacyLogic.ts';
 
 export type OfflineMutation =
   | { id: string; kind: 'save_plan'; entityId: string; payload: LessonPlan; label?: string; queuedAt: string }
@@ -137,7 +138,13 @@ export function saveOfflineQueue(
     if (queue.length === 0) {
       storage.removeItem(OFFLINE_QUEUE_STORAGE_KEY);
     } else {
-      storage.setItem(OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(queue));
+      // Strip sensitive student health profiles before persisting offline queue to localStorage (Ley 21.719)
+      const sanitizedQueue = queue.map((item) => {
+        if (item.kind !== 'save_course') return item;
+        const [cleanCourse] = stripSensitiveHealthForLocalCache([item.payload]);
+        return { ...item, payload: cleanCourse ?? item.payload };
+      });
+      storage.setItem(OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(sanitizedQueue));
     }
   } catch {
     // Ignore storage quota errors

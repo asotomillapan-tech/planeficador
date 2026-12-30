@@ -126,7 +126,7 @@ test('isTestAccountEmail and isTestAccountProfile detect QA/seed profiles while 
   assert.equal(
     isTestAccountProfile({
       email: 'a.sotomillapan@gmail.com',
-      name: 'Administrador PlanEFIcador',
+      name: 'Administrador Muvik',
       handle: '@admin.planeficador',
     }),
     false

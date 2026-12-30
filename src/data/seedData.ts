@@ -27,7 +27,7 @@ export function createInitialSeedState(): AppState {
       institution: '',
       institutionSubtitle: '',
       institutionLogoUrl: null,
-      institutionAccentColor: '#E8EE63',
+      institutionAccentColor: '#0057FF',
       city: '',
       specialty: '',
       bio: '',

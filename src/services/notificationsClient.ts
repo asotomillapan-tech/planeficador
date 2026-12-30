@@ -131,9 +131,17 @@ export function connectRealtimeNotifications(handlers: {
     }
   };
 
+  let consecutiveNeverOpened = 0;
+
   const scheduleReconnect = () => {
     if (closedByClient) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setStatus('offline');
+      return;
+    }
+    // In serverless deployments (e.g. Cloudflare Workers without Durable Objects), /ws/realtime does not upgrade.
+    // Stop polling WebSockets after 3 consecutive failed handshakes to prevent infinite reconnect storms.
+    if (consecutiveNeverOpened >= 3) {
       setStatus('offline');
       return;
     }
@@ -152,17 +160,21 @@ export function connectRealtimeNotifications(handlers: {
     }
     clearTimers();
     isAuthed = false;
+    let openedThisAttempt = false;
     setStatus(attempt === 0 ? 'connecting' : 'reconnecting');
 
     const wsUrl = buildRealtimeWsUrl(window.location);
     try {
       socket = new WebSocket(wsUrl);
     } catch {
+      consecutiveNeverOpened += 1;
       scheduleReconnect();
       return;
     }
 
     socket.onopen = () => {
+      openedThisAttempt = true;
+      consecutiveNeverOpened = 0;
       attempt = 0;
       const token = getSessionToken();
       if (token) {
@@ -219,6 +231,9 @@ export function connectRealtimeNotifications(handlers: {
     socket.onclose = (ev) => {
       isAuthed = false;
       clearTimers();
+      if (!openedThisAttempt) {
+        consecutiveNeverOpened += 1;
+      }
       if (closedByClient || ev.code === 4401) return;
       scheduleReconnect();
     };

@@ -416,7 +416,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                                 <span
                                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${
                                     isActive
-                                      ? 'bg-white/15 text-[#E8EE63]'
+                                      ? 'bg-white/15 text-[#38BDF8]'
                                       : 'bg-[#F4F5F7] text-[#111214]'
                                   }`}
                                 >
@@ -438,7 +438,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               {item.meta && (
                                 <span
                                   className={`hidden sm:inline font-mono text-[10px] ${
-                                    isActive ? 'text-[#E8EE63]' : 'text-[#8E929B]'
+                                    isActive ? 'text-[#38BDF8]' : 'text-[#8E929B]'
                                   }`}
                                 >
                                   {item.meta}
@@ -446,7 +446,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               )}
                               <ArrowRight
                                 className={`h-3.5 w-3.5 ${
-                                  isActive ? 'text-[#E8EE63]' : 'text-[#9CA3AF]'
+                                  isActive ? 'text-[#38BDF8]' : 'text-[#9CA3AF]'
                                 }`}
                                 aria-hidden="true"
                               />

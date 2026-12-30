@@ -109,10 +109,10 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
           setIsFollowing(res.isFollowing);
         }
         applyPageSeo({
-          title: `${res.profile.name} (${res.profile.handle}) — PlanEFIcador`,
+          title: `${res.profile.name} (${res.profile.handle}) — Muvik`,
           description:
             res.profile.bio ||
-            `Perfil docente público de ${res.profile.name} en PlanEFIcador con ${res.publicPlans.length} planificaciones públicas.`,
+            `Perfil docente público de ${res.profile.name} en Muvik con ${res.publicPlans.length} planificaciones públicas.`,
           canonicalPath: publicProfilePath(res.profile.handle),
         });
       })
@@ -219,11 +219,11 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             to={currentUser ? APP_ROUTES.home : '/'}
             className="flex items-center gap-2.5 whitespace-nowrap"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#E8EE63]">
-              PE
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
+              MV
             </span>
             <span className="font-display text-base font-bold tracking-tight text-[#111214]">
-              PlanEFIcador
+              Muvik
             </span>
           </Link>
 
@@ -350,7 +350,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                         onClick={() => void handleToggleFollow()}
                         className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
                           isFollowing
-                            ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dce252]'
+                            ? 'bg-[#0057FF] text-white hover:bg-[#0046D1]'
                             : 'bg-white text-[#111214] border border-[#111214] hover:bg-[#111214] hover:text-white'
                         }`}
                       >

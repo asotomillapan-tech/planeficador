@@ -79,7 +79,7 @@ interface ProfileViewProps {
   onNotify?: (kind: 'success' | 'info' | 'error', text: string) => void;
 }
 
-const AVATAR_COLORS = ['#111214', '#F26666', '#9884F4', '#7CD4FA', '#85E8A8', '#E8EE63'];
+const AVATAR_COLORS = ['#111214', '#F26666', '#9884F4', '#7CD4FA', '#85E8A8', '#0057FF'];
 const BRAND_ACCENT_COLORS = ['#111214', '#2F46C5', '#1F7A4C', '#9E3C3A', '#6F59DF', '#C2590A'];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
@@ -463,7 +463,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 data-testid="upload-avatar-btn"
                 aria-label="Cambiar foto de perfil"
                 onClick={() => avatarFileInputRef.current?.click()}
-                className="absolute -bottom-1.5 -right-1.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#F6F7F9] bg-[#111214] text-[#E8EE63] hover:bg-black disabled:opacity-60 transition-colors"
+                className="absolute -bottom-1.5 -right-1.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#F6F7F9] bg-[#111214] text-[#38BDF8] hover:bg-black disabled:opacity-60 transition-colors"
                 title="Subir foto de perfil"
               >
                 {uploadingPhoto ? (
@@ -826,7 +826,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Red y amigos ({connectedFriends.length})</span>
           {pendingIncoming.length > 0 && (
-            <span className="rounded-full bg-[#E8EE63] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111214] tabular-nums">
+            <span className="rounded-full bg-[#0057FF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
               {pendingIncoming.length}
             </span>
           )}
@@ -850,7 +850,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onClick={() => setSection('referrals')}
           className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'referrals'
-              ? 'bg-[#111214] text-[#E8EE63]'
+              ? 'bg-[#111214] text-[#38BDF8]'
               : 'text-[#525866] hover:text-[#111214]'
           }`}
         >
@@ -1116,7 +1116,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <span
                         className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                           'highlight' in tab && tab.highlight
-                            ? 'bg-[#E8EE63] text-[#111214]'
+                            ? 'bg-[#0057FF] text-white'
                             : active
                             ? 'bg-white/15 text-white'
                             : 'bg-white text-[#525866]'
@@ -1158,7 +1158,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           {/* Quick Incoming Requests Alert Banner when viewing Friends tab */}
           {networkTab === 'friends' && pendingIncoming.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F9FBD8] border border-[#E8EE63] px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#E8F0FF] border border-[#0057FF] px-4 py-3 text-xs">
               <span className="font-semibold text-[#111214]">
                 Tienes {pendingIncoming.length}{' '}
                 {pendingIncoming.length === 1
@@ -1260,7 +1260,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onStartCollabWithFriend(friend.id)}
-                                className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3 py-1.5 text-[11px] font-bold text-[#111214] hover:bg-[#dce252]"
+                                className="inline-flex items-center gap-1 rounded-full bg-[#0057FF] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#0046D1]"
                               >
                                 <MessageSquare className="h-3 w-3" aria-hidden="true" />
                                 <span>Colaborar</span>
@@ -1300,7 +1300,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {pendingIncoming.map((person) => (
                     <div
                       key={person.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[#F9FBD8] border border-[#E8EE63] p-4"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[#E8F0FF] border border-[#0057FF] p-4"
                     >
                       <Link
                         to={publicProfilePath(person.handle)}
@@ -1483,7 +1483,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           onClick={() =>
                             void runFriendAction(creator.id, () => onToggleFollow(creator.id))
                           }
-                          className="inline-flex items-center gap-1 rounded-full bg-[#E8EE63] px-3.5 py-1.5 text-[11px] font-bold text-[#111214] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#0057FF] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
                         >
                           <Check className="h-3 w-3" aria-hidden="true" />
                           <span>Siguiendo</span>
@@ -1555,7 +1555,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             }
                             className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition-colors ${
                               iFollowBack
-                                ? 'bg-[#E8EE63] text-[#111214]'
+                                ? 'bg-[#0057FF] text-white'
                                 : 'bg-[#111214] text-white hover:bg-black'
                             }`}
                           >
@@ -1654,7 +1654,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </p>
                             <p className="font-mono text-[11px] text-[#6B7280] truncate">
                               {person.handle}
-                              {person.institution && person.institution !== 'PlanEFIcador'
+                              {person.institution && person.institution !== 'Muvik'
                                 ? ` · ${person.institution}`
                                 : ''}
                             </p>
@@ -1673,7 +1673,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             }
                             className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
                               isFollowingPerson
-                                ? 'bg-[#E8EE63] text-[#111214] hover:bg-[#dce252]'
+                                ? 'bg-[#0057FF] text-white hover:bg-[#0046D1]'
                                 : 'bg-white text-[#111214] border border-[#E5E7EB] hover:border-[#111214]'
                             }`}
                           >
@@ -1730,7 +1730,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                     onRespondFriendRequest(person.id, 'accept')
                                   )
                                 }
-                                className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1.5 text-[11px] font-bold text-[#E8EE63]"
+                                className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1.5 text-[11px] font-bold text-[#38BDF8]"
                               >
                                 <UserCheck className="h-3 w-3" aria-hidden="true" />
                                 <span>Aceptar</span>
@@ -1796,8 +1796,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   className="h-12 max-w-[96px] rounded-xl bg-white p-1.5 object-contain shrink-0"
                 />
               ) : (
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 font-display text-sm font-bold text-[#E8EE63]">
-                  PE
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 font-display text-sm font-bold text-[#38BDF8]">
+                  MV
                 </div>
               )}
               <div className="min-w-0">
@@ -1930,8 +1930,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </p>
             </div>
             {referrals && (
-              <div className="rounded-2xl bg-[#F9FBD8] border border-[#E8EE63] px-4 py-3 text-right shrink-0">
-                <p className="text-[11px] font-semibold text-[#5C5E12]">Tu código personal</p>
+              <div className="rounded-2xl bg-[#E8F0FF] border border-[#0057FF] px-4 py-3 text-right shrink-0">
+                <p className="text-[11px] font-semibold text-[#003EB8]">Tu código personal</p>
                 <p
                   data-testid="my-referral-code"
                   className="font-mono text-lg font-bold tracking-wider text-[#111214]"
@@ -1959,7 +1959,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyReferralLink()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#E8EE63] hover:bg-black shrink-0"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-black shrink-0"
                 >
                   {copiedRefLink ? (
                     <>
@@ -2087,7 +2087,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             }}
             className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
           >
-            <Download className="h-3.5 w-3.5 text-[#E8EE63]" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
             <span>Descargar mis datos (JSON)</span>
           </button>
         </div>

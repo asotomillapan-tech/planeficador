@@ -31,7 +31,7 @@ async function createServer() {
     const dbClient = getDbClient();
     await tuneDatabaseEngine(dbClient);
     await ensureDatabaseReady(dbClient, process.env);
-    console.log(`PlanEFIcador database ready (engine: ${getStorageEngine()})`);
+    console.log(`Muvik database ready (engine: ${getStorageEngine()})`);
   } catch (err) {
     console.error('Database initialization warning:', err);
   }
@@ -178,11 +178,11 @@ async function createServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`PlanEFIcador server listening on http://localhost:${PORT}`);
+    console.log(`Muvik server listening on http://localhost:${PORT}`);
   });
 }
 
 createServer().catch((err) => {
-  console.error('Failed to start PlanEFIcador server:', err);
+  console.error('Failed to start Muvik server:', err);
   process.exit(1);
 });

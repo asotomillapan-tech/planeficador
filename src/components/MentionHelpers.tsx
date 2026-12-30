@@ -20,7 +20,7 @@ export const MentionText: React.FC<MentionTextProps> = ({ text, onDarkBg = false
             key={idx}
             className={`font-semibold ${
               onDarkBg
-                ? 'text-[#E8EE63] underline decoration-[#E8EE63]/40 underline-offset-2'
+                ? 'text-[#38BDF8] underline decoration-[#38BDF8]/40 underline-offset-2'
                 : 'text-[#503BB0] bg-[#F3F0FF] px-1 rounded'
             }`}
           >

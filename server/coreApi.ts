@@ -82,6 +82,7 @@ import {
   buildClearSessionCookie,
   buildSessionCookie,
   clearReferralCacheForUser,
+  createAndSendEmailOtp,
   createUserNotification,
   ensurePlatformExtensionsSchema,
   extractSessionTokenFromRequest,
@@ -92,12 +93,16 @@ import {
   handleSitemapRequest,
   handleWorkspaceCloudRequest,
   isHttpsRequest,
+  isTransactionalEmailConfigured,
   maybeQualifyReferralAndReward,
   notifyMentionedUsers,
   recordAiTokenUsage,
   recordAnalyticsEvent,
   recordClientError,
   saveCachedAiResponse,
+  sendPaymentReceiptEmailAsync,
+  sendWelcomeEmailAsync,
+  verifyAndConsumeEmailOtp,
 } from './platformExtensions.ts';
 import { broadcastRealtimeEvent, emitRealtimeEvent } from './realtimeBus.ts';
 import {
@@ -144,6 +149,7 @@ export type StorageEngine = 'turso' | 'local-sqlite';
 export interface ApiEnv {
   GEMINI_API_KEY?: string;
   ADMIN_INITIAL_PASSWORD?: string;
+  ADMIN_SETUP_TOKEN?: string;
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
   APP_URL?: string;
@@ -152,6 +158,7 @@ export interface ApiEnv {
   PAYMENT_BANK_INFO?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  GOOGLE_CLIENT_ID?: string;
 }
 
 export interface ApiRuntimeContext {
@@ -172,7 +179,7 @@ const ALLOWED_AVATAR_COLORS = new Set([
   '#9884F4',
   '#7CD4FA',
   '#85E8A8',
-  '#E8EE63',
+  '#0057FF',
 ]);
 
 const attemptBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -329,7 +336,7 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
     avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
     institutionSubtitle: String(row.institution_subtitle || ''),
     institutionLogoUrl: row.institution_logo_url ? String(row.institution_logo_url) : null,
-    institutionAccentColor: String(row.institution_accent_color || '#E8EE63'),
+    institutionAccentColor: String(row.institution_accent_color || '#0057FF'),
     referralCode: row.referral_code ? String(row.referral_code) : undefined,
     emailVerified: row.email_verified === undefined ? true : Number(row.email_verified) === 1,
     systemRole: (row.system_role === 'admin' ? 'admin' : 'user') as SystemRole,
@@ -603,10 +610,26 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
       `CREATE INDEX IF NOT EXISTS idx_feed_posts_author ON feed_posts(author_id, created_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost ON feed_posts(repost_of_id)`,
       `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost_author ON feed_posts(repost_of_id, author_id)`,
-      `CREATE INDEX IF NOT EXISTS idx_collab_rooms_owner_updated ON collab_rooms(owner_id, updated_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_lesson_plans_course ON lesson_plans(user_id, course_id)`,
-      `CREATE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
-      `ALTER TABLE progress_share_links ADD COLUMN pin_hash TEXT`,
+      `ALTER TABLE code_redemptions ADD COLUMN consumed_order_id TEXT`,
+      `CREATE TABLE IF NOT EXISTS mp_webhook_events (
+        event_key TEXT PRIMARY KEY,
+        topic TEXT NOT NULL,
+        resource_id TEXT NOT NULL,
+        processed_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS payment_ledger (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        provider_event_id TEXT,
+        target_tier TEXT NOT NULL,
+        amount_clp INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        recorded_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_payment_ledger_recorded ON payment_ledger(recorded_at DESC)`,
     ];
     for (const stmt of schemaMigrations) {
       try {
@@ -618,12 +641,20 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
 
     await ensurePlatformExtensionsSchema(client);
 
-    await ensureAdminBootstrap(client, env);
-    try {
-      await purgeTestAccounts(client);
-    } catch {
-      // Never block server boot if optional cleanup hits a transient error
+    const postExtensionMigrations = [
+      `CREATE INDEX IF NOT EXISTS idx_collab_rooms_owner_updated ON collab_rooms(owner_id, updated_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
+      `ALTER TABLE progress_share_links ADD COLUMN pin_hash TEXT`,
+    ];
+    for (const stmt of postExtensionMigrations) {
+      try {
+        await client.execute(stmt);
+      } catch {
+        // Column or index already exists
+      }
     }
+
+    await ensureAdminBootstrap(client, env);
     initializedClients.add(client);
     if (tursoUrlKey) {
       initializedTursoUrls.add(tursoUrlKey);
@@ -660,10 +691,10 @@ async function ensureAdminBootstrap(client: Client, env: ApiEnv): Promise<void> 
         'user-admin-root',
         ADMIN_EMAIL,
         passwordHash,
-        'Administrador PlanEFIcador',
+        'Administrador Muvik',
         '@admin.planeficador',
         'Administrador · Educación Física',
-        'PlanEFIcador',
+        'Muvik',
         '',
         '',
         '',
@@ -815,23 +846,141 @@ async function getBestUserDiscountForTier(
   client: Client,
   userId: string,
   targetTier: PaidSubscriptionTier
-): Promise<{ code: string; discountPercent: number } | null> {
+): Promise<{ redemptionId: string; code: string; discountPercent: number } | null> {
+  const todayIso = new Date().toISOString().slice(0, 10);
   const res = await client.execute({
-    sql: `SELECT c.code, r.discount_percent
+    sql: `SELECT r.id AS redemption_id, c.code, r.discount_percent
           FROM code_redemptions r
           JOIN promo_codes c ON c.id = r.code_id
           WHERE r.user_id = ? AND r.kind = 'discount' AND r.target_tier = ?
             AND r.discount_percent IS NOT NULL AND r.discount_percent > 0
+            AND r.consumed_order_id IS NULL
+            AND c.is_active = 1
+            AND (c.expires_at IS NULL OR c.expires_at >= ?)
           ORDER BY r.discount_percent DESC
           LIMIT 1`,
-    args: [userId, targetTier],
+    args: [userId, targetTier, todayIso],
   });
   if (res.rows.length === 0) return null;
   const row = res.rows[0];
   return {
+    redemptionId: String(row.redemption_id),
     code: String(row.code),
     discountPercent: Number(row.discount_percent || 0),
   };
+}
+
+async function markDiscountRedemptionConsumed(
+  client: Client,
+  userId: string,
+  discountCode: string | null | undefined,
+  orderId: string
+): Promise<void> {
+  const cleanCode = (discountCode || '').trim();
+  if (!cleanCode) return;
+  try {
+    await client.execute({
+      sql: `UPDATE code_redemptions
+            SET consumed_order_id = ?
+            WHERE user_id = ? AND kind = 'discount' AND consumed_order_id IS NULL
+              AND code_id IN (SELECT id FROM promo_codes WHERE code = ?)`,
+      args: [orderId, userId, cleanCode],
+    });
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function recordPaymentLedgerEntry(
+  client: Client,
+  params: {
+    orderId: string;
+    userId: string;
+    provider: string;
+    providerEventId?: string | null;
+    targetTier: string;
+    amountCLP: number;
+    status: string;
+  }
+): Promise<void> {
+  try {
+    const ledgerId = params.providerEventId
+      ? `led_${params.provider}_${params.providerEventId}_${params.status}`
+      : `led_${crypto.randomUUID()}`;
+    await client.execute({
+      sql: `INSERT OR IGNORE INTO payment_ledger (
+              id, order_id, user_id, provider, provider_event_id, target_tier, amount_clp, status, recorded_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        ledgerId,
+        params.orderId,
+        params.userId,
+        params.provider,
+        params.providerEventId ?? null,
+        params.targetTier,
+        Math.round(params.amountCLP),
+        params.status,
+        new Date().toISOString(),
+      ],
+    });
+  } catch {
+    // Non-blocking accounting log
+  }
+}
+
+function getConfiguredGoogleClientId(env: ApiEnv): string | null {
+  const raw = (env.GOOGLE_CLIENT_ID || '').trim();
+  if (!raw || raw.startsWith('MY_')) return null;
+  return raw;
+}
+
+async function verifyGoogleIdToken(
+  idToken: string,
+  expectedClientId: string
+): Promise<{
+  email: string;
+  name: string;
+  picture: string | null;
+  sub: string;
+} | null> {
+  const cleanToken = idToken.trim();
+  if (!cleanToken || cleanToken.length < 40) return null;
+  try {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cleanToken)}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!res.ok) return null;
+    const payload = (await res.json()) as {
+      aud?: string;
+      iss?: string;
+      exp?: string;
+      sub?: string;
+      email?: string;
+      email_verified?: string | boolean;
+      name?: string;
+      picture?: string;
+    };
+    const aud = String(payload.aud || '').trim();
+    const iss = String(payload.iss || '').trim();
+    const expSec = Number(payload.exp || 0);
+    const verified =
+      payload.email_verified === true || String(payload.email_verified || '').toLowerCase() === 'true';
+    if (aud !== expectedClientId) return null;
+    if (iss !== 'accounts.google.com' && iss !== 'https://accounts.google.com') return null;
+    if (!Number.isFinite(expSec) || expSec * 1000 <= Date.now()) return null;
+    if (!verified || !payload.email || !payload.sub) return null;
+    const email = normalizeEmail(payload.email);
+    if (!isValidEmailFormat(email)) return null;
+    return {
+      email,
+      name: String(payload.name || email.split('@')[0] || 'Docente').trim().slice(0, 80),
+      picture: payload.picture ? String(payload.picture).slice(0, 400) : null,
+      sub: String(payload.sub),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function verifyMercadoPagoWebhookSignature(
@@ -843,6 +992,14 @@ function verifyMercadoPagoWebhookSignature(
   const requestId = request.headers.get('x-request-id') || '';
   const parsed = parseMercadoPagoSignatureHeader(sigHeader);
   if (!parsed || !dataId) return false;
+  // Anti-replay window: reject webhook timestamps older/newer than 10 minutes
+  const tsNum = Number(parsed.ts);
+  if (Number.isFinite(tsNum) && tsNum > 0) {
+    const tsMs = tsNum > 1e12 ? tsNum : tsNum * 1000;
+    if (Math.abs(Date.now() - tsMs) > 10 * 60 * 1000) {
+      return false;
+    }
+  }
   const manifest = buildMercadoPagoSignatureManifest({
     dataId,
     requestId,
@@ -1008,11 +1165,12 @@ async function reconcileOrderWithMercadoPagoPreapproval(
   client: Client,
   orderRow: Record<string, unknown>,
   preapproval: MercadoPagoPreapprovalRecord,
-  accessToken?: string | null
+  accessToken?: string | null,
+  env?: ApiEnv
 ): Promise<PaymentOrderSummary> {
   const orderId = String(orderRow.id);
   const expectedRef = String(orderRow.external_reference);
-  if (preapproval.external_reference && preapproval.external_reference !== expectedRef) {
+  if (!preapproval.external_reference || preapproval.external_reference !== expectedRef) {
     return mapPaymentOrderRow(orderRow);
   }
 
@@ -1032,6 +1190,7 @@ async function reconcileOrderWithMercadoPagoPreapproval(
   }
 
   const now = new Date().toISOString();
+  const billingMonths = Math.max(1, Number(orderRow.billing_months || 1));
   const preapprovalId = preapproval.id
     ? String(preapproval.id)
     : orderRow.provider_preapproval_id
@@ -1044,10 +1203,11 @@ async function reconcileOrderWithMercadoPagoPreapproval(
   const nextPaymentDate =
     parsedMpNextDate ||
     (nextOrderStatus === 'paid'
-      ? String(orderRow.next_payment_date || computeNextMonthlyRenewalISO(now, 1))
+      ? String(orderRow.next_payment_date || computeNextMonthlyRenewalISO(now, billingMonths))
       : orderRow.next_payment_date
       ? String(orderRow.next_payment_date)
       : null);
+  const wasAlreadyPaid = String(orderRow.status || '') === 'paid';
   const paidAt = nextOrderStatus === 'paid' ? String(orderRow.paid_at || now) : null;
 
   await client.execute({
@@ -1064,7 +1224,7 @@ async function reconcileOrderWithMercadoPagoPreapproval(
   const userId = String(orderRow.user_id);
   const targetTier: PaidSubscriptionTier = normalizePaidTier(orderRow.target_tier);
   const userRes = await client.execute({
-    sql: `SELECT subscription_tier, role_mode, system_role, subscription_preapproval_id, subscription_renews_at
+    sql: `SELECT email, name, subscription_tier, role_mode, system_role, subscription_preapproval_id, subscription_renews_at
           FROM users WHERE id = ? LIMIT 1`,
     args: [userId],
   });
@@ -1096,6 +1256,37 @@ async function reconcileOrderWithMercadoPagoPreapproval(
           args: [targetTier, nextRole, preapprovalId, nextPaymentDate, now, userId],
         });
         invalidateSessionCache({ userId });
+
+        await markDiscountRedemptionConsumed(
+          client,
+          userId,
+          orderRow.discount_code ? String(orderRow.discount_code) : null,
+          orderId
+        );
+        await recordPaymentLedgerEntry(client, {
+          orderId,
+          userId,
+          provider: 'mercadopago',
+          providerEventId: preapprovalId ? `${preapprovalId}_${nextPaymentDate?.slice(0, 10) || 'init'}` : null,
+          targetTier,
+          amountCLP: recurringAmount || expectedAmount,
+          status: 'paid',
+        });
+
+        if (!wasAlreadyPaid && env) {
+          await recordAnalyticsEvent(client, {
+            userId,
+            eventName: 'subscription_activated',
+            meta: { targetTier, billingMonths, provider: 'mercadopago' },
+          });
+          await sendPaymentReceiptEmailAsync(env, {
+            to: String(uRow.email),
+            name: String(uRow.name || 'Docente'),
+            tier: targetTier,
+            amountCLP: recurringAmount || expectedAmount,
+            billingLabel: billingMonths === 3 ? 'Pack 3 meses Mercado Pago' : 'Suscripción mensual Mercado Pago',
+          }).catch(() => {});
+        }
 
         // If user upgraded from a prior active Mercado Pago preapproval, cancel the older one to prevent double billing
         if (
@@ -1144,11 +1335,12 @@ async function reconcileOrderWithMercadoPagoPreapproval(
 async function reconcileOrderWithMercadoPago(
   client: Client,
   orderRow: Record<string, unknown>,
-  mpPayment: MercadoPagoPaymentRecord
+  mpPayment: MercadoPagoPaymentRecord,
+  env?: ApiEnv
 ): Promise<PaymentOrderSummary> {
   const orderId = String(orderRow.id);
   const expectedRef = String(orderRow.external_reference);
-  if (mpPayment.external_reference && mpPayment.external_reference !== expectedRef) {
+  if (!mpPayment.external_reference || mpPayment.external_reference !== expectedRef) {
     return mapPaymentOrderRow(orderRow);
   }
 
@@ -1162,11 +1354,13 @@ async function reconcileOrderWithMercadoPago(
   }
 
   const now = new Date().toISOString();
+  const billingMonths = Math.max(1, Number(orderRow.billing_months || 1));
+  const wasAlreadyPaid = String(orderRow.status || '') === 'paid';
   const providerPaymentId = mpPayment.id ? String(mpPayment.id) : null;
   const paidAt = nextStatus === 'paid' ? String(orderRow.paid_at || now) : null;
   const nextPaymentDate =
     nextStatus === 'paid'
-      ? String(orderRow.next_payment_date || computeNextMonthlyRenewalISO(now, 1))
+      ? String(orderRow.next_payment_date || computeNextMonthlyRenewalISO(now, billingMonths))
       : null;
 
   await client.execute({
@@ -1178,18 +1372,28 @@ async function reconcileOrderWithMercadoPago(
     args: [nextStatus, providerPaymentId, nextPaymentDate, paidAt, now, orderId],
   });
 
-  if (nextStatus === 'paid') {
-    const userId = String(orderRow.user_id);
-    const targetTier: PaidSubscriptionTier = normalizePaidTier(orderRow.target_tier);
-    const userRes = await client.execute({
-      sql: 'SELECT subscription_tier, role_mode FROM users WHERE id = ? LIMIT 1',
-      args: [userId],
-    });
-    if (userRes.rows.length > 0) {
-      const currentTier = String(userRes.rows[0].subscription_tier || 'free') as SubscriptionTier;
-      const currentRole = String(userRes.rows[0].role_mode || 'docente') as UserRoleMode;
-      if (canTierUpgradeTo(currentTier, targetTier)) {
+  const userId = String(orderRow.user_id);
+  const targetTier: PaidSubscriptionTier = normalizePaidTier(orderRow.target_tier);
+  const userRes = await client.execute({
+    sql: 'SELECT email, name, system_role, subscription_tier, role_mode, subscription_renews_at FROM users WHERE id = ? LIMIT 1',
+    args: [userId],
+  });
+
+  if (userRes.rows.length > 0) {
+    const uRow = userRes.rows[0];
+    const isAdminUser = String(uRow.system_role || 'user') === 'admin';
+    const currentTier = String(uRow.subscription_tier || 'free') as SubscriptionTier;
+    const currentRole = String(uRow.role_mode || 'docente') as UserRoleMode;
+
+    if (nextStatus === 'paid') {
+      if (canTierUpgradeTo(currentTier, targetTier) || currentTier === targetTier) {
         const nextRole = resolveEffectiveRoleMode(currentRole, targetTier);
+        const currentRenewsAt = uRow.subscription_renews_at ? String(uRow.subscription_renews_at) : null;
+        const baseFrom =
+          currentTier === targetTier && currentRenewsAt && !isSubscriptionExpired(currentRenewsAt, now)
+            ? currentRenewsAt
+            : now;
+        const computedRenewal = computeNextMonthlyRenewalISO(baseFrom, billingMonths);
         await client.execute({
           sql: `UPDATE users
                 SET subscription_tier = ?,
@@ -1199,10 +1403,58 @@ async function reconcileOrderWithMercadoPago(
                     subscription_renews_at = ?,
                     updated_at = ?
                 WHERE id = ?`,
-          args: [targetTier, nextRole, nextPaymentDate, now, userId],
+          args: [targetTier, nextRole, computedRenewal, now, userId],
         });
         invalidateSessionCache({ userId });
+        await markDiscountRedemptionConsumed(
+          client,
+          userId,
+          orderRow.discount_code ? String(orderRow.discount_code) : null,
+          orderId
+        );
+        await recordPaymentLedgerEntry(client, {
+          orderId,
+          userId,
+          provider: 'mercadopago',
+          providerEventId: providerPaymentId,
+          targetTier,
+          amountCLP: paidAmount || expectedAmount,
+          status: 'paid',
+        });
+        if (!wasAlreadyPaid && env) {
+          await sendPaymentReceiptEmailAsync(env, {
+            to: String(uRow.email),
+            name: String(uRow.name || 'Docente'),
+            tier: targetTier,
+            amountCLP: paidAmount || expectedAmount,
+            billingLabel: billingMonths === 3 ? 'Pack 3 meses Mercado Pago' : 'Pago Mercado Pago',
+          }).catch(() => {});
+        }
       }
+    } else if (nextStatus === 'refunded' && !isAdminUser) {
+      // Revoke paid access immediately upon refund or chargeback
+      const nextRole = resolveEffectiveRoleMode(currentRole, 'free');
+      await client.execute({
+        sql: `UPDATE users
+              SET subscription_tier = 'free',
+                  role_mode = ?,
+                  subscription_status = 'cancelled',
+                  subscription_auto_renew = 0,
+                  subscription_renews_at = NULL,
+                  updated_at = ?
+              WHERE id = ?`,
+        args: [nextRole, now, userId],
+      });
+      invalidateSessionCache({ userId });
+      await recordPaymentLedgerEntry(client, {
+        orderId,
+        userId,
+        provider: 'mercadopago',
+        providerEventId: providerPaymentId,
+        targetTier,
+        amountCLP: -(paidAmount || expectedAmount),
+        status: 'refunded',
+      });
     }
   }
 
@@ -1604,7 +1856,7 @@ async function loadFeedPostsHydrated(
       authorName: String(o.author_name),
       authorHandle: String(o.author_handle),
       authorRole: String(o.author_role_title || defaultRoleTitleForMode(originRoleMode)),
-      authorInstitution: String(o.author_institution || 'PlanEFIcador'),
+      authorInstitution: String(o.author_institution || 'Muvik'),
       authorInitials: String(o.author_initials || 'PE'),
       authorColor: String(o.author_color || '#111214'),
       authorAvatarUrl: o.author_avatar_url ? String(o.author_avatar_url) : null,
@@ -1649,7 +1901,7 @@ async function loadFeedPostsHydrated(
       authorName: String(p.author_name),
       authorHandle: String(p.author_handle),
       authorRole: String(p.author_role_title || defaultRoleTitleForMode(roleMode)),
-      authorInstitution: String(p.author_institution || 'PlanEFIcador'),
+      authorInstitution: String(p.author_institution || 'Muvik'),
       authorInitials: String(p.author_initials || 'PE'),
       authorColor: String(p.author_color || '#111214'),
       authorAvatarUrl: p.author_avatar_url ? String(p.author_avatar_url) : null,
@@ -1753,7 +2005,7 @@ function mapFriendConnectionRow(
     name: String(row.name),
     handle: String(row.handle),
     roleTitle: String(row.role_title || defaultRoleTitleForMode(roleMode)),
-    institution: String(row.institution || 'PlanEFIcador'),
+    institution: String(row.institution || 'Muvik'),
     city: String(row.city || ''),
     specialty: String(row.specialty || ''),
     avatarInitials: String(row.avatar_initials || 'PE'),
@@ -2196,34 +2448,313 @@ export async function handleApiRequest(
         args: [ADMIN_EMAIL],
       });
       const row = result.rows[0];
+      const hasSetupToken = Boolean((ctx.env.ADMIN_SETUP_TOKEN || '').trim().length >= 16);
+      const googleClientId = getConfiguredGoogleClientId(ctx.env);
       return jsonResponse({
-        adminEmail: ADMIN_EMAIL,
-        adminNeedsSetup: !row || !row.password_hash,
+        adminEmail: '',
+        adminNeedsSetup: Boolean((!row || !row.password_hash) && hasSetupToken),
         allowedDomain: ALLOWED_REGISTRATION_DOMAIN,
         allowedDomains: [...ALLOWED_REGISTRATION_DOMAINS],
-        emailVerificationEnabled: false,
+        openRegistrationEnabled: true,
+        transactionalEmailEnabled: isTransactionalEmailConfigured(ctx.env),
+        emailVerificationEnabled: isTransactionalEmailConfigured(ctx.env),
+        googleAuthEnabled: Boolean(googleClientId),
+        googleClientId,
         storageEngine: ctx.storageEngine,
       });
     }
 
-    if (
-      (pathname === '/api/auth/send-verification-code' ||
-        pathname === '/api/auth/forgot-password' ||
-        pathname === '/api/auth/reset-password') &&
-      method === 'POST'
-    ) {
-      return jsonResponse(
-        { error: 'El envío de correos automáticos está desactivado por el momento.' },
-        410
-      );
+    if (pathname === '/api/auth/send-verification-code' && method === 'POST') {
+      if (!checkRateLimit(`otp-register:${ctx.clientIp}`, 10)) {
+        return jsonResponse({ error: 'Demasiadas solicitudes de código. Espera unos minutos.' }, 429);
+      }
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(String(body.email ?? ''));
+      const name = String(body.name ?? '').trim().slice(0, 80);
+      if (!isValidEmailFormat(email)) {
+        return jsonResponse({ error: 'Ingresa un correo electrónico válido.' }, 400);
+      }
+      if (!isTransactionalEmailConfigured(ctx.env)) {
+        return jsonResponse({
+          ok: true,
+          codeNotRequired: true,
+          message: 'El registro está abierto sin código de verificación por el momento.',
+        });
+      }
+      const otpRes = await createAndSendEmailOtp(client, ctx.env, {
+        email,
+        purpose: 'register',
+        recipientName: name || undefined,
+      });
+      if (!otpRes.ok) {
+        return jsonResponse({ error: otpRes.error }, otpRes.status);
+      }
+      return jsonResponse({
+        ok: true,
+        message: 'Enviamos un código de 6 dígitos a tu correo electrónico.',
+      });
     }
 
-    if (pathname === '/api/auth/admin-setup' && method === 'POST') {
-      if (!checkRateLimit(`admin-setup:${ctx.clientIp}`)) {
+    if (pathname === '/api/auth/forgot-password' && method === 'POST') {
+      if (!checkRateLimit(`forgot:${ctx.clientIp}`, 8)) {
+        return jsonResponse(
+          { error: 'Demasiados intentos de recuperación. Espera unos minutos.' },
+          429
+        );
+      }
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(String(body.email ?? ''));
+      if (!isValidEmailFormat(email)) {
+        return jsonResponse({ error: 'Ingresa un correo electrónico válido.' }, 400);
+      }
+      if (!isTransactionalEmailConfigured(ctx.env)) {
+        return jsonResponse(
+          {
+            error:
+              'La recuperación por correo requiere configurar RESEND_API_KEY en el servidor. Si usas cuenta Google, inicia sesión directamente con Google.',
+          },
+          503
+        );
+      }
+      const existing = await client.execute({
+        sql: 'SELECT id, name FROM users WHERE email = ? LIMIT 1',
+        args: [email],
+      });
+      if (existing.rows.length > 0) {
+        const otpRes = await createAndSendEmailOtp(client, ctx.env, {
+          email,
+          purpose: 'password_reset',
+          recipientName: String(existing.rows[0].name || '').trim() || undefined,
+        });
+        if (!otpRes.ok && otpRes.status === 502) {
+          return jsonResponse({ error: otpRes.error }, 502);
+        }
+      }
+      return jsonResponse({
+        ok: true,
+        message:
+          'Si el correo está registrado, enviamos un código de 6 dígitos para restablecer tu contraseña (revisa tu bandeja o spam).',
+      });
+    }
+
+    if (pathname === '/api/auth/reset-password' && method === 'POST') {
+      if (!checkRateLimit(`reset:${ctx.clientIp}`, 10)) {
         return jsonResponse({ error: 'Demasiados intentos. Espera unos minutos.' }, 429);
       }
       const body = await readJsonBody(request);
       const email = normalizeEmail(String(body.email ?? ''));
+      const code = String(body.code ?? '').trim();
+      const newPassword = String(body.newPassword ?? '');
+      const confirmPassword =
+        body.confirmPassword !== undefined ? String(body.confirmPassword ?? '') : newPassword;
+
+      if (!isValidEmailFormat(email)) {
+        return jsonResponse({ error: 'Ingresa un correo electrónico válido.' }, 400);
+      }
+      const validation = validatePasswordRotation({ newPassword, confirmPassword });
+      if (!validation.valid) {
+        return jsonResponse({ error: validation.reason }, 400);
+      }
+
+      const otpCheck = await verifyAndConsumeEmailOtp(client, {
+        email,
+        purpose: 'password_reset',
+        code,
+      });
+      if (!otpCheck.valid) {
+        return jsonResponse({ error: otpCheck.reason }, 400);
+      }
+
+      const userRes = await client.execute({
+        sql: 'SELECT * FROM users WHERE email = ? LIMIT 1',
+        args: [email],
+      });
+      if (userRes.rows.length === 0) {
+        return jsonResponse({ error: 'No encontramos una cuenta asociada a este correo.' }, 404);
+      }
+
+      const targetUserId = String(userRes.rows[0].id);
+      const now = new Date().toISOString();
+      await client.batch(
+        [
+          {
+            sql: `UPDATE users
+                  SET password_hash = ?, must_change_password = 0, email_verified = 1, updated_at = ?
+                  WHERE id = ?`,
+            args: [hashPassword(newPassword), now, targetUserId],
+          },
+          {
+            sql: 'DELETE FROM sessions WHERE user_id = ?',
+            args: [targetUserId],
+          },
+        ],
+        'write'
+      );
+      invalidateSessionCache({ userId: targetUserId });
+
+      const freshRes = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [targetUserId],
+      });
+      const syncedRow = await syncExpiredSubscriptionIfNeeded(
+        client,
+        freshRes.rows[0] as unknown as Record<string, unknown>
+      );
+      const user = mapUserRow(syncedRow);
+      const token = await createSessionForUser(client, user.id);
+      return jsonResponse(
+        { token, user, message: 'Contraseña actualizada correctamente. Ya iniciaste sesión.' },
+        200,
+        { 'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)) }
+      );
+    }
+
+    if (pathname === '/api/auth/google' && method === 'POST') {
+      if (!checkRateLimit(`google-auth:${ctx.clientIp}`, 20)) {
+        return jsonResponse({ error: 'Demasiados intentos. Espera unos minutos.' }, 429);
+      }
+      const googleClientId = getConfiguredGoogleClientId(ctx.env);
+      if (!googleClientId) {
+        return jsonResponse(
+          { error: 'El inicio de sesión con Google requiere configurar GOOGLE_CLIENT_ID en el servidor.' },
+          503
+        );
+      }
+      const body = await readJsonBody(request);
+      const credential = String(body.credential ?? '').trim();
+      const rawReferralCode = normalizeReferralCode(String(body.referralCode ?? ''));
+      if (!credential) {
+        return jsonResponse({ error: 'Falta la credencial de Google.' }, 400);
+      }
+
+      const googleProfile = await verifyGoogleIdToken(credential, googleClientId);
+      if (!googleProfile) {
+        return jsonResponse(
+          { error: 'No se pudo validar tu sesión con Google. Intenta nuevamente.' },
+          401
+        );
+      }
+
+      const existing = await client.execute({
+        sql: 'SELECT * FROM users WHERE email = ? LIMIT 1',
+        args: [googleProfile.email],
+      });
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0] as unknown as Record<string, unknown>;
+        const userId = String(row.id);
+        if (googleProfile.picture && !row.avatar_url) {
+          await client.execute({
+            sql: 'UPDATE users SET avatar_url = ?, email_verified = 1, updated_at = ? WHERE id = ?',
+            args: [googleProfile.picture, new Date().toISOString(), userId],
+          });
+          row.avatar_url = googleProfile.picture;
+        }
+        const syncedRow = await syncExpiredSubscriptionIfNeeded(client, row);
+        const user = mapUserRow(syncedRow);
+        const token = await createSessionForUser(client, user.id);
+        await recordAnalyticsEvent(client, {
+          userId: user.id,
+          eventName: 'login',
+          meta: { provider: 'google' },
+        });
+        return jsonResponse(
+          { token, user, isNewUser: false },
+          200,
+          { 'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)) }
+        );
+      }
+
+      let referrerUserId: string | null = null;
+      if (rawReferralCode && isValidReferralCode(rawReferralCode)) {
+        const refOwner = await client.execute({
+          sql: 'SELECT id FROM users WHERE referral_code = ? LIMIT 1',
+          args: [rawReferralCode],
+        });
+        if (refOwner.rows.length > 0) {
+          referrerUserId = String(refOwner.rows[0].id);
+        }
+      }
+
+      const now = new Date().toISOString();
+      const userId = `usr_${crypto.randomUUID()}`;
+      const handle = await ensureUniqueHandle(client, deriveHandleFromEmail(googleProfile.email));
+      const avatarInitials = deriveInitialsFromName(googleProfile.name, googleProfile.email);
+      const myReferralCode = generateReferralCode();
+      const isInstitutional = isAllowedRegistrationEmail(googleProfile.email);
+
+      await client.execute({
+        sql: `INSERT INTO users (
+                id, email, password_hash, name, handle, role_title, institution, city, specialty, bio,
+                avatar_initials, avatar_color, avatar_url, system_role, role_mode, subscription_tier,
+                must_change_password, referral_code, referred_by_user_id, email_verified,
+                profile_completed, created_at, updated_at
+              ) VALUES (?, ?, NULL, ?, ?, ?, '', '', '', '', ?, '#111214', ?, 'user', 'docente', 'free', 0, ?, ?, 1, 0, ?, ?)`,
+        args: [
+          userId,
+          googleProfile.email,
+          googleProfile.name,
+          handle,
+          defaultRoleTitleForMode('docente'),
+          avatarInitials,
+          googleProfile.picture,
+          myReferralCode,
+          referrerUserId,
+          now,
+          now,
+        ],
+      });
+
+      if (referrerUserId && referrerUserId !== userId) {
+        try {
+          await client.execute({
+            sql: `INSERT INTO referrals (id, referrer_user_id, referred_user_id, status, created_at)
+                  VALUES (?, ?, ?, 'registered', ?)`,
+            args: [`ref_${crypto.randomUUID()}`, referrerUserId, userId, now],
+          });
+          clearReferralCacheForUser(userId);
+        } catch {
+          // Ignore duplicate referral
+        }
+      }
+
+      await recordAnalyticsEvent(client, {
+        userId,
+        eventName: 'signup',
+        meta: { provider: 'google', institutional: isInstitutional, referred: Boolean(referrerUserId) },
+      });
+      await sendWelcomeEmailAsync(ctx.env, googleProfile.email, googleProfile.name).catch(() => {});
+
+      const created = await client.execute({
+        sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
+        args: [userId],
+      });
+      const user = mapUserRow(created.rows[0] as unknown as Record<string, unknown>);
+      const token = await createSessionForUser(client, user.id);
+      return jsonResponse(
+        { token, user, isNewUser: true },
+        201,
+        { 'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)) }
+      );
+    }
+
+    if (pathname === '/api/auth/admin-setup' && method === 'POST') {
+      if (!checkRateLimit(`admin-setup:${ctx.clientIp}`, 8)) {
+        return jsonResponse({ error: 'Demasiados intentos. Espera unos minutos.' }, 429);
+      }
+      const expectedSetupToken = (ctx.env.ADMIN_SETUP_TOKEN || '').trim();
+      if (expectedSetupToken.length < 16) {
+        return jsonResponse(
+          {
+            error:
+              'La activación web del administrador está deshabilitada por seguridad. Configura ADMIN_INITIAL_PASSWORD o ADMIN_SETUP_TOKEN en las variables del servidor.',
+          },
+          403
+        );
+      }
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(String(body.email ?? ''));
+      const providedToken = String(body.setupToken ?? '').trim();
       const newPassword = String(body.newPassword ?? '');
       const confirmPassword = String(body.confirmPassword ?? '');
 
@@ -2232,6 +2763,14 @@ export async function handleApiRequest(
           { error: 'Solo la cuenta administradora principal puede usar esta activación.' },
           403
         );
+      }
+      const expectedBuf = Buffer.from(expectedSetupToken, 'utf8');
+      const providedBuf = Buffer.from(providedToken, 'utf8');
+      if (
+        expectedBuf.length !== providedBuf.length ||
+        !crypto.timingSafeEqual(expectedBuf, providedBuf)
+      ) {
+        return jsonResponse({ error: 'Token de activación administrativa inválido.' }, 403);
       }
 
       const validation = validatePasswordRotation({ newPassword, confirmPassword });
@@ -2280,6 +2819,7 @@ export async function handleApiRequest(
       const requestedRole = String(body.roleMode ?? 'docente');
       const roleMode: UserRoleMode = requestedRole === 'estudiante' ? 'estudiante' : 'docente';
       const rawReferralCode = normalizeReferralCode(String(body.referralCode ?? ''));
+      const verificationCode = String(body.verificationCode ?? '').trim();
 
       if (!name || name.length < 2 || name.length > 80) {
         return jsonResponse({ error: 'Ingresa tu nombre completo (entre 2 y 80 caracteres).' }, 400);
@@ -2289,13 +2829,17 @@ export async function handleApiRequest(
       }
 
       const isInstitutional = isAllowedRegistrationEmail(email);
-      if (!isInstitutional) {
-        return jsonResponse(
-          {
-            error: `Por ahora el registro está habilitado solo para correos institucionales ${ALLOWED_REGISTRATION_DOMAINS_LABEL}.`,
-          },
-          403
-        );
+      let emailVerifiedFlag = isInstitutional ? 1 : 0;
+      if (verificationCode) {
+        const otpCheck = await verifyAndConsumeEmailOtp(client, {
+          email,
+          purpose: 'register',
+          code: verificationCode,
+        });
+        if (!otpCheck.valid) {
+          return jsonResponse({ error: otpCheck.reason }, 400);
+        }
+        emailVerifiedFlag = 1;
       }
 
       const passCheck = validatePasswordStrength(password);
@@ -2337,7 +2881,7 @@ export async function handleApiRequest(
                 avatar_initials, avatar_color, system_role, role_mode, subscription_tier,
                 must_change_password, referral_code, referred_by_user_id, email_verified,
                 profile_completed, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, '#111214', 'user', ?, 'free', 0, ?, ?, 1, 0, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, '#111214', 'user', ?, 'free', 0, ?, ?, ?, 0, ?, ?)`,
         args: [
           userId,
           email,
@@ -2349,6 +2893,7 @@ export async function handleApiRequest(
           roleMode,
           myReferralCode,
           referrerUserId,
+          emailVerifiedFlag,
           now,
           now,
         ],
@@ -2372,6 +2917,7 @@ export async function handleApiRequest(
         eventName: 'signup',
         meta: { institutional: isInstitutional, referred: Boolean(referrerUserId) },
       });
+      await sendWelcomeEmailAsync(ctx.env, email, name).catch(() => {});
 
       const created = await client.execute({
         sql: 'SELECT * FROM users WHERE id = ? LIMIT 1',
@@ -2407,17 +2953,27 @@ export async function handleApiRequest(
       }
 
       const row = result.rows[0] as unknown as Record<string, unknown>;
-      if (!row.password_hash && email === ADMIN_EMAIL) {
+      if (!row.password_hash) {
+        if (email === ADMIN_EMAIL) {
+          return jsonResponse(
+            {
+              error:
+                'La cuenta administradora requiere configurar ADMIN_INITIAL_PASSWORD o activarse con ADMIN_SETUP_TOKEN.',
+              code: 'ADMIN_SETUP_REQUIRED',
+            },
+            409
+          );
+        }
         return jsonResponse(
           {
-            error: 'Tu cuenta administradora necesita activar su primera contraseña desde la pestaña de activación.',
-            code: 'ADMIN_SETUP_REQUIRED',
+            error:
+              'Esta cuenta fue creada con Google. Inicia sesión con Google o usa "¿Olvidaste tu contraseña?" para crear una clave.',
           },
-          409
+          401
         );
       }
 
-      const ok = verifyPassword(password, row.password_hash ? String(row.password_hash) : null);
+      const ok = verifyPassword(password, String(row.password_hash));
       if (!ok) {
         return jsonResponse({ error: 'Correo o contraseña incorrectos.' }, 401);
       }
@@ -2435,70 +2991,97 @@ export async function handleApiRequest(
 
     // 1C. MERCADO PAGO WEBHOOK (SUBSCRIPTIONS + RECURRING CHARGES + LEGACY PAYMENTS)
     if (pathname === '/api/payments/webhook' && method === 'POST') {
+      if (!checkRateLimit(`mp-webhook:${ctx.clientIp}`, 120)) {
+        return jsonResponse({ error: 'Rate limit exceeded' }, 429);
+      }
       const accessToken = getConfiguredMercadoPagoToken(ctx.env);
       if (!accessToken) {
         return jsonResponse({ ok: true, ignored: true });
       }
+      const webhookSecret = (ctx.env.MERCADOPAGO_WEBHOOK_SECRET || '').trim();
+      if (!webhookSecret || webhookSecret.startsWith('MY_')) {
+        return jsonResponse(
+          { error: 'MERCADOPAGO_WEBHOOK_SECRET no configurado en el servidor.' },
+          503
+        );
+      }
+
       const body = await readJsonBody(request);
       const queryDataId = url.searchParams.get('data.id') || url.searchParams.get('id') || '';
       const bodyData =
         body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : null;
       const resourceId = String(queryDataId || bodyData?.id || '').trim();
+      const signatureDataId = String(queryDataId || resourceId).trim();
       const topic = String(
         body.type || body.topic || url.searchParams.get('type') || url.searchParams.get('topic') || ''
       ).toLowerCase();
 
-      const webhookSecret = (ctx.env.MERCADOPAGO_WEBHOOK_SECRET || '').trim();
-      if (webhookSecret && !webhookSecret.startsWith('MY_')) {
-        if (!verifyMercadoPagoWebhookSignature(request, resourceId, webhookSecret)) {
-          return jsonResponse({ error: 'Firma de webhook inválida.' }, 401);
-        }
+      if (!verifyMercadoPagoWebhookSignature(request, signatureDataId, webhookSecret)) {
+        return jsonResponse({ error: 'Firma de webhook inválida.' }, 401);
       }
 
+      const requestIdHeader = (request.headers.get('x-request-id') || '').trim();
+      const eventKey = `${topic || 'unknown'}:${resourceId}:${requestIdHeader || String(body.action || '')}`;
       if (resourceId) {
+        const dedupRes = await client.execute({
+          sql: `INSERT OR IGNORE INTO mp_webhook_events (event_key, topic, resource_id, processed_at)
+                VALUES (?, ?, ?, ?)`,
+          args: [eventKey, topic || 'unknown', resourceId, new Date().toISOString()],
+        });
+        if (Number(dedupRes.rowsAffected || 0) === 0 && requestIdHeader) {
+          return jsonResponse({ ok: true, duplicate: true });
+        }
+
         if (topic === 'subscription_preapproval' || topic === 'preapproval') {
           const preapproval = await fetchMercadoPagoPreapprovalById(accessToken, resourceId);
-          if (preapproval) {
+          if (!preapproval) {
+            return jsonResponse({ error: 'Error consultando preapproval en Mercado Pago.' }, 502);
+          }
+          const orderRes = await client.execute({
+            sql: `SELECT * FROM payment_orders
+                  WHERE provider_preapproval_id = ? OR external_reference = ?
+                  LIMIT 1`,
+            args: [String(preapproval.id || resourceId), String(preapproval.external_reference || '')],
+          });
+          if (orderRes.rows.length > 0) {
+            await reconcileOrderWithMercadoPagoPreapproval(
+              client,
+              orderRes.rows[0] as unknown as Record<string, unknown>,
+              preapproval,
+              accessToken,
+              ctx.env
+            );
+          }
+        } else if (topic === 'subscription_authorized_payment') {
+          const authPayment = await fetchMercadoPagoAuthorizedPaymentById(accessToken, resourceId);
+          if (!authPayment) {
+            return jsonResponse({ error: 'Error consultando cobro recurrente en Mercado Pago.' }, 502);
+          }
+          const preapprovalId = authPayment.preapproval_id
+            ? String(authPayment.preapproval_id)
+            : '';
+          if (preapprovalId) {
+            const preapproval = await fetchMercadoPagoPreapprovalById(accessToken, preapprovalId);
+            if (!preapproval) {
+              return jsonResponse({ error: 'Error consultando preapproval padre en Mercado Pago.' }, 502);
+            }
             const orderRes = await client.execute({
               sql: `SELECT * FROM payment_orders
                     WHERE provider_preapproval_id = ? OR external_reference = ?
                     LIMIT 1`,
-              args: [String(preapproval.id || resourceId), String(preapproval.external_reference || '')],
+              args: [
+                String(preapproval.id || preapprovalId),
+                String(preapproval.external_reference || authPayment.external_reference || ''),
+              ],
             });
             if (orderRes.rows.length > 0) {
               await reconcileOrderWithMercadoPagoPreapproval(
                 client,
                 orderRes.rows[0] as unknown as Record<string, unknown>,
                 preapproval,
-                accessToken
+                accessToken,
+                ctx.env
               );
-            }
-          }
-        } else if (topic === 'subscription_authorized_payment') {
-          const authPayment = await fetchMercadoPagoAuthorizedPaymentById(accessToken, resourceId);
-          const preapprovalId = authPayment?.preapproval_id
-            ? String(authPayment.preapproval_id)
-            : '';
-          if (preapprovalId) {
-            const preapproval = await fetchMercadoPagoPreapprovalById(accessToken, preapprovalId);
-            if (preapproval) {
-              const orderRes = await client.execute({
-                sql: `SELECT * FROM payment_orders
-                      WHERE provider_preapproval_id = ? OR external_reference = ?
-                      LIMIT 1`,
-                args: [
-                  String(preapproval.id || preapprovalId),
-                  String(preapproval.external_reference || authPayment?.external_reference || ''),
-                ],
-              });
-              if (orderRes.rows.length > 0) {
-                await reconcileOrderWithMercadoPagoPreapproval(
-                  client,
-                  orderRes.rows[0] as unknown as Record<string, unknown>,
-                  preapproval,
-                  accessToken
-                );
-              }
             }
           }
         } else if (topic === 'payment' || !topic) {
@@ -2512,7 +3095,8 @@ export async function handleApiRequest(
               await reconcileOrderWithMercadoPago(
                 client,
                 orderRes.rows[0] as unknown as Record<string, unknown>,
-                mpPayment
+                mpPayment,
+                ctx.env
               );
             }
           } else {
@@ -2527,7 +3111,8 @@ export async function handleApiRequest(
                   client,
                   orderRes.rows[0] as unknown as Record<string, unknown>,
                   preapproval,
-                  accessToken
+                  accessToken,
+                  ctx.env
                 );
               }
             }
@@ -2653,12 +3238,27 @@ export async function handleApiRequest(
         );
       }
       const rowRes = await client.execute({
-        sql: 'SELECT password_hash FROM users WHERE id = ? LIMIT 1',
+        sql: 'SELECT password_hash, subscription_preapproval_id FROM users WHERE id = ? LIMIT 1',
         args: [user.id],
       });
       const storedHash = rowRes.rows[0]?.password_hash ? String(rowRes.rows[0].password_hash) : null;
-      if (!verifyPassword(confirmPassword, storedHash)) {
-        return jsonResponse({ error: 'La contraseña ingresada no es correcta.' }, 401);
+      const activePreapprovalId = rowRes.rows[0]?.subscription_preapproval_id
+        ? String(rowRes.rows[0].subscription_preapproval_id)
+        : null;
+      if (storedHash) {
+        if (!verifyPassword(confirmPassword, storedHash)) {
+          return jsonResponse({ error: 'La contraseña ingresada no es correcta.' }, 401);
+        }
+      } else if (confirmPassword.trim().toUpperCase() !== 'ELIMINAR') {
+        return jsonResponse(
+          { error: 'Para cuentas con Google, escribe ELIMINAR para confirmar la baja permanente.' },
+          400
+        );
+      }
+
+      const mpToken = getConfiguredMercadoPagoToken(ctx.env);
+      if (mpToken && activePreapprovalId) {
+        await cancelMercadoPagoPreapproval(mpToken, activePreapprovalId).catch(() => false);
       }
 
       await recordAnalyticsEvent(client, { userId: null, eventName: 'account_deleted' });
@@ -2758,8 +3358,8 @@ export async function handleApiRequest(
       const bio = String(body.bio ?? user.bio).trim().slice(0, 320);
       const rawColor = String(body.avatarColor ?? user.avatarColor);
       const avatarColor = ALLOWED_AVATAR_COLORS.has(rawColor) ? rawColor : user.avatarColor;
-      const rawAccent = String(body.institutionAccentColor ?? user.institutionAccentColor ?? '#E8EE63').trim();
-      const institutionAccentColor = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#E8EE63';
+      const rawAccent = String(body.institutionAccentColor ?? user.institutionAccentColor ?? '#0057FF').trim();
+      const institutionAccentColor = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#0057FF';
 
       let avatarUrl: string | null = user.avatarUrl ?? null;
       if (body.avatarUrl !== undefined) {
@@ -3043,17 +3643,31 @@ export async function handleApiRequest(
       if (validTier) {
         const nextSubStatus: SubscriptionStatus = nextTier === 'free' ? 'none' : 'active';
         const nextSubProvider: SubscriptionProvider | null = nextTier === 'free' ? null : 'admin';
+        if (nextTier === 'free') {
+          const mpToken = getConfiguredMercadoPagoToken(ctx.env);
+          const preRes = await client.execute({
+            sql: 'SELECT subscription_preapproval_id FROM users WHERE id = ? LIMIT 1',
+            args: [targetId],
+          });
+          const preId = preRes.rows[0]?.subscription_preapproval_id
+            ? String(preRes.rows[0].subscription_preapproval_id)
+            : null;
+          if (mpToken && preId) {
+            await cancelMercadoPagoPreapproval(mpToken, preId).catch(() => false);
+          }
+        }
         await client.execute({
           sql: `UPDATE users
                 SET subscription_tier = ?,
                     role_mode = ?,
                     subscription_status = ?,
                     subscription_provider = ?,
+                    subscription_preapproval_id = CASE WHEN ? = 'free' THEN NULL ELSE subscription_preapproval_id END,
                     subscription_renews_at = NULL,
                     subscription_auto_renew = 0,
                     updated_at = ?
                 WHERE id = ?`,
-          args: [nextTier, nextRole, nextSubStatus, nextSubProvider, now, targetId],
+          args: [nextTier, nextRole, nextSubStatus, nextSubProvider, nextTier, now, targetId],
         });
       } else {
         await client.execute({
@@ -3075,7 +3689,7 @@ export async function handleApiRequest(
         return jsonResponse({ error: 'No puedes eliminar tu propia cuenta administradora.' }, 400);
       }
       const existing = await client.execute({
-        sql: 'SELECT id, email, system_role FROM users WHERE id = ? LIMIT 1',
+        sql: 'SELECT id, email, system_role, subscription_preapproval_id FROM users WHERE id = ? LIMIT 1',
         args: [targetId],
       });
       if (existing.rows.length === 0) {
@@ -3084,6 +3698,13 @@ export async function handleApiRequest(
       const targetEmail = normalizeEmail(String(existing.rows[0].email || ''));
       if (String(existing.rows[0].system_role) === 'admin' || targetEmail === ADMIN_EMAIL) {
         return jsonResponse({ error: 'La cuenta administradora principal no se puede eliminar.' }, 403);
+      }
+      const mpToken = getConfiguredMercadoPagoToken(ctx.env);
+      const preId = existing.rows[0].subscription_preapproval_id
+        ? String(existing.rows[0].subscription_preapproval_id)
+        : null;
+      if (mpToken && preId) {
+        await cancelMercadoPagoPreapproval(mpToken, preId).catch(() => false);
       }
       await deleteUserAndRelatedData(client, targetId);
       invalidateSessionCache({ userId: targetId });
@@ -3140,7 +3761,10 @@ export async function handleApiRequest(
       }
 
       const body = await readJsonBody(request);
-      const targetCheck = validateCheckoutTarget(user.subscriptionTier, body.targetTier);
+      const allowSameTierRenewal = Boolean(!user.subscriptionAutoRenew && user.subscriptionRenewsAt);
+      const targetCheck = validateCheckoutTarget(user.subscriptionTier, body.targetTier, {
+        allowSameTierRenewal,
+      });
       if (!targetCheck.valid) {
         return jsonResponse({ error: targetCheck.reason }, 400);
       }
@@ -3191,11 +3815,14 @@ export async function handleApiRequest(
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
           Accept: 'application/json',
+          'X-Idempotency-Key': orderId,
         },
         body: JSON.stringify(preapprovalPayload),
       });
 
       if (!mpRes.ok) {
+        const mpErrText = await mpRes.text().catch(() => '');
+        console.error('Mercado Pago /preapproval error:', mpRes.status, mpErrText.slice(0, 300));
         return jsonResponse(
           {
             error:
@@ -3260,6 +3887,9 @@ export async function handleApiRequest(
     }
 
     if (pathname === '/api/payments/verify' && method === 'POST') {
+      if (!checkRateLimit(`verify:${ctx.clientIp}:${user.id}`, 25)) {
+        return jsonResponse({ error: 'Demasiadas verificaciones seguidas. Espera un momento.' }, 429);
+      }
       const body = await readJsonBody(request);
       const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
       const preapprovalIdFromClient =
@@ -3288,6 +3918,7 @@ export async function handleApiRequest(
             order.providerPreapprovalId || preapprovalIdFromClient || '';
           if (
             order.billingMode === 'recurring_monthly' ||
+            order.billingMode === 'recurring_3m' ||
             order.billingMode === 'recurring_annual' ||
             targetPreapprovalId
           ) {
@@ -3302,22 +3933,16 @@ export async function handleApiRequest(
                 client,
                 orderRow,
                 preapproval,
-                accessToken
+                accessToken,
+                ctx.env
               );
-              if (order.status === 'paid') {
-                await recordAnalyticsEvent(client, {
-                  userId: user.id,
-                  eventName: 'subscription_activated',
-                  meta: { targetTier: order.targetTier, billingMonths: order.billingMonths },
-                });
-              }
             }
           } else {
             const mpPayment = paymentId
               ? await fetchMercadoPagoPaymentById(accessToken, paymentId)
               : await searchMercadoPagoPaymentByReference(accessToken, order.externalReference);
             if (mpPayment) {
-              order = await reconcileOrderWithMercadoPago(client, orderRow, mpPayment);
+              order = await reconcileOrderWithMercadoPago(client, orderRow, mpPayment, ctx.env);
             }
           }
         }
@@ -3329,16 +3954,17 @@ export async function handleApiRequest(
       });
       const freshUser = mapUserRow(freshUserRes.rows[0] as unknown as Record<string, unknown>);
 
+      const cycleText = order.billingMonths === 3 ? 'Pack 3 meses' : 'Suscripción mensual';
       const message =
         order.status === 'paid'
-          ? `¡Suscripción mensual confirmada! Tu Plan ${order.targetTier.toUpperCase()} ya está activo con renovación automática.`
+          ? `¡${cycleText} confirmada! Tu Plan ${order.targetTier.toUpperCase()} ya está activo.`
           : order.status === 'cancelled'
           ? 'La suscripción fue cancelada en Mercado Pago. Puedes iniciarla nuevamente cuando quieras.'
           : order.status === 'rejected'
           ? 'El cobro fue rechazado por el medio de pago. Puedes intentarlo nuevamente.'
           : order.status === 'awaiting_review'
-          ? 'Tu solicitud de transferencia mensual está en revisión por administración.'
-          : 'La autorización de la suscripción mensual aún figura pendiente en Mercado Pago.';
+          ? 'Tu solicitud de transferencia está en revisión por administración.'
+          : 'La autorización de la suscripción aún figura pendiente en Mercado Pago.';
 
       return jsonResponse({ order, user: freshUser, message });
     }
@@ -3565,6 +4191,18 @@ export async function handleApiRequest(
       const now = new Date().toISOString();
 
       if (action === 'approve') {
+        if (String(row.provider || '') !== 'bank_transfer') {
+          return jsonResponse(
+            { error: 'Solo se pueden aprobar manualmente solicitudes de transferencia bancaria.' },
+            400
+          );
+        }
+        if (String(row.status || '') !== 'awaiting_review') {
+          return jsonResponse(
+            { error: 'Esta solicitud ya fue procesada anteriormente.' },
+            409
+          );
+        }
         const targetTier: PaidSubscriptionTier = normalizePaidTier(row.target_tier);
         const targetUserId = String(row.user_id);
         const currentTier = String(row.subscription_tier || 'free') as SubscriptionTier;
@@ -3574,7 +4212,7 @@ export async function handleApiRequest(
           : null;
         const billingMonths = Math.max(1, Number(row.billing_months || 1));
 
-        // If renewing same tier with remaining future days, extend from current expiry; otherwise start 1 month from now
+        // If renewing same tier with remaining future days, extend from current expiry; otherwise start from now
         const baseRenewalFrom =
           currentTier === targetTier &&
           currentRenewsAt &&
@@ -3583,21 +4221,22 @@ export async function handleApiRequest(
             : now;
         const nextRenewalIso = computeNextMonthlyRenewalISO(baseRenewalFrom, billingMonths);
 
-        const statements: Array<{ sql: string; args: Array<string | number | null> }> = [
-          {
-            sql: `UPDATE payment_orders
-                  SET status = 'paid',
-                      paid_at = COALESCE(paid_at, ?),
-                      next_payment_date = ?,
-                      updated_at = ?
-                  WHERE id = ?`,
-            args: [now, nextRenewalIso, now, orderId],
-          },
-        ];
+        const orderClaim = await client.execute({
+          sql: `UPDATE payment_orders
+                SET status = 'paid',
+                    paid_at = COALESCE(paid_at, ?),
+                    next_payment_date = ?,
+                    updated_at = ?
+                WHERE id = ? AND status = 'awaiting_review' AND provider = 'bank_transfer'`,
+          args: [now, nextRenewalIso, now, orderId],
+        });
+        if (Number(orderClaim.rowsAffected || 0) === 0) {
+          return jsonResponse({ error: 'Esta solicitud ya fue aprobada o rechazada.' }, 409);
+        }
 
         if (canTierUpgradeTo(currentTier, targetTier) || currentTier === targetTier) {
           const nextRole = resolveEffectiveRoleMode(currentRole, targetTier);
-          statements.push({
+          await client.execute({
             sql: `UPDATE users
                   SET subscription_tier = ?,
                       role_mode = ?,
@@ -3611,11 +4250,25 @@ export async function handleApiRequest(
           });
         }
 
-        await client.batch(statements, 'write');
+        await markDiscountRedemptionConsumed(
+          client,
+          targetUserId,
+          row.discount_code ? String(row.discount_code) : null,
+          orderId
+        );
+        await recordPaymentLedgerEntry(client, {
+          orderId,
+          userId: targetUserId,
+          provider: 'bank_transfer',
+          providerEventId: orderId,
+          targetTier,
+          amountCLP: Number(row.final_amount_clp || 0),
+          status: 'paid',
+        });
         invalidateSessionCache({ userId: targetUserId });
       } else {
         await client.execute({
-          sql: `UPDATE payment_orders SET status = 'rejected', updated_at = ? WHERE id = ?`,
+          sql: `UPDATE payment_orders SET status = 'rejected', updated_at = ? WHERE id = ? AND status = 'awaiting_review'`,
           args: [now, orderId],
         });
       }
@@ -3631,14 +4284,26 @@ export async function handleApiRequest(
       const updatedOrder = mapPaymentOrderRow(
         refreshed.rows[0] as unknown as Record<string, unknown>
       );
+      const periodLabel =
+        updatedOrder.billingMonths >= 12
+          ? `${updatedOrder.billingMonths} meses`
+          : updatedOrder.billingMonths > 1
+          ? `${updatedOrder.billingMonths} meses`
+          : '1 mes';
       if (action === 'approve' && updatedOrder.userEmail) {
         await recordAnalyticsEvent(client, {
           userId: updatedOrder.userId,
           eventName: 'subscription_activated',
           meta: { targetTier: updatedOrder.targetTier, provider: 'bank_transfer' },
         });
+        await sendPaymentReceiptEmailAsync(ctx.env, {
+          to: updatedOrder.userEmail,
+          name: updatedOrder.userName || 'Docente',
+          tier: updatedOrder.targetTier,
+          amountCLP: updatedOrder.finalAmountCLP,
+          billingLabel: `Transferencia bancaria (${periodLabel})`,
+        }).catch(() => {});
       }
-      const periodLabel = updatedOrder.billingMonths >= 12 ? '12 meses' : '1 mes';
       return jsonResponse({
         ok: true,
         order: updatedOrder,
@@ -3942,25 +4607,64 @@ export async function handleApiRequest(
         );
       }
 
-      // Atomic conditional increment prevents concurrent over-redemption
+      const now = new Date().toISOString();
+      const todayIso = now.slice(0, 10);
+      const redemptionId = `red_${crypto.randomUUID()}`;
+
+      // Insert redemption first (protected by UNIQUE(code_id, user_id)) before claiming a slot
+      try {
+        await client.execute({
+          sql: `INSERT INTO code_redemptions (
+                  id, code_id, user_id, kind, target_tier, discount_percent, duration_months, redeemed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            redemptionId,
+            codeId,
+            user.id,
+            kind,
+            targetTier,
+            discountPercent,
+            kind === 'activate_plan' ? durationMonths : null,
+            now,
+          ],
+        });
+      } catch {
+        return jsonResponse({ error: 'Ya canjeaste este código anteriormente en tu cuenta.' }, 409);
+      }
+
+      // Atomic conditional increment with expiration check prevents concurrent over-redemption
       const claimRes = await client.execute({
         sql: `UPDATE promo_codes
               SET uses_count = uses_count + 1
-              WHERE id = ? AND is_active = 1 AND uses_count < max_uses`,
-        args: [codeId],
+              WHERE id = ? AND is_active = 1 AND uses_count < max_uses
+                AND (expires_at IS NULL OR expires_at >= ?)`,
+        args: [codeId, todayIso],
       });
       if (claimRes.rowsAffected === 0) {
-        return jsonResponse({ error: 'Este código ya no tiene usos disponibles.' }, 409);
+        await client.execute({
+          sql: 'DELETE FROM code_redemptions WHERE id = ?',
+          args: [redemptionId],
+        });
+        return jsonResponse({ error: 'Este código venció o ya no tiene usos disponibles.' }, 409);
       }
-
-      const now = new Date().toISOString();
-      const redemptionId = `red_${crypto.randomUUID()}`;
 
       let nextTier: SubscriptionTier = user.subscriptionTier;
       let nextRole: UserRoleMode = user.roleMode;
       let nextRenewsAt: string | null = user.subscriptionRenewsAt ?? null;
 
       if (kind === 'activate_plan') {
+        const mpToken = getConfiguredMercadoPagoToken(ctx.env);
+        const preRes = await client.execute({
+          sql: 'SELECT subscription_preapproval_id FROM users WHERE id = ? LIMIT 1',
+          args: [user.id],
+        });
+        const existingPreId = preRes.rows[0]?.subscription_preapproval_id
+          ? String(preRes.rows[0].subscription_preapproval_id)
+          : null;
+        if (mpToken && existingPreId) {
+          await cancelMercadoPagoPreapproval(mpToken, existingPreId).catch(() => false);
+        }
+
         nextTier = targetTier;
         nextRole = resolveEffectiveRoleMode(user.roleMode, nextTier);
         if (durationMonths && durationMonths > 0) {
@@ -3975,55 +4679,20 @@ export async function handleApiRequest(
           nextRenewsAt = null;
         }
 
-        await client.batch(
-          [
-            {
-              sql: `INSERT INTO code_redemptions (
-                      id, code_id, user_id, kind, target_tier, discount_percent, duration_months, redeemed_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-              args: [
-                redemptionId,
-                codeId,
-                user.id,
-                kind,
-                targetTier,
-                discountPercent,
-                durationMonths,
-                now,
-              ],
-            },
-            {
-              sql: `UPDATE users
-                    SET subscription_tier = ?,
-                        role_mode = ?,
-                        subscription_status = 'active',
-                        subscription_provider = 'promo_key',
-                        subscription_renews_at = ?,
-                        subscription_auto_renew = 0,
-                        updated_at = ?
-                    WHERE id = ?`,
-              args: [nextTier, nextRole, nextRenewsAt, now, user.id],
-            },
-          ],
-          'write'
-        );
-        invalidateSessionCache({ userId: user.id });
-      } else {
         await client.execute({
-          sql: `INSERT INTO code_redemptions (
-                  id, code_id, user_id, kind, target_tier, discount_percent, duration_months, redeemed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            redemptionId,
-            codeId,
-            user.id,
-            kind,
-            targetTier,
-            discountPercent,
-            null,
-            now,
-          ],
+          sql: `UPDATE users
+                SET subscription_tier = ?,
+                    role_mode = ?,
+                    subscription_status = 'active',
+                    subscription_provider = 'promo_key',
+                    subscription_preapproval_id = NULL,
+                    subscription_renews_at = ?,
+                    subscription_auto_renew = 0,
+                    updated_at = ?
+                WHERE id = ?`,
+          args: [nextTier, nextRole, nextRenewsAt, now, user.id],
         });
+        invalidateSessionCache({ userId: user.id });
       }
 
       const benefit: UserRedeemedBenefit = {
@@ -4053,7 +4722,8 @@ export async function handleApiRequest(
               roleMode: nextRole,
             };
 
-      const planLabel = targetTier === 'pro' ? 'PRO' : 'PLUS';
+      const planLabel =
+        targetTier === 'pro' ? 'PRO' : targetTier === 'coach' ? 'ENTRENADOR' : 'PLUS';
       const durationText =
         durationMonths && durationMonths > 0
           ? ` por ${formatPromoDurationLabel(durationMonths)}`
@@ -4382,7 +5052,7 @@ export async function handleApiRequest(
             name: String(row.name),
             handle: String(row.handle),
             roleTitle: String(row.role_title || defaultRoleTitleForMode(roleMode)),
-            institution: String(row.institution || 'PlanEFIcador'),
+            institution: String(row.institution || 'Muvik'),
             city: String(row.city || ''),
             specialty: String(row.specialty || ''),
             avatarInitials: String(row.avatar_initials || 'PE'),
@@ -4710,7 +5380,7 @@ export async function handleApiRequest(
           name: String(row.name),
           handle: String(row.handle),
           roleTitle: String(row.role_title || defaultRoleTitleForMode(roleMode)),
-          institution: String(row.institution || 'PlanEFIcador'),
+          institution: String(row.institution || 'Muvik'),
           city: String(row.city || ''),
           specialty: String(row.specialty || ''),
           avatarInitials: String(row.avatar_initials || 'PE'),
@@ -4778,7 +5448,7 @@ export async function handleApiRequest(
             kind: 'new_follower',
             referenceId: user.id,
             title: `${user.name} comenzó a seguir tus planificaciones`,
-            body: user.institution || user.roleTitle || 'Comunidad PlanEFIcador',
+            body: user.institution || user.roleTitle || 'Comunidad Muvik',
             createdAtIso: nowIso,
           })
         : undefined;
@@ -4908,7 +5578,7 @@ export async function handleApiRequest(
         kind: 'friend_request',
         referenceId: user.id,
         title: `${user.name} te envió una solicitud de amistad`,
-        body: user.institution || user.roleTitle || 'Colega en PlanEFIcador',
+        body: user.institution || user.roleTitle || 'Colega en Muvik',
         createdAtIso: now,
       });
 
@@ -5120,7 +5790,7 @@ export async function handleApiRequest(
         authorName: user.name,
         authorHandle: user.handle,
         authorRole: user.roleTitle,
-        authorInstitution: user.institution || 'PlanEFIcador',
+        authorInstitution: user.institution || 'Muvik',
         authorInitials: user.avatarInitials,
         authorColor: user.avatarColor,
         authorAvatarUrl: user.avatarUrl || null,
@@ -5311,7 +5981,7 @@ export async function handleApiRequest(
         authorName: String(rootRow.author_name),
         authorHandle: String(rootRow.author_handle),
         authorRole: String(rootRow.author_role_title || defaultRoleTitleForMode(originRoleMode)),
-        authorInstitution: String(rootRow.author_institution || 'PlanEFIcador'),
+        authorInstitution: String(rootRow.author_institution || 'Muvik'),
         authorInitials: String(rootRow.author_initials || 'PE'),
         authorColor: String(rootRow.author_color || '#111214'),
         authorAvatarUrl: rootRow.author_avatar_url ? String(rootRow.author_avatar_url) : null,
@@ -5344,7 +6014,7 @@ export async function handleApiRequest(
         authorName: user.name,
         authorHandle: user.handle,
         authorRole: user.roleTitle,
-        authorInstitution: user.institution || 'PlanEFIcador',
+        authorInstitution: user.institution || 'Muvik',
         authorInitials: user.avatarInitials,
         authorColor: user.avatarColor,
         authorAvatarUrl: user.avatarUrl || null,
@@ -6103,7 +6773,7 @@ REGLAS ESTRICTAS:
           thinkingLevel: 'minimal',
           fallbackTotalTokens: 350,
           input: `Campo: "${fieldLabel}" (${fieldName}). ${compactContext}\nTexto actual:\n${currentText}\nSugiere SOLO la continuación inmediata (6 a 20 palabras).`,
-          systemInstruction: `Eres el asistente de autocompletado inline de PlanEFIcador en Chile. ${modeContext}
+          systemInstruction: `Eres el asistente de autocompletado inline de Muvik en Chile. ${modeContext}
 Devuelve SOLO la continuación en "completion" (JSON), sin repetir el texto previo, en español de Chile.`,
           schema: {
             type: 'object',

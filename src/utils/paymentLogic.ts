@@ -113,12 +113,15 @@ export function computeCheckoutQuote(params: {
 
 export function validateCheckoutTarget(
   currentTier: SubscriptionTier,
-  rawTarget: unknown
+  rawTarget: unknown,
+  options?: { allowSameTierRenewal?: boolean }
 ): { valid: true; targetTier: PaidSubscriptionTier } | { valid: false; reason: string } {
   if (rawTarget !== 'plus' && rawTarget !== 'coach' && rawTarget !== 'pro') {
     return { valid: false, reason: 'Selecciona un plan válido (Plus, Entrenador o Pro).' };
   }
-  if (!canTierUpgradeTo(currentTier, rawTarget)) {
+  const canUpgrade = canTierUpgradeTo(currentTier, rawTarget);
+  const canRenewSame = Boolean(options?.allowSameTierRenewal) && currentTier === rawTarget;
+  if (!canUpgrade && !canRenewSame) {
     return {
       valid: false,
       reason:
@@ -154,7 +157,7 @@ export function buildMercadoPagoPreapprovalPayload(params: {
       ? ` (-${params.promoDiscountPercent}%)`
       : ' (Descuento Beta)';
   return {
-    reason: `PlanEFIcador ${planLabel} · ${cycleLabel}${discountSuffix}`,
+    reason: `Muvik ${planLabel} · ${cycleLabel}${discountSuffix}`,
     external_reference: params.externalReference,
     payer_email: params.payerEmail,
     auto_recurring: {
@@ -263,11 +266,18 @@ export function parseMercadoPagoSignatureHeader(
 }
 
 export function buildMercadoPagoSignatureManifest(params: {
-  dataId: string;
-  requestId: string;
-  ts: string;
+  dataId?: string;
+  requestId?: string;
+  ts?: string;
 }): string {
-  return `id:${params.dataId.toLowerCase()};request-id:${params.requestId};ts:${params.ts};`;
+  const parts: string[] = [];
+  const dataId = params.dataId?.trim() || '';
+  const requestId = params.requestId?.trim() || '';
+  const ts = params.ts?.trim() || '';
+  if (dataId) parts.push(`id:${dataId.toLowerCase()}`);
+  if (requestId) parts.push(`request-id:${requestId}`);
+  if (ts) parts.push(`ts:${ts}`);
+  return `${parts.join(';')};`;
 }
 
 export function formatExactCLP(amount: number): string {

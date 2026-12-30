@@ -47,8 +47,8 @@ const PALETTE = {
   muted: [107, 114, 128] as RGB,
   softSurface: [246, 247, 249] as RGB,
   border: [232, 234, 240] as RGB,
-  lime: [232, 238, 99] as RGB,
-  limeSoft: [250, 252, 224] as RGB,
+  lime: [0, 87, 255] as RGB,
+  limeSoft: [232, 240, 255] as RGB,
   coral: [242, 102, 102] as RGB,
   coralSoft: [253, 241, 240] as RGB,
   sky: [124, 212, 250] as RGB,
@@ -149,25 +149,25 @@ function drawBrandedHeroBanner(
   doc.setTextColor(...primaryText);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13.5);
-  const titleLines = doc.splitTextToSize(title || 'Documento PlanEFIcador', contentWidth - 14);
+  const titleLines = doc.splitTextToSize(title || 'Documento Muvik', contentWidth - 14);
   doc.text(titleLines.slice(0, 2), marginX + 6, 38.5);
 }
 
 function drawDefaultMonogram(doc: jsPDF, x: number, y: number, darkBanner: boolean): void {
   doc.setFillColor(...(darkBanner ? PALETTE.white : PALETTE.ink));
   doc.roundedRect(x, y, 11, 11, 3, 3, 'F');
-  doc.setTextColor(...(darkBanner ? PALETTE.ink : PALETTE.lime));
+  doc.setTextColor(...(darkBanner ? PALETTE.ink : PALETTE.sky));
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  doc.text('PE', x + 5.5, y + 7, { align: 'center' });
+  doc.text('MV', x + 5.5, y + 7, { align: 'center' });
 }
 
 function drawPageFooters(doc: jsPDF, subtitle: string, branding?: InstitutionalBranding): void {
   const totalPages = doc.getNumberOfPages();
   const hasCustomInstitution = Boolean(branding?.institutionName?.trim());
   const brandLabel = hasCustomInstitution
-    ? `${branding!.institutionName!.trim()} · PlanEFIcador`
-    : 'Planificado en PlanEFIcador Beta · planeficador.cl';
+    ? `${branding!.institutionName!.trim()} · Muvik`
+    : 'Planificado en Muvik Beta · planeficador.cl';
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     const pageW = doc.internal.pageSize.getWidth();
@@ -195,7 +195,7 @@ async function downloadWorkbookAsXlsx(
 ): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'PlanEFIcador';
+  workbook.creator = 'Muvik';
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet(sheetName, {
@@ -311,7 +311,7 @@ export async function buildPlanPDFDocument(
   doc.setFontSize(8);
   doc.text(`${plan.level}`, pillX + pillW / 2, pillY + 5, { align: 'center' });
 
-  doc.setTextColor(...(darkBanner ? PALETTE.muted : PALETTE.lime));
+  doc.setTextColor(...(darkBanner ? PALETTE.muted : PALETTE.sky));
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text(`${plan.durationMinutes || 45} min  ·  ${plan.date || 'Sin fecha'}`, pillX + pillW / 2, pillY + 9.5, {
@@ -486,7 +486,7 @@ export async function exportRubricToPDF(
     marginX: 14,
     contentWidth: 182,
     title: rubric.title || 'Rúbrica de Evaluación',
-    kicker: 'PlanEFIcador · Instrumento de Evaluación MINEDUC',
+    kicker: 'Muvik · Instrumento de Evaluación MINEDUC',
     subtitle: `${rubric.level}  ·  ${rubric.oaCodes.join(', ') || 'OA flexible'}  ·  ${maxPoints} pts máx. (${rubric.exigenciaPct}% exigencia)`,
     branding,
   });
@@ -573,7 +573,7 @@ export async function exportAnnualPlanToPDF(
     marginX: 14,
     contentWidth: 182,
     title: `Planificación Anual y Carta Gantt ${year}`,
-    kicker: 'PlanEFIcador · Distribución Semestral y Unidades MINEDUC',
+    kicker: 'Muvik · Distribución Semestral y Unidades MINEDUC',
     subtitle: `${units.length} unidades planificadas  ·  ${plans.length} clases vinculables`,
     branding,
   });
@@ -840,7 +840,7 @@ export async function exportCourseGradesToPDF(
       marginX: 14,
       contentWidth: 182,
       title: `Lista Pública Seudonimizada · ${course.name}`,
-      kicker: 'PlanEFIcador · Listado Apto para Difusión (Ley 21.719 Chile)',
+      kicker: 'Muvik · Listado Apto para Difusión (Ley 21.719 Chile)',
       subtitle: `${course.level}  ·  ${course.institution}  ·  Promedio grupal: ${avg !== null ? avg.toFixed(1).replace('.', ',') : 'S/N'}`,
       branding,
     });
@@ -1013,7 +1013,7 @@ export async function downloadMinistryDocumentPDF(
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   doc.setFillColor(...PALETTE.ink);
   doc.roundedRect(14, 12, 182, 28, 6, 6, 'F');
-  doc.setTextColor(...PALETTE.lime);
+  doc.setTextColor(...PALETTE.sky);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.text(`${docMeta.type.toUpperCase()} · ${docMeta.cycle} · ${docMeta.year}`, 20, 20);

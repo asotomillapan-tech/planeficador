@@ -51,7 +51,7 @@ const SCHOOL_MONTHS = [
   { num: 12, label: 'Dic' },
 ];
 
-const UNIT_COLORS = ['#E8EE63', '#7CD4FA', '#9884F4', '#85E8A8', '#F26666'];
+const UNIT_COLORS = ['#0057FF', '#7CD4FA', '#9884F4', '#85E8A8', '#F26666'];
 
 function buildEmptyUnit(year: number): AnnualUnit {
   const now = new Date().toISOString();
@@ -70,7 +70,7 @@ function buildEmptyUnit(year: number): AnnualUnit {
     assessmentStrategy: '',
     plannedSessions: 8,
     linkedPlanIds: [],
-    color: '#E8EE63',
+    color: '#0057FF',
     updatedAt: now,
   };
 }
@@ -137,7 +137,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         objectivesSummary: 'Diagnóstico motriz, patrones combinados de locomoción/manipulación y hábitos de vida activa.',
         assessmentStrategy: 'Lista de cotejo motriz + Circuito diagnóstico',
         plannedSessions: 10,
-        color: '#E8EE63',
+        color: '#0057FF',
       },
       {
         semester: 1,
@@ -290,7 +290,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           <button
             type="button"
             onClick={() => setEditingUnit(buildEmptyUnit(selectedYear))}
-            className="px-5 py-2.5 rounded-full bg-[#111214] text-[#E8EE63] text-xs font-bold hover:opacity-90 flex items-center gap-1.5"
+            className="px-5 py-2.5 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold hover:opacity-90 flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
             Nueva unidad
@@ -354,7 +354,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       {/* Gantt Timeline */}
       {visibleUnits.length === 0 ? (
         <div className="bg-white rounded-[28px] border border-[#E8EAF0] p-10 text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#E8EE63] text-[#111214] mx-auto flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-[#0057FF] text-white mx-auto flex items-center justify-center">
             <CalendarRange className="w-6 h-6" />
           </div>
           <h2 className="font-display text-xl font-bold text-[#111214]">
@@ -367,7 +367,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             <button
               type="button"
               onClick={handleCreateSuggestedYear}
-              className="px-5 py-2.5 rounded-full bg-[#E8EE63] text-[#111214] text-xs font-bold hover:brightness-95"
+              className="px-5 py-2.5 rounded-full bg-[#0057FF] text-white text-xs font-bold hover:brightness-95"
             >
               Cargar estructura sugerida (4 unidades)
             </button>
@@ -429,7 +429,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         <div
                           style={{
                             gridColumn: `span ${spanCols}`,
-                            backgroundColor: unit.color || '#E8EE63',
+                            backgroundColor: unit.color || '#0057FF',
                           }}
                           className="rounded-xl px-3 py-2.5 text-[#111214] shadow-xs flex items-center justify-between gap-2"
                         >
@@ -672,7 +672,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       onClick={() => setEditingUnit({ ...editingUnit, title: unitName })}
                       className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                         editingUnit.title === unitName
-                          ? 'bg-[#111214] text-[#E8EE63]'
+                          ? 'bg-[#111214] text-[#38BDF8]'
                           : 'bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]'
                       }`}
                     >
@@ -715,7 +715,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         onClick={() => toggleOA(oa.code)}
                         className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
                           selected
-                            ? 'bg-[#111214] text-[#E8EE63]'
+                            ? 'bg-[#111214] text-[#38BDF8]'
                             : 'bg-white border border-[#E8EAF0] text-[#374151]'
                         }`}
                       >
@@ -790,7 +790,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-full bg-[#111214] text-[#E8EE63] text-xs font-bold hover:opacity-90"
+                className="px-5 py-2.5 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold hover:opacity-90"
               >
                 Guardar unidad
               </button>

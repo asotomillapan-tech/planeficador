@@ -6,7 +6,7 @@ import { applyPageSeo } from '../utils/seo';
 export const TermsOfServicePage: React.FC = () => {
   useEffect(() => {
     applyPageSeo({
-      title: 'Términos de Uso — PlanEFIcador (BETA)',
+      title: 'Términos de Uso — Muvik (BETA)',
       description:
         'Condiciones de uso, propiedad docente, tratamiento responsable de fichas físicas y menores, planes mensuales Beta, packs de 3 meses y portabilidad de datos.',
       canonicalPath: '/terminos',
@@ -21,13 +21,13 @@ export const TermsOfServicePage: React.FC = () => {
           className="inline-flex items-center gap-2 text-xs font-bold text-[#6B7280] hover:text-[#111214]"
         >
           <ArrowLeft className="w-4 h-4" />
-          Volver a PlanEFIcador
+          Volver a Muvik
         </Link>
 
         <div className="bg-white rounded-[28px] border border-[#E8EAF0] p-7 sm:p-10 space-y-6">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#E8EE63] flex items-center justify-center shrink-0">
-              <FileCheck2 className="w-5 h-5 text-[#111214]" />
+            <div className="w-11 h-11 rounded-2xl bg-[#0057FF] flex items-center justify-center shrink-0">
+              <FileCheck2 className="w-5 h-5 text-white" />
             </div>
             <div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -40,7 +40,7 @@ export const TermsOfServicePage: React.FC = () => {
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base">1. Objeto del servicio y fase Beta</h2>
             <p className="text-sm text-[#374151] leading-relaxed">
-              PlanEFIcador (actualmente en fase <strong>BETA</strong>) es una plataforma web para docentes, estudiantes de pedagogía y entrenadores de Educación Física y Deporte orientada a planificaciones MINEDUC, rúbricas analíticas, portafolio MBE, cartas Gantt anuales y gestión de cursos o planteles deportivos.
+              Muvik (actualmente en fase <strong>BETA</strong>) es una plataforma web para docentes, estudiantes de pedagogía y entrenadores de Educación Física y Deporte orientada a planificaciones MINEDUC, rúbricas analíticas, portafolio MBE, cartas Gantt anuales y gestión de cursos o planteles deportivos.
             </p>
           </section>
 
@@ -80,7 +80,7 @@ export const TermsOfServicePage: React.FC = () => {
           </section>
 
           <div className="pt-4 border-t border-[#E8EAF0] flex flex-wrap items-center justify-between gap-3 text-xs text-[#6B7280]">
-            <span>PlanEFIcador (BETA) · Educación Física y Deporte Chile</span>
+            <span>Muvik (BETA) · Educación Física y Deporte Chile</span>
             <div className="flex items-center gap-4">
               <Link to="/privacidad" className="font-bold text-[#111214] hover:underline">
                 Política de Privacidad

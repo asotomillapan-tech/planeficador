@@ -5,7 +5,7 @@ import {
   normalizeEmail,
 } from '../src/utils/authValidation.ts';
 import { computeNextMonthlyRenewalISO, isSubscriptionExpired } from '../src/utils/paymentLogic.ts';
-import { resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
+import { getPlanCapabilities, resolveEffectiveRoleMode } from '../src/utils/subscriptionLogic.ts';
 import { computeAiTokenSummary, getCurrentMonthKey } from '../src/utils/aiTokenBudget.ts';
 import { extractMentionHandles } from '../src/utils/mentionsLogic.ts';
 import { COLLAB_SECTION_LABELS } from '../src/utils/collabEnhancementsLogic.ts';
@@ -57,6 +57,7 @@ const ALLOWED_ANALYTICS_EVENTS = new Set([
   'catalog_cloned',
   'referral_copied',
   'account_deleted',
+  'profile_onboarding_completed',
 ]);
 
 export interface EmailEnv {
@@ -356,7 +357,7 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
         department TEXT NOT NULL DEFAULT 'Educación Física',
         level_scope TEXT NOT NULL DEFAULT '',
         semester TEXT NOT NULL DEFAULT '',
-        color TEXT NOT NULL DEFAULT '#E8EE63',
+        color TEXT NOT NULL DEFAULT '#0057FF',
         plan_ids_json TEXT NOT NULL DEFAULT '[]',
         room_ids_json TEXT NOT NULL DEFAULT '[]',
         shared_with_ids_json TEXT NOT NULL DEFAULT '[]',
@@ -373,7 +374,7 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
     `ALTER TABLE users ADD COLUMN avatar_url TEXT`,
     `ALTER TABLE users ADD COLUMN institution_subtitle TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE users ADD COLUMN institution_logo_url TEXT`,
-    `ALTER TABLE users ADD COLUMN institution_accent_color TEXT NOT NULL DEFAULT '#E8EE63'`,
+    `ALTER TABLE users ADD COLUMN institution_accent_color TEXT NOT NULL DEFAULT '#0057FF'`,
     `ALTER TABLE users ADD COLUMN referral_code TEXT`,
     `ALTER TABLE users ADD COLUMN referred_by_user_id TEXT`,
     `ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1`,
@@ -416,29 +417,65 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
   }
 }
 
-export function isTransactionalEmailConfigured(_env: EmailEnv): boolean {
-  return false;
+export function isTransactionalEmailConfigured(env: EmailEnv): boolean {
+  return Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 8);
 }
 
 export async function sendTransactionalEmail(
-  _env: EmailEnv,
-  _params: { to: string; subject: string; html: string; text: string }
+  env: EmailEnv,
+  params: { to: string; subject: string; html: string; text: string }
 ): Promise<{ sent: boolean; configured: boolean; error?: string }> {
-  return { sent: false, configured: false };
+  const apiKey = env.RESEND_API_KEY?.trim() || '';
+  if (!apiKey) {
+    return { sent: false, configured: false };
+  }
+  const from =
+    env.EMAIL_FROM?.trim() || 'Muvik <onboarding@resend.dev>';
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [params.to],
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+      }),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      return {
+        sent: false,
+        configured: true,
+        error: `Resend HTTP ${res.status}: ${errBody.slice(0, 200)}`,
+      };
+    }
+    return { sent: true, configured: true };
+  } catch (err) {
+    return {
+      sent: false,
+      configured: true,
+      error: err instanceof Error ? err.message : 'Error de red enviando correo',
+    };
+  }
 }
 
 function buildEmailLayout(title: string, bodyHtml: string): string {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e8eaf0; border-radius: 20px; overflow: hidden;">
-      <div style="background: #E8EE63; padding: 24px 28px; color: #111214;">
-        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em;">PlanEFIcador</div>
+      <div style="background: #0057FF; padding: 24px 28px; color: #ffffff;">
+        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em;">Muvik</div>
         <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25;">${escapeHtml(title)}</h1>
       </div>
       <div style="padding: 26px 28px; color: #1f2329; font-size: 15px; line-height: 1.6;">
         ${bodyHtml}
       </div>
       <div style="padding: 16px 28px; background: #f6f7f9; color: #6b7280; font-size: 12px;">
-        PlanEFIcador · Planificación docente de Educación Física y entrenamiento deportivo.
+        Muvik · Planificación docente de Educación Física y entrenamiento deportivo.
       </div>
     </div>
   `.trim();
@@ -454,7 +491,7 @@ export async function createAndSendEmailOtp(
       ok: false,
       status: 503,
       error:
-        'El envío automático de códigos al correo requiere configurar RESEND_API_KEY en el servidor. Mientras tanto, los correos institucionales @ufromail.cl y @ufrontera.cl pueden registrarse de forma directa.',
+        'El envío automático de códigos por correo requiere configurar RESEND_API_KEY (y EMAIL_FROM) en las variables del servidor.',
     };
   }
 
@@ -479,8 +516,8 @@ export async function createAndSendEmailOtp(
 
   const isReset = params.purpose === 'password_reset';
   const subject = isReset
-    ? 'Código para recuperar tu contraseña en PlanEFIcador'
-    : 'Tu código de verificación en PlanEFIcador';
+    ? 'Código para recuperar tu contraseña en Muvik'
+    : 'Tu código de verificación en Muvik';
   const heading = isReset ? 'Recuperación de contraseña' : 'Verifica tu correo electrónico';
   const greeting = params.recipientName ? `Hola ${escapeHtml(params.recipientName)},` : 'Hola,';
 
@@ -490,17 +527,17 @@ export async function createAndSendEmailOtp(
       <p style="margin-top: 0;">${greeting}</p>
       <p>${
         isReset
-          ? 'Usa este código de 6 dígitos para definir una nueva contraseña en PlanEFIcador:'
-          : 'Ingresa este código de 6 dígitos para completar tu registro en PlanEFIcador:'
+          ? 'Usa este código de 6 dígitos para definir una nueva contraseña en Muvik:'
+          : 'Ingresa este código de 6 dígitos para completar tu registro en Muvik:'
       }</p>
-      <div style="margin: 22px 0; text-align: center; background: #111214; color: #E8EE63; font-size: 32px; font-weight: 800; letter-spacing: 8px; padding: 18px 14px; border-radius: 14px;">
+      <div style="margin: 22px 0; text-align: center; background: #111214; color: #38BDF8; font-size: 32px; font-weight: 800; letter-spacing: 8px; padding: 18px 14px; border-radius: 14px;">
         ${rawCode}
       </div>
       <p style="font-size: 13px; color: #6b7280;">Este código vence en 15 minutos. Si no solicitaste este correo, puedes ignorarlo con seguridad.</p>
     `
   );
 
-  const text = `${heading}\n\nTu código de 6 dígitos en PlanEFIcador es: ${rawCode}\nVence en 15 minutos.`;
+  const text = `${heading}\n\nTu código de 6 dígitos en Muvik es: ${rawCode}\nVence en 15 minutos.`;
 
   const delivery = await sendTransactionalEmail(env, {
     to: normalizedEmail,
@@ -591,15 +628,15 @@ export async function sendWelcomeEmailAsync(env: EmailEnv, to: string, name: str
   if (!isTransactionalEmailConfigured(env)) return;
   await sendTransactionalEmail(env, {
     to,
-    subject: '¡Bienvenido/a a PlanEFIcador!',
+    subject: '¡Bienvenido/a a Muvik!',
     html: buildEmailLayout(
       `¡Te damos la bienvenida, ${name}!`,
       `
-        <p style="margin-top: 0;">Tu cuenta docente en PlanEFIcador ya está activa y sincronizada en la nube.</p>
+        <p style="margin-top: 0;">Tu cuenta docente en Muvik ya está activa y sincronizada en la nube.</p>
         <p>Ya puedes crear planificaciones alineadas al currículum MINEDUC, generar rúbricas con escala chilena, armar tu planificación anual y compartir recursos con colegas.</p>
       `
     ),
-    text: `¡Bienvenido/a ${name} a PlanEFIcador! Tu cuenta ya está activa y sincronizada en la nube.`,
+    text: `¡Bienvenido/a ${name} a Muvik! Tu cuenta ya está activa y sincronizada en la nube.`,
   });
 }
 
@@ -611,7 +648,7 @@ export async function sendPaymentReceiptEmailAsync(
   const formatted = `$${Math.round(params.amountCLP).toLocaleString('es-CL')} CLP`;
   await sendTransactionalEmail(env, {
     to: params.to,
-    subject: `Plan ${params.tier.toUpperCase()} activado en PlanEFIcador`,
+    subject: `Plan ${params.tier.toUpperCase()} activado en Muvik`,
     html: buildEmailLayout(
       `¡Tu Plan ${params.tier.toUpperCase()} ya está activo!`,
       `
@@ -620,8 +657,183 @@ export async function sendPaymentReceiptEmailAsync(
         <p>Todas las funciones de tu plan ya se encuentran desbloqueadas en tu cuenta.</p>
       `
     ),
-    text: `Hola ${params.name}, tu Plan ${params.tier.toUpperCase()} (${params.billingLabel}) por ${formatted} ya está activo en PlanEFIcador.`,
+    text: `Hola ${params.name}, tu Plan ${params.tier.toUpperCase()} (${params.billingLabel}) por ${formatted} ya está activo en Muvik.`,
   });
+}
+
+export async function sendSubscriptionReminderEmailAsync(
+  env: EmailEnv,
+  params: { to: string; name: string; tier: string; daysLeft: number; renewsAtIso: string }
+): Promise<void> {
+  if (!isTransactionalEmailConfigured(env)) return;
+  const appUrl = (env.APP_URL || 'https://planeficador.cl').replace(/\/+$/, '');
+  const formattedDate = params.renewsAtIso.slice(0, 10);
+  const expired = params.daysLeft <= 0;
+  const subject = expired
+    ? `Tu Plan ${params.tier.toUpperCase()} venció en Muvik`
+    : `Tu Plan ${params.tier.toUpperCase()} vence en ${params.daysLeft} ${params.daysLeft === 1 ? 'día' : 'días'}`;
+  const heading = expired
+    ? `Tu Plan ${params.tier.toUpperCase()} pasó a Base Gratis`
+    : `Renueva tu Plan ${params.tier.toUpperCase()} antes del ${formattedDate}`;
+  await sendTransactionalEmail(env, {
+    to: params.to,
+    subject,
+    html: buildEmailLayout(
+      heading,
+      `
+        <p style="margin-top: 0;">Hola ${escapeHtml(params.name)},</p>
+        <p>${
+          expired
+            ? `Tu suscripción <strong>${escapeHtml(params.tier.toUpperCase())}</strong> venció el ${escapeHtml(formattedDate)}. Tus planificaciones y cursos siguen guardados y puedes reactivar tu plan cuando quieras.`
+            : `Te recordamos que tu suscripción <strong>${escapeHtml(params.tier.toUpperCase())}</strong> vence el <strong>${escapeHtml(formattedDate)}</strong> (en ${params.daysLeft} ${params.daysLeft === 1 ? 'día' : 'días'}).`
+        }</p>
+        <p><a href="${escapeHtml(appUrl)}/app/planes" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#0057FF;color:#ffffff;text-decoration:none;font-weight:700;">Gestionar mi plan →</a></p>
+      `
+    ),
+    text: `Hola ${params.name}, ${heading}. Gestiona tu plan en ${appUrl}/app/planes`,
+  });
+}
+
+export async function runDailySubscriptionMaintenance(
+  client: Client,
+  env: EmailEnv & { MERCADOPAGO_ACCESS_TOKEN?: string }
+): Promise<{ expiredDowngraded: number; mpReconciled: number; remindersSent: number }> {
+  const now = new Date();
+  const nowIso = now.toISOString();
+  let expiredDowngraded = 0;
+  let mpReconciled = 0;
+  let remindersSent = 0;
+
+  // 1. Downgrade expired non-auto-renew paid accounts
+  const expiredRes = await client.execute({
+    sql: `SELECT id, email, name, subscription_tier, role_mode, subscription_renews_at
+          FROM users
+          WHERE system_role != 'admin'
+            AND subscription_tier != 'free'
+            AND COALESCE(subscription_auto_renew, 0) = 0
+            AND subscription_renews_at IS NOT NULL
+            AND subscription_renews_at < ?
+          LIMIT 200`,
+    args: [nowIso],
+  });
+
+  for (const row of expiredRes.rows) {
+    const userId = String(row.id);
+    const prevTier = String(row.subscription_tier || 'plus');
+    const nextRole = resolveEffectiveRoleMode(
+      String(row.role_mode || 'docente') as UserRoleMode,
+      'free'
+    );
+    await client.execute({
+      sql: `UPDATE users
+            SET subscription_tier = 'free',
+                role_mode = ?,
+                subscription_status = 'expired',
+                subscription_auto_renew = 0,
+                updated_at = ?
+            WHERE id = ?`,
+      args: [nextRole, nowIso, userId],
+    });
+    expiredDowngraded += 1;
+    await sendSubscriptionReminderEmailAsync(env, {
+      to: String(row.email),
+      name: String(row.name || 'Docente'),
+      tier: prevTier,
+      daysLeft: 0,
+      renewsAtIso: String(row.subscription_renews_at || nowIso),
+    }).catch(() => {});
+  }
+
+  // 2. Reconcile overdue auto-renew Mercado Pago accounts (>48h past renewal date)
+  const mpToken = env.MERCADOPAGO_ACCESS_TOKEN?.trim() || '';
+  if (mpToken) {
+    const overdueCutoff = new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString();
+    const zombieRes = await client.execute({
+      sql: `SELECT id, email, name, subscription_tier, role_mode, subscription_preapproval_id, subscription_renews_at
+            FROM users
+            WHERE system_role != 'admin'
+              AND subscription_tier != 'free'
+              AND COALESCE(subscription_auto_renew, 0) = 1
+              AND subscription_renews_at IS NOT NULL
+              AND subscription_renews_at < ?
+            LIMIT 50`,
+      args: [overdueCutoff],
+    });
+
+    for (const row of zombieRes.rows) {
+      const preapprovalId = row.subscription_preapproval_id ? String(row.subscription_preapproval_id) : '';
+      if (!preapprovalId) continue;
+      try {
+        const mpRes = await fetch(
+          `https://api.mercadopago.com/preapproval/${encodeURIComponent(preapprovalId)}`,
+          { headers: { Authorization: `Bearer ${mpToken}` } }
+        );
+        if (!mpRes.ok) continue;
+        const mpData = (await mpRes.json()) as { status?: string; next_payment_date?: string };
+        const st = String(mpData.status || '').toLowerCase();
+        const userId = String(row.id);
+        if (st === 'authorized' && mpData.next_payment_date && mpData.next_payment_date > nowIso) {
+          await client.execute({
+            sql: `UPDATE users SET subscription_renews_at = ?, updated_at = ? WHERE id = ?`,
+            args: [mpData.next_payment_date, nowIso, userId],
+          });
+          mpReconciled += 1;
+        } else if (st === 'cancelled' || st === 'paused') {
+          const nextRole = resolveEffectiveRoleMode(
+            String(row.role_mode || 'docente') as UserRoleMode,
+            'free'
+          );
+          await client.execute({
+            sql: `UPDATE users
+                  SET subscription_tier = 'free',
+                      role_mode = ?,
+                      subscription_status = ?,
+                      subscription_auto_renew = 0,
+                      updated_at = ?
+                  WHERE id = ?`,
+            args: [nextRole, st, nowIso, userId],
+          });
+          mpReconciled += 1;
+        }
+      } catch {
+        // Retry on next daily cron run
+      }
+    }
+  }
+
+  // 3. Send 7-day and 2-day renewal reminders for non-auto-renew paid users
+  if (isTransactionalEmailConfigured(env)) {
+    const inEightDays = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000).toISOString();
+    const upcomingRes = await client.execute({
+      sql: `SELECT id, email, name, subscription_tier, subscription_renews_at
+            FROM users
+            WHERE system_role != 'admin'
+              AND subscription_tier != 'free'
+              AND COALESCE(subscription_auto_renew, 0) = 0
+              AND subscription_renews_at IS NOT NULL
+              AND subscription_renews_at > ?
+              AND subscription_renews_at <= ?
+            LIMIT 100`,
+      args: [nowIso, inEightDays],
+    });
+
+    for (const row of upcomingRes.rows) {
+      const renewsAt = String(row.subscription_renews_at);
+      const daysLeft = Math.ceil((Date.parse(renewsAt) - now.getTime()) / (24 * 60 * 60 * 1000));
+      if (daysLeft === 7 || daysLeft === 2) {
+        await sendSubscriptionReminderEmailAsync(env, {
+          to: String(row.email),
+          name: String(row.name || 'Docente'),
+          tier: String(row.subscription_tier || 'plus'),
+          daysLeft,
+          renewsAtIso: renewsAt,
+        }).catch(() => {});
+        remindersSent += 1;
+      }
+    }
+  }
+
+  return { expiredDowngraded, mpReconciled, remindersSent };
 }
 
 const ANALYTICS_FLUSH_BATCH_SIZE = 15;
@@ -790,7 +1002,8 @@ export async function maybeQualifyReferralAndReward(
 
     const u = userRes.rows[0];
     const currentTier = String(u.subscription_tier || 'free') as SubscriptionTier;
-    const targetTier: SubscriptionTier = currentTier === 'pro' ? 'pro' : 'plus';
+    const targetTier: SubscriptionTier =
+      currentTier === 'pro' ? 'pro' : currentTier === 'coach' ? 'coach' : 'plus';
     const currentRenewsAt = u.subscription_renews_at ? String(u.subscription_renews_at) : null;
     const baseFrom =
       currentRenewsAt && !isSubscriptionExpired(currentRenewsAt, now) ? currentRenewsAt : now;
@@ -800,26 +1013,35 @@ export async function maybeQualifyReferralAndReward(
       targetTier
     );
 
-    await client.batch(
-      [
-        ...idsToReward.map((rid) => ({
-          sql: `UPDATE referrals SET status = 'rewarded', rewarded_at = ? WHERE id = ?`,
-          args: [now, rid],
-        })),
-        {
-          sql: `UPDATE users
-                SET subscription_tier = ?,
-                    role_mode = ?,
-                    subscription_status = 'active',
-                    subscription_provider = COALESCE(subscription_provider, 'referral_reward'),
-                    subscription_renews_at = ?,
-                    updated_at = ?
-                WHERE id = ?`,
-          args: [targetTier, nextRole, nextRenewsAt, now, referrerId],
-        },
-      ],
-      'write'
-    );
+    const claimRes = await client.execute({
+      sql: `UPDATE referrals
+            SET status = 'rewarded', rewarded_at = ?
+            WHERE id IN (?, ?, ?) AND status = 'qualified'`,
+      args: [now, idsToReward[0], idsToReward[1], idsToReward[2]],
+    });
+    if (Number(claimRes.rowsAffected || 0) < 3) {
+      return;
+    }
+
+    await client.execute({
+      sql: `UPDATE users
+            SET subscription_tier = ?,
+                role_mode = ?,
+                subscription_status = 'active',
+                subscription_provider = COALESCE(subscription_provider, 'referral_reward'),
+                subscription_renews_at = ?,
+                updated_at = ?
+            WHERE id = ?`,
+      args: [targetTier, nextRole, nextRenewsAt, now, referrerId],
+    });
+
+    await sendPaymentReceiptEmailAsync(env, {
+      to: String(u.email),
+      name: String(u.name || 'Docente'),
+      tier: targetTier,
+      amountCLP: 0,
+      billingLabel: 'Recompensa por 3 colegas referidos (+1 mes gratis)',
+    }).catch(() => {});
   } catch {
     // Never interrupt plan saving on referral bonus errors
   }
@@ -885,7 +1107,7 @@ export async function handlePublicCatalogRequest(
           authorId: String(row.author_id || ''),
           authorName: String(row.author_name || 'Docente'),
           authorHandle: String(row.author_handle || '@docente'),
-          authorInstitution: String(row.author_institution || 'PlanEFIcador'),
+          authorInstitution: String(row.author_institution || 'Muvik'),
           authorInitials: String(row.author_initials || 'PE'),
           authorColor: String(row.author_color || '#111214'),
           authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,
@@ -927,7 +1149,7 @@ export async function handlePublicCatalogRequest(
       authorId: String(row.author_id || ''),
       authorName: String(row.author_name || 'Docente'),
       authorHandle: String(row.author_handle || '@docente'),
-      authorInstitution: String(row.author_institution || 'PlanEFIcador'),
+      authorInstitution: String(row.author_institution || 'Muvik'),
       authorInitials: String(row.author_initials || 'PE'),
       authorColor: String(row.author_color || '#111214'),
       authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,
@@ -1222,7 +1444,7 @@ function sanitizeAnnualUnit(raw: Partial<AnnualUnit>, fallbackId: string): Annua
     linkedPlanIds: Array.isArray(raw.linkedPlanIds)
       ? raw.linkedPlanIds.map((p) => String(p).slice(0, 120)).slice(0, 50)
       : [],
-    color: String(raw.color || '#E8EE63').slice(0, 20),
+    color: String(raw.color || '#0057FF').slice(0, 20),
     updatedAt: now,
   };
 }
@@ -1237,6 +1459,8 @@ export async function handleWorkspaceCloudRequest(params: {
 }): Promise<Response | null> {
   const { request, client, user, pathname, readJsonBody, formatRelativeTimeEs } = params;
   const method = request.method.toUpperCase();
+  const planCaps = getPlanCapabilities(user.subscriptionTier);
+  const isAdminUser = Boolean(user.isAdmin);
 
   // --- COURSES CRUD ---
   if (pathname === '/api/courses' && method === 'GET') {
@@ -1264,6 +1488,30 @@ export async function handleWorkspaceCloudRequest(params: {
     const rawCourse = (body.course && typeof body.course === 'object' ? body.course : body) as Partial<Course>;
     const course = sanitizeCourse(rawCourse, courseId);
     course.id = courseId;
+
+    // Enforce backend paywall on premium course/client fields while preserving free roster/attendance access
+    if (!isAdminUser && !planCaps.canUseCoursesAndGrades) {
+      course.evaluations = [];
+      course.schedule = [];
+      course.students = course.students.map((st) => ({
+        ...st,
+        grades: {},
+        evaluationIndicators: {},
+        fitnessAssessments: [],
+        rpeSessions: [],
+        paymentHistory: [],
+        healthProfile: undefined,
+      }));
+    } else if (!isAdminUser && !planCaps.canUseClientBillingAndHealth) {
+      course.students = course.students.map((st) => ({
+        ...st,
+        rpeSessions: [],
+        paymentHistory: [],
+        healthProfile: undefined,
+        monthlyFeeCLP: undefined,
+      }));
+    }
+
     const now = new Date().toISOString();
     const upsertRes = await client.execute({
       sql: `INSERT INTO courses (id, user_id, name, level, context, institution, payload_json, created_at, updated_at)
@@ -1315,6 +1563,12 @@ export async function handleWorkspaceCloudRequest(params: {
 
   const eventMatch = pathname.match(/^\/api\/events\/([^/]+)$/);
   if (eventMatch && method === 'PUT') {
+    if (!isAdminUser && !planCaps.canUseCalendar) {
+      return jsonResp(
+        { error: 'El calendario docente requiere Plan Plus, Entrenador o Pro.' },
+        403
+      );
+    }
     const eventId = decodeURIComponent(eventMatch[1]).trim();
     const body = await readJsonBody(request);
     const rawEvent = (body.event && typeof body.event === 'object' ? body.event : body) as Partial<CalendarEvent>;
@@ -1572,6 +1826,12 @@ export async function handleWorkspaceCloudRequest(params: {
   }
 
   if (pathname === '/api/collab/rooms' && method === 'POST') {
+    if (!isAdminUser && !planCaps.canUseCollaborate) {
+      return jsonResp(
+        { error: 'Crear salas colaborativas requiere Plan Plus o Pro.' },
+        403
+      );
+    }
     const body = await readJsonBody(request);
     const title = String(body.title || '').trim().slice(0, 140);
     const rawPlan = body.plan as LessonPlan | undefined;
@@ -2627,7 +2887,7 @@ export async function handleWorkspaceCloudRequest(params: {
       department: String(row.department || 'Educación Física'),
       levelScope: String(row.level_scope || ''),
       semester: String(row.semester || ''),
-      color: String(row.color || '#E8EE63'),
+      color: String(row.color || '#0057FF'),
       planIds,
       roomIds,
       sharedWithIds,
@@ -2670,7 +2930,7 @@ export async function handleWorkspaceCloudRequest(params: {
     const department = String(body.department || 'Educación Física').trim().slice(0, 80) || 'Educación Física';
     const levelScope = String(body.levelScope || '').trim().slice(0, 80);
     const semester = String(body.semester || '').trim().slice(0, 40);
-    const color = /^#[0-9a-fA-F]{6}$/.test(String(body.color || '')) ? String(body.color) : '#E8EE63';
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(body.color || '')) ? String(body.color) : '#0057FF';
     const planIds = Array.isArray(body.planIds)
       ? Array.from(new Set(body.planIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 100)
       : [];
@@ -2811,7 +3071,7 @@ export async function handleWorkspaceCloudRequest(params: {
     const color =
       typeof body.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.color)
         ? body.color
-        : String(existingRow.color || '#E8EE63');
+        : String(existingRow.color || '#0057FF');
     const planIds = Array.isArray(body.planIds)
       ? Array.from(new Set(body.planIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 100)
       : (JSON.parse(String(existingRow.plan_ids_json || '[]')) as string[]);
@@ -3041,7 +3301,7 @@ export async function handleWorkspaceCloudRequest(params: {
     ] = await Promise.all([
       client.execute({ sql: `SELECT COUNT(*) AS cnt FROM users`, args: [] }),
       client.execute({
-        sql: `SELECT COUNT(*) AS cnt FROM users WHERE subscription_tier IN ('plus', 'pro')`,
+        sql: `SELECT COUNT(*) AS cnt FROM users WHERE subscription_tier IN ('plus', 'coach', 'pro')`,
         args: [],
       }),
       client.execute({ sql: `SELECT COUNT(*) AS cnt FROM lesson_plans`, args: [] }),
@@ -3585,7 +3845,7 @@ export async function getUserAiTokenSummary(
   const aggRes = await client.execute({
     sql: `SELECT
             COALESCE(SUM(CASE WHEN cached = 0 THEN total_tokens ELSE 0 END), 0) AS tokens_used,
-            COALESCE(SUM(CASE WHEN cached = 0 THEN 1 ELSE 0 END), 0) AS requests_used,
+            COALESCE(SUM(CASE WHEN cached = 0 AND action != 'autocomplete' THEN 1 ELSE 0 END), 0) AS requests_used,
             COALESCE(SUM(CASE WHEN cached = 1 THEN 1 ELSE 0 END), 0) AS cache_hits
           FROM ai_token_usage
           WHERE user_id = ? AND month_key = ?`,

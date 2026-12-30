@@ -80,7 +80,7 @@ export const FitnessBatteryPanel: React.FC<FitnessBatteryPanelProps> = ({
               Registra marcas reales en cancha (Course Navette, 50m velocidad, Salto largo, Abdominales 60s, Flexibilidad y Circuitos OA) con conversión automática a nota 1,0–7,0 y comparativa diagnóstica vs. final por estudiante.
             </p>
           </div>
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#E8EE63]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
             <Lock className="h-5 w-5" aria-hidden="true" />
           </span>
         </div>
@@ -102,7 +102,7 @@ export const FitnessBatteryPanel: React.FC<FitnessBatteryPanelProps> = ({
           <button
             type="button"
             onClick={onOpenPricing}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-6 py-2.5 text-xs font-bold text-[#E8EE63] hover:bg-[#24262C] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-6 py-2.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors whitespace-nowrap"
           >
             <span>Activar Plan PRO</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -220,7 +220,7 @@ export const FitnessBatteryPanel: React.FC<FitnessBatteryPanelProps> = ({
                 onClick={() => setSelectedTestId(t.id)}
                 className={`rounded-2xl border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                   active
-                    ? 'border-[#111214] bg-[#111214] text-[#E8EE63]'
+                    ? 'border-[#111214] bg-[#111214] text-[#38BDF8]'
                     : 'border-[#ECEEF2] bg-[#F8F9FB] text-[#374151] hover:border-[#111214]/30'
                 }`}
               >
@@ -247,7 +247,7 @@ export const FitnessBatteryPanel: React.FC<FitnessBatteryPanelProps> = ({
             type="button"
             disabled={existingForActive.size === 0}
             onClick={handlePushGradesToGradebook}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-[#E8EE63] hover:bg-[#26282E] disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-[#38BDF8] hover:bg-[#26282E] disabled:opacity-40 whitespace-nowrap"
           >
             <Award className="h-3.5 w-3.5" aria-hidden="true" />
             Pasar {existingForActive.size} notas al libro
@@ -349,7 +349,7 @@ export const FitnessBatteryPanel: React.FC<FitnessBatteryPanelProps> = ({
                           onClick={() => handleSaveMeasurement(row.studentId)}
                           className="inline-flex items-center gap-1 rounded-xl bg-[#111214] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
                         >
-                          <CheckCircle2 className="h-3 w-3 text-[#E8EE63]" aria-hidden="true" />
+                          <CheckCircle2 className="h-3 w-3 text-[#38BDF8]" aria-hidden="true" />
                           Guardar
                         </button>
                       </div>

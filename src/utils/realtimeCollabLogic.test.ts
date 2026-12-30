@@ -96,7 +96,7 @@ test('mergeRealtimeCollabMessage reconciles optimistic tmp-* message and avoids 
     senderId: 'u-1',
     senderName: 'Camila Rojas',
     senderInitials: 'CR',
-    senderColor: '#E8EE63',
+    senderColor: '#0057FF',
     text: 'Agregué la rúbrica',
     createdAt: '10:00',
     reactions: {},
@@ -124,7 +124,7 @@ test('mergeRealtimeFeedPost prepends new posts and updates existing posts idempo
     authorRole: 'Docente',
     authorInstitution: 'Colegio Demo',
     authorInitials: 'CR',
-    authorColor: '#E8EE63',
+    authorColor: '#0057FF',
     commentary: 'Post 1',
     likes: 2,
     likedByMe: false,
@@ -154,7 +154,7 @@ test('mergeRealtimeFeedComment replaces optimistic tmp-cmt-* comment and ignores
     authorRole: 'Docente',
     authorInstitution: 'Colegio Demo',
     authorInitials: 'CR',
-    authorColor: '#E8EE63',
+    authorColor: '#0057FF',
     commentary: 'Resumen',
     likes: 0,
     likedByMe: false,
@@ -195,7 +195,7 @@ test('mergeRealtimeFeedComment replaces optimistic tmp-cmt-* comment and ignores
 test('getRemotePresencePeers and formatTypingUsersLabel format presence indicators cleanly', () => {
   const now = '2026-01-01T10:00:00.000Z';
   const members: CollabPresenceMember[] = [
-    { userId: 'u-1', name: 'Camila Rojas', initials: 'CR', color: '#E8EE63', activeField: null, isTyping: true, lastSeenAt: now },
+    { userId: 'u-1', name: 'Camila Rojas', initials: 'CR', color: '#0057FF', activeField: null, isTyping: true, lastSeenAt: now },
     { userId: 'u-2', name: 'Diego Pérez', initials: 'DP', color: '#7CD4FA', activeField: 'desarrollo', isTyping: true, lastSeenAt: now },
     { userId: 'u-3', name: 'Sofía Muñoz', initials: 'SM', color: '#F26666', activeField: null, isTyping: true, lastSeenAt: now },
     { userId: 'u-4', name: 'Mateo Silva', initials: 'MS', color: '#9884F4', activeField: null, isTyping: false, lastSeenAt: now },
