@@ -1845,6 +1845,7 @@ export async function handleWorkspaceCloudRequest(params: {
     'adaptacionesDUA',
     'customFields',
     'lastGeminiVerdict',
+    'trainingSpec',
   ]);
 
   if (pathname === '/api/collab/rooms' && method === 'GET') {
@@ -2175,55 +2176,53 @@ export async function handleWorkspaceCloudRequest(params: {
         nowMs - cachedLastSnap < 3 * 60 * 1000;
 
       if (!cooldownStillActive) {
-        void (async () => {
-          try {
-            let shouldRecordSnapshot = explicitSnapshot;
-            if (!shouldRecordSnapshot) {
-              const latestVer = await client.execute({
-                sql: `SELECT created_at FROM collab_plan_versions WHERE room_id = ? ORDER BY created_at DESC LIMIT 1`,
-                args: [roomId],
-              });
-              if (latestVer.rows.length === 0) {
+        try {
+          let shouldRecordSnapshot = explicitSnapshot;
+          if (!shouldRecordSnapshot) {
+            const latestVer = await client.execute({
+              sql: `SELECT created_at FROM collab_plan_versions WHERE room_id = ? ORDER BY created_at DESC LIMIT 1`,
+              args: [roomId],
+            });
+            if (latestVer.rows.length === 0) {
+              shouldRecordSnapshot = true;
+            } else {
+              const latestTs = new Date(String(latestVer.rows[0].created_at)).getTime();
+              if (!Number.isFinite(latestTs) || nowMs - latestTs >= 3 * 60 * 1000) {
                 shouldRecordSnapshot = true;
               } else {
-                const latestTs = new Date(String(latestVer.rows[0].created_at)).getTime();
-                if (!Number.isFinite(latestTs) || nowMs - latestTs >= 3 * 60 * 1000) {
-                  shouldRecordSnapshot = true;
-                } else {
-                  setRoomSnapshotTimestamp(roomId, latestTs);
-                }
+                setRoomSnapshotTimestamp(roomId, latestTs);
               }
             }
-
-            if (shouldRecordSnapshot) {
-              setRoomSnapshotTimestamp(roomId, nowMs);
-              const verId = `cver_${crypto.randomUUID()}`;
-              await client.execute({
-                sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-                args: [verId, roomId, user.id, user.name, snapshotLabel, sectionChanged || null, JSON.stringify(nextPlan), now],
-              });
-              const createdVersion: CollabPlanVersion = {
-                id: verId,
-                roomId,
-                authorId: user.id,
-                authorName: user.name,
-                label: snapshotLabel,
-                sectionChanged: sectionChanged || null,
-                planSnapshot: nextPlan,
-                createdAt: 'Ahora',
-                createdAtIso: now,
-              };
-              emitRealtimeEvent(participantIds, {
-                type: 'collab:version_created',
-                roomId,
-                version: createdVersion,
-              });
-            }
-          } catch {
-            // Non-blocking snapshot persistence
           }
-        })();
+
+          if (shouldRecordSnapshot) {
+            setRoomSnapshotTimestamp(roomId, nowMs);
+            const verId = `cver_${crypto.randomUUID()}`;
+            await client.execute({
+              sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+              args: [verId, roomId, user.id, user.name, snapshotLabel, sectionChanged || null, JSON.stringify(nextPlan), now],
+            });
+            const createdVersion: CollabPlanVersion = {
+              id: verId,
+              roomId,
+              authorId: user.id,
+              authorName: user.name,
+              label: snapshotLabel,
+              sectionChanged: sectionChanged || null,
+              planSnapshot: nextPlan,
+              createdAt: 'Ahora',
+              createdAtIso: now,
+            };
+            emitRealtimeEvent(participantIds, {
+              type: 'collab:version_created',
+              roomId,
+              version: createdVersion,
+            });
+          }
+        } catch {
+          // Non-blocking snapshot persistence
+        }
       }
     }
     if (membersChanged) {
@@ -2321,7 +2320,77 @@ export async function handleWorkspaceCloudRequest(params: {
       });
     }
 
-    const messages = await fetchRoomMessages(roomId);
+    const [messages, liveExtras] = await Promise.all([
+      fetchRoomMessages(roomId),
+      client
+        .batch(
+          [
+            {
+              sql: `SELECT c.id, c.room_id, c.section_key, c.author_id, c.text,
+                           c.resolved, c.resolved_by_name, c.resolved_at, c.created_at,
+                           u.name AS author_name, u.avatar_initials, u.avatar_color, u.avatar_url
+                    FROM collab_section_comments c
+                    INNER JOIN users u ON u.id = c.author_id
+                    WHERE c.room_id = ?
+                    ORDER BY c.created_at ASC
+                    LIMIT 200`,
+              args: [roomId],
+            },
+            {
+              sql: `SELECT id, room_id, author_id, author_name, label, section_changed, plan_json, created_at
+                    FROM collab_plan_versions
+                    WHERE room_id = ?
+                    ORDER BY created_at DESC
+                    LIMIT 40`,
+              args: [roomId],
+            },
+          ],
+          'read'
+        )
+        .catch(() => null),
+    ]);
+
+    const comments: CollabSectionComment[] | undefined = liveExtras
+      ? liveExtras[0].rows.map((r) => ({
+          id: String(r.id),
+          roomId: String(r.room_id),
+          sectionKey: String(r.section_key) as CollabSectionKey,
+          authorId: String(r.author_id),
+          authorName: String(r.author_name || 'Docente'),
+          authorInitials: String(r.avatar_initials || 'EF'),
+          authorColor: String(r.avatar_color || '#0F0F0F'),
+          authorAvatarUrl: r.avatar_url ? String(r.avatar_url) : null,
+          text: String(r.text || ''),
+          resolved: Number(r.resolved || 0) === 1,
+          resolvedByName: r.resolved_by_name ? String(r.resolved_by_name) : null,
+          resolvedAt: r.resolved_at ? String(r.resolved_at) : null,
+          createdAt: formatRelativeTimeEs(String(r.created_at)),
+          createdAtIso: String(r.created_at),
+        }))
+      : undefined;
+
+    const versions: CollabPlanVersion[] | undefined = liveExtras
+      ? liveExtras[1].rows.map((r) => {
+          let parsedSnap = {} as LessonPlan;
+          try {
+            parsedSnap = JSON.parse(String(r.plan_json || '{}')) as LessonPlan;
+          } catch {
+            parsedSnap = {} as LessonPlan;
+          }
+          return {
+            id: String(r.id),
+            roomId: String(r.room_id),
+            authorId: String(r.author_id),
+            authorName: String(r.author_name || 'Docente'),
+            label: String(r.label || 'Versión guardada'),
+            sectionChanged: r.section_changed ? String(r.section_changed) : null,
+            planSnapshot: parsedSnap,
+            createdAt: formatRelativeTimeEs(String(r.created_at)),
+            createdAtIso: String(r.created_at),
+          };
+        })
+      : undefined;
+
     let plan: LessonPlan | undefined;
     if (includePlan) {
       try {
@@ -2339,6 +2408,8 @@ export async function handleWorkspaceCloudRequest(params: {
       collaboratorIds: collabs,
       presence,
       messages,
+      ...(comments ? { comments } : {}),
+      ...(versions ? { versions } : {}),
       ...(plan ? { plan } : {}),
     });
   }
@@ -2763,11 +2834,20 @@ export async function handleWorkspaceCloudRequest(params: {
     const verId = `cver_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
 
-    await client.execute({
-      sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [verId, roomId, user.id, user.name, label, sectionChanged, JSON.stringify(planSnapshot), now],
-    });
+    await client.batch(
+      [
+        {
+          sql: `INSERT INTO collab_plan_versions (id, room_id, author_id, author_name, label, section_changed, plan_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [verId, roomId, user.id, user.name, label, sectionChanged, JSON.stringify(planSnapshot), now],
+        },
+        {
+          sql: `UPDATE collab_rooms SET updated_at = ? WHERE id = ?`,
+          args: [now, roomId],
+        },
+      ],
+      'write'
+    );
 
     const version: CollabPlanVersion = {
       id: verId,
@@ -2957,11 +3037,20 @@ export async function handleWorkspaceCloudRequest(params: {
 
     const commentId = `ccmt_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
-    await client.execute({
-      sql: `INSERT INTO collab_section_comments (id, room_id, section_key, author_id, text, resolved, created_at)
-            VALUES (?, ?, ?, ?, ?, 0, ?)`,
-      args: [commentId, roomId, sectionKey, user.id, text, now],
-    });
+    await client.batch(
+      [
+        {
+          sql: `INSERT INTO collab_section_comments (id, room_id, section_key, author_id, text, resolved, created_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?)`,
+          args: [commentId, roomId, sectionKey, user.id, text, now],
+        },
+        {
+          sql: `UPDATE collab_rooms SET last_activity = ?, updated_at = ? WHERE id = ?`,
+          args: [now, now, roomId],
+        },
+      ],
+      'write'
+    );
 
     const comment: CollabSectionComment = {
       id: commentId,
@@ -3054,10 +3143,20 @@ export async function handleWorkspaceCloudRequest(params: {
       if (ownerId !== user.id && String(row.author_id) !== user.id) {
         return jsonResp({ error: 'Solo el autor o dueño de la sala puede eliminar esta nota.' }, 403);
       }
-      await client.execute({
-        sql: `DELETE FROM collab_section_comments WHERE id = ? AND room_id = ?`,
-        args: [commentId, roomId],
-      });
+      const deletedAt = new Date().toISOString();
+      await client.batch(
+        [
+          {
+            sql: `DELETE FROM collab_section_comments WHERE id = ? AND room_id = ?`,
+            args: [commentId, roomId],
+          },
+          {
+            sql: `UPDATE collab_rooms SET updated_at = ? WHERE id = ?`,
+            args: [deletedAt, roomId],
+          },
+        ],
+        'write'
+      );
       emitRealtimeEvent(participantIds, {
         type: 'collab:comment_deleted',
         roomId,
@@ -3071,15 +3170,25 @@ export async function handleWorkspaceCloudRequest(params: {
       typeof body.resolved === 'boolean'
         ? body.resolved
         : Number(row.resolved || 0) !== 1;
-    const resolvedAt = nextResolved ? new Date().toISOString() : null;
+    const nowUpdate = new Date().toISOString();
+    const resolvedAt = nextResolved ? nowUpdate : null;
     const resolvedByName = nextResolved ? user.name : null;
 
-    await client.execute({
-      sql: `UPDATE collab_section_comments
-            SET resolved = ?, resolved_by_name = ?, resolved_at = ?
-            WHERE id = ? AND room_id = ?`,
-      args: [nextResolved ? 1 : 0, resolvedByName, resolvedAt, commentId, roomId],
-    });
+    await client.batch(
+      [
+        {
+          sql: `UPDATE collab_section_comments
+                SET resolved = ?, resolved_by_name = ?, resolved_at = ?
+                WHERE id = ? AND room_id = ?`,
+          args: [nextResolved ? 1 : 0, resolvedByName, resolvedAt, commentId, roomId],
+        },
+        {
+          sql: `UPDATE collab_rooms SET updated_at = ? WHERE id = ?`,
+          args: [nowUpdate, roomId],
+        },
+      ],
+      'write'
+    );
 
     const updated: CollabSectionComment = {
       id: commentId,

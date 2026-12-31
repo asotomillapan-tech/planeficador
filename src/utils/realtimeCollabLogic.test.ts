@@ -214,4 +214,43 @@ test('getRemotePresencePeers and formatTypingUsersLabel format presence indicato
     ]),
     'Diego y 2 más están escribiendo...'
   );
+
+  // Defensive guard against malformed/non-array presence payloads (prevents Workers HTTP presence crash)
+  assert.deepEqual(
+    getRemotePresencePeers({ presence: members } as unknown as CollabPresenceMember[], 'u-1'),
+    []
+  );
+  assert.deepEqual(getRemotePresencePeers(null, 'u-1'), []);
 });
+
+test('mergeRemoteCollabPlanSnapshot preserves focused and pending/in-flight local fields during HTTP /live sync', async () => {
+  const { mergeRemoteCollabPlanSnapshot, COLLAB_PATCHABLE_FIELDS } = await import(
+    './realtimeCollabLogic'
+  );
+  assert.ok(COLLAB_PATCHABLE_FIELDS.includes('trainingSpec'));
+
+  const localPlan = makePlan({
+    inicio: 'Escribiendo localmente en inicio...',
+    desarrollo: 'Cambio pendiente de PUT',
+    cierre: 'Cierre viejo',
+  });
+  const remotePlan = makePlan({
+    inicio: 'Inicio viejo en servidor',
+    desarrollo: 'Desarrollo viejo en servidor',
+    cierre: 'Cierre actualizado por colega',
+    recursos: '20 conos y 10 balones',
+  });
+
+  const merged = mergeRemoteCollabPlanSnapshot({
+    localPlan,
+    remotePlan,
+    locallyFocusedField: 'inicio',
+    pendingLocalFields: new Set(['desarrollo']),
+  });
+
+  assert.equal(merged.inicio, 'Escribiendo localmente en inicio...');
+  assert.equal(merged.desarrollo, 'Cambio pendiente de PUT');
+  assert.equal(merged.cierre, 'Cierre actualizado por colega');
+  assert.equal(merged.recursos, '20 conos y 10 balones');
+});
+

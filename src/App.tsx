@@ -112,6 +112,7 @@ import {
   mergeRealtimeCollabMessage,
   mergeRealtimeFeedComment,
   mergeRealtimeFeedPost,
+  mergeRemoteCollabPlanSnapshot,
 } from './utils/realtimeCollabLogic';
 import {
   OfflineMutation,
@@ -178,6 +179,7 @@ import {
   createCollectionInCloud,
   deleteAnnualUnitFromCloud,
   deleteCollabMessageFromCloud,
+  deleteCollabRoomFromCloud,
   deleteCollabSectionCommentFromCloud,
   deleteCollectionFromCloud,
   deleteCourseFromCloud,
@@ -476,6 +478,7 @@ export default function App() {
   const pendingCollabPatchRef = useRef<
     Record<string, { fields: Partial<LessonPlan>; sectionChanged: string }>
   >({});
+  const inFlightCollabFieldsRef = useRef<Record<string, Set<string>>>({});
   const locallyFocusedFieldRef = useRef<{ roomId: string; field: string | null }>({
     roomId: '',
     field: null,
@@ -1010,9 +1013,10 @@ export default function App() {
       if (!authUser || !isOnline || roomId.startsWith('room-')) return;
       if (realtimeStatusRef.current === 'connected' && !opts.leaving) return;
       void sendCollabRoomPresenceToCloud(roomId, opts)
-        .then((presence) => {
+        .then((res) => {
           if (!opts.leaving) {
-            setRoomPresenceByRoom((prev) => ({ ...prev, [roomId]: presence }));
+            const list = Array.isArray(res?.presence) ? res.presence : [];
+            setRoomPresenceByRoom((prev) => ({ ...prev, [roomId]: list }));
           }
         })
         .catch(() => {
@@ -2542,6 +2546,7 @@ export default function App() {
       : { ...createBlankPlan(state.templates[0], state.courses[0], false), title };
     const localRoom: CollabRoom = {
       id: `room-${Date.now()}`,
+      ownerId: authUser?.id || state.profile.id,
       title,
       updatedAt: 'Ahora',
       lastActivity: `${getDisplayFirstName(state.profile.name)} creó la sala`,
@@ -2564,10 +2569,19 @@ export default function App() {
         .then(({ room: remoteRoom, pendingInvites }) => {
           setState((prev) => ({
             ...prev,
-            collabRooms: prev.collabRooms.map((r) => (r.id === localRoom.id ? remoteRoom : r)),
+            collabRooms: prev.collabRooms.map((r) => {
+              if (r.id !== localRoom.id) return r;
+              // Preserve any local edits typed while the room creation POST was in flight
+              const editedDuringCreate =
+                JSON.stringify(r.plan) !== JSON.stringify(localRoom.plan);
+              return editedDuringCreate ? { ...remoteRoom, plan: r.plan } : remoteRoom;
+            }),
           }));
           setActiveCollabRoomId((curr) => (curr === localRoom.id ? remoteRoom.id : curr));
           setPlannerCollabRoomId((curr) => (curr === localRoom.id ? remoteRoom.id : curr));
+          if (remoteRoom.updatedAt) {
+            roomLiveCursorRef.current[remoteRoom.id] = remoteRoom.updatedAt;
+          }
           if (pendingInvites && pendingInvites.length > 0) {
             setNotifications((prev) => ({
               ...prev,
@@ -2588,9 +2602,58 @@ export default function App() {
             pushToast('success', 'Sala colaborativa creada y sincronizada.');
           }
         })
-        .catch(() => {
-          pushToast('warning', 'Sala creada localmente. Se sincronizará cuando haya conexión.');
+        .catch((err) => {
+          // Remove phantom unsynced room when server rejects creation (e.g. 403 tier check / 400 validation)
+          setState((prev) => ({
+            ...prev,
+            collabRooms: prev.collabRooms.filter((r) => r.id !== localRoom.id),
+          }));
+          setActiveCollabRoomId((curr) =>
+            curr === localRoom.id ? latestStateRef.current.collabRooms.find((r) => r.id !== localRoom.id)?.id ?? '' : curr
+          );
+          setPlannerCollabRoomId((curr) => (curr === localRoom.id ? null : curr));
+          pushToast(
+            'error',
+            err instanceof Error
+              ? err.message
+              : 'No se pudo crear la sala colaborativa en la nube. Intenta nuevamente.'
+          );
         });
+    }
+  };
+
+  const handleDeleteCollabRoom = async (roomId: string) => {
+    if (!authUser) return;
+    if (roomId.startsWith('room-')) {
+      setState((prev) => ({
+        ...prev,
+        collabRooms: prev.collabRooms.filter((r) => r.id !== roomId),
+      }));
+      setActiveCollabRoomId((curr) => (curr === roomId ? '' : curr));
+      setPlannerCollabRoomId((curr) => (curr === roomId ? null : curr));
+      return;
+    }
+    try {
+      await deleteCollabRoomFromCloud(roomId);
+      delete roomLiveCursorRef.current[roomId];
+      delete pendingCollabPatchRef.current[roomId];
+      delete inFlightCollabFieldsRef.current[roomId];
+      setState((prev) => {
+        const remaining = prev.collabRooms.filter((r) => r.id !== roomId);
+        return { ...prev, collabRooms: remaining };
+      });
+      setActiveCollabRoomId((curr) =>
+        curr === roomId
+          ? latestStateRef.current.collabRooms.find((r) => r.id !== roomId)?.id ?? ''
+          : curr
+      );
+      setPlannerCollabRoomId((curr) => (curr === roomId ? null : curr));
+      pushToast('info', 'Sala colaborativa eliminada.');
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'No se pudo eliminar la sala colaborativa.'
+      );
     }
   };
 
@@ -2632,10 +2695,10 @@ export default function App() {
       if (action === 'accept') {
         await Promise.all([refreshCollabRooms(), refreshNotifications()]);
         pushToast('success', `Te uniste a la sala "${res.roomTitle || 'colaborativa'}".`);
-        if (options?.openRoom && canAccessTab(state.subscriptionTier, 'collaborate')) {
+        if (options?.openRoom) {
           setActiveCollabRoomId(res.roomId);
           setShowAlertsMenu(false);
-          if (activeTab === 'planner') {
+          if (activeTab === 'planner' && canAccessTab(state.subscriptionTier, 'collaborate')) {
             setPlannerCollabRoomId(res.roomId);
           } else {
             navigateToTab('collaborate');
@@ -2745,6 +2808,16 @@ export default function App() {
         const queued = pendingCollabPatchRef.current[roomId];
         delete pendingCollabPatchRef.current[roomId];
         const hasDelta = queued && Object.keys(queued.fields).length > 0;
+        const sentKeys = hasDelta
+          ? Object.keys(queued.fields)
+          : Object.keys(computedDelta);
+        if (!inFlightCollabFieldsRef.current[roomId]) {
+          inFlightCollabFieldsRef.current[roomId] = new Set();
+        }
+        for (const k of sentKeys) {
+          inFlightCollabFieldsRef.current[roomId].add(k);
+        }
+
         void updateCollabRoomInCloud(
           roomId,
           hasDelta
@@ -2760,21 +2833,35 @@ export default function App() {
                 createSnapshot: options?.createSnapshot,
                 snapshotLabel: options?.snapshotLabel,
               }
-        ).catch(() => {
-          queueOfflineMutation({
-            id: `mut-collab-${Date.now()}`,
-            kind: 'save_collab_plan',
-            entityId: roomId,
-            payload: {
-              title: roomTitle,
-              plan: updatedPlan,
-              changedFields: queued?.fields ?? computedDelta,
-              sectionChanged: queued?.sectionChanged ?? sectionChanged,
-            },
-            label: `Sala colaborativa (${sectionChanged})`,
-            queuedAt: new Date().toISOString(),
+        )
+          .then((res) => {
+            if (res?.updatedAt) {
+              roomLiveCursorRef.current[roomId] = res.updatedAt;
+            }
+          })
+          .catch(() => {
+            queueOfflineMutation({
+              id: `mut-collab-${Date.now()}`,
+              kind: 'save_collab_plan',
+              entityId: roomId,
+              payload: {
+                title: roomTitle,
+                plan: updatedPlan,
+                changedFields: queued?.fields ?? computedDelta,
+                sectionChanged: queued?.sectionChanged ?? sectionChanged,
+              },
+              label: `Sala colaborativa (${sectionChanged})`,
+              queuedAt: new Date().toISOString(),
+            });
+          })
+          .finally(() => {
+            const setForRoom = inFlightCollabFieldsRef.current[roomId];
+            if (setForRoom) {
+              for (const k of sentKeys) {
+                setForRoom.delete(k);
+              }
+            }
           });
-        });
       }, flushDelay);
     }
   };
@@ -3149,6 +3236,24 @@ export default function App() {
 
         if (live.unchanged) return;
 
+        if (Array.isArray(live.comments)) {
+          setRoomCommentsByRoom((prev) => ({ ...prev, [roomId]: live.comments! }));
+        }
+        if (Array.isArray(live.versions)) {
+          setRoomVersionsByRoom((prev) => ({ ...prev, [roomId]: live.versions! }));
+        }
+
+        const focusedField =
+          locallyFocusedFieldRef.current.roomId === roomId
+            ? locallyFocusedFieldRef.current.field
+            : null;
+        const protectedFields = new Set<string>([
+          ...Object.keys(pendingCollabPatchRef.current[roomId]?.fields ?? {}),
+          ...(inFlightCollabFieldsRef.current[roomId]
+            ? Array.from(inFlightCollabFieldsRef.current[roomId])
+            : []),
+        ]);
+
         setState((prev) => ({
           ...prev,
           collabRooms: prev.collabRooms.map((room) => {
@@ -3166,6 +3271,15 @@ export default function App() {
               );
               nextMessages = [...live.messages, ...pendingLocal];
             }
+            const nextPlan =
+              !options?.skipPlanOverwrite && live.plan
+                ? mergeRemoteCollabPlanSnapshot({
+                    localPlan: room.plan,
+                    remotePlan: live.plan,
+                    locallyFocusedField: focusedField,
+                    pendingLocalFields: protectedFields,
+                  })
+                : room.plan;
             return {
               ...room,
               title: live.title || room.title,
@@ -3173,8 +3287,7 @@ export default function App() {
                 ? live.collaboratorIds
                 : room.collaboratorIds,
               lastActivity: live.lastActivity || room.lastActivity,
-              plan:
-                !options?.skipPlanOverwrite && live.plan ? live.plan : room.plan,
+              plan: nextPlan,
               messages: nextMessages,
             };
           }),
@@ -3381,7 +3494,12 @@ export default function App() {
               pendingCollabInvites={notifications.pendingCollabInvites}
               recentActivity={notifications.recentActivity}
               canUseCalendar={caps.canUseCalendar}
-              canUseCollaborate={canAccessTab(state.subscriptionTier, 'collaborate')}
+              canUseCollaborate={
+                canAccessTab(state.subscriptionTier, 'collaborate') ||
+                authUser?.systemRole === 'admin' ||
+                state.collabRooms.length > 0 ||
+                notifications.pendingCollabInvites.length > 0
+              }
               upcomingReminders={upcomingReminders}
               billingAlerts={clientBillingAlerts}
               onRespondFriendRequest={handleRespondFriendRequest}
@@ -3917,7 +4035,10 @@ export default function App() {
               <Route
                 path="colaborar"
                 element={
-                  canAccessTab(state.subscriptionTier, 'collaborate') ? (
+                  canAccessTab(state.subscriptionTier, 'collaborate') ||
+                  authUser?.systemRole === 'admin' ||
+                  state.collabRooms.length > 0 ||
+                  notifications.pendingCollabInvites.length > 0 ? (
                     <CollaborativeView
                       profile={state.profile}
                       friends={state.friends}
@@ -3928,6 +4049,10 @@ export default function App() {
                       templates={state.templates}
                       roleMode={state.roleMode}
                       subscriptionTier={state.subscriptionTier}
+                      canCreateRoom={
+                        canAccessTab(state.subscriptionTier, 'collaborate') ||
+                        authUser?.systemRole === 'admin'
+                      }
                       institutionalBranding={institutionalBranding}
                       pendingCollabInvites={notifications.pendingCollabInvites}
                       outgoingCollabInvites={notifications.outgoingCollabInvites}
@@ -3940,6 +4065,7 @@ export default function App() {
                       onClearFocusSectionSignal={() => setCollabFocusSectionSignal(null)}
                       onSelectRoom={setActiveCollabRoomId}
                       onCreateRoom={handleCreateCollabRoom}
+                      onDeleteRoom={handleDeleteCollabRoom}
                       onUpdateRoomPlan={handleUpdateCollabRoomPlan}
                       onSaveVersionCheckpoint={handleSaveVersionCheckpoint}
                       onRestoreVersion={handleRestoreCollabVersion}
@@ -4188,7 +4314,15 @@ export default function App() {
           {dockItems.map((item) => {
             const Icon = item.icon;
             const active = activeDockId === item.id;
-            const locked = item.id !== 'courses' && !canAccessTab(state.subscriptionTier, item.id);
+            const locked =
+              item.id === 'collaborate'
+                ? !(
+                    canAccessTab(state.subscriptionTier, 'collaborate') ||
+                    authUser?.systemRole === 'admin' ||
+                    state.collabRooms.length > 0 ||
+                    notifications.pendingCollabInvites.length > 0
+                  )
+                : item.id !== 'courses' && !canAccessTab(state.subscriptionTier, item.id);
             const style = DOCK_SECTION_STYLES[item.id];
             return (
               <button
