@@ -7,8 +7,11 @@ import {
   BookMarked,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Clock,
+  CloudRain,
   Cpu,
   Download,
   Dumbbell,
@@ -22,7 +25,6 @@ import {
   MessageSquare,
   MessageSquareText,
   Plus,
-  Radio,
   RotateCcw,
   Save,
   Share2,
@@ -57,8 +59,6 @@ import {
   EducationLevel,
   FriendConnection,
   GeminiCorrectionResult,
-  GeminiRealtimeResult,
-  GeminiRealtimeTip,
   GeminiReviewResult,
   GeminiSuggestionsResult,
   InstitutionalBranding,
@@ -73,7 +73,6 @@ import {
 import {
   fetchAiTokenUsage,
   runGeminiPlanAction,
-  runGeminiRealtimeAssist,
 } from '../services/geminiClient';
 import { trackProductEvent } from '../services/workspaceCloudClient';
 import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
@@ -99,6 +98,13 @@ import {
   LocalPedagogicalSuggestion,
   resolveEffectiveBlockMinutes,
 } from '../utils/localPedagogicalEngine';
+import {
+  buildLocalRainyDayAdaptation,
+  detectPeDiscipline,
+  runLocalExpertCorrection,
+  runLocalExpertReview,
+  runLocalExpertSuggestions,
+} from '../utils/peExpertKnowledgeEngine';
 import { formatPlanFieldText } from '../utils/planTextFormatter';
 import { countOpenCommentsBySection } from '../utils/collabEnhancementsLogic';
 import { MentionCandidate } from '../utils/mentionsLogic';
@@ -273,7 +279,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const caps = useMemo(() => getPlanCapabilities(subscriptionTier), [subscriptionTier]);
   const isCoachMode = roleMode === 'entrenador' && caps.canUseCoachMode;
 
-  // Gemini explicit authorization & outputs
+  // Unified Assistant outputs (Local PE Expert Engine by default · Gemini IA optional)
+  const [showChecklist, setShowChecklist] = useState(false);
+  const [showGeminiDrawer, setShowGeminiDrawer] = useState(false);
   const [geminiAuthorized, setGeminiAuthorized] = useState(false);
   const [geminiLoading, setGeminiLoading] = useState<'review' | 'suggest' | 'correct' | null>(null);
   const [geminiError, setGeminiError] = useState('');
@@ -281,6 +289,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [suggestionsResult, setSuggestionsResult] = useState<GeminiSuggestionsResult | null>(null);
   const [correctionResult, setCorrectionResult] = useState<GeminiCorrectionResult | null>(null);
   const [activeAIPanel, setActiveAIPanel] = useState<'review' | 'suggest' | 'correct' | null>(null);
+  const [resultSourceLabel, setResultSourceLabel] = useState('');
 
   // 100% Local Pedagogical Engine & Local Inline Autocomplete (0 tokens)
   const [localAutocompleteEnabled, setLocalAutocompleteEnabled] = useState(true);
@@ -288,16 +297,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [customUnitMode, setCustomUnitMode] = useState(false);
   const [mobilePlannerPane, setMobilePlannerPane] = useState<'editor' | 'asistente'>('editor');
 
-  // Per-user AI monthly token usage ledger
+  // Per-user AI monthly token usage ledger (loaded only when opening optional Gemini drawer)
   const [aiTokenUsage, setAiTokenUsage] = useState<AiTokenUsageSummary | null>(null);
-  const [lastGeminiCostNote, setLastGeminiCostNote] = useState('');
 
-  // On-demand PRO Pulse Gemini Assistant state (never fires automatically on keystrokes)
-  const [realtimeLoading, setRealtimeLoading] = useState(false);
-  const [realtimeError, setRealtimeError] = useState('');
-  const [realtimeResult, setRealtimeResult] = useState<GeminiRealtimeResult | null>(null);
-  const [lastEditedField, setLastEditedField] = useState<string>('');
-  const realtimeAbortRef = useRef<AbortController | null>(null);
   const draftRef = useRef<LessonPlan>(draft);
   draftRef.current = draft;
   const focusedCollabFieldRef = useRef<keyof LessonPlan | null>(null);
@@ -310,10 +312,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setReviewResult(null);
     setSuggestionsResult(null);
     setCorrectionResult(null);
-    setRealtimeResult(null);
-    setRealtimeError('');
     setGeminiError('');
-    setLastGeminiCostNote('');
+    setResultSourceLabel('');
     setValidationError('');
     setCustomUnitMode(false);
   }, [activePlan.id, activePlan.updatedAt, activeCollabRoom]);
@@ -338,10 +338,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       setReviewResult(null);
       setSuggestionsResult(null);
       setCorrectionResult(null);
-      setRealtimeResult(null);
-      setRealtimeError('');
       setGeminiError('');
-      setLastGeminiCostNote('');
+      setResultSourceLabel('');
       setValidationError('');
       setCustomUnitMode(false);
       setOpenCommentSection(null);
@@ -485,8 +483,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
   };
 
-  // Fetch user's monthly AI token ledger on mount / tier change
+  // Fetch user's monthly AI token ledger only when optional Gemini drawer is opened
   useEffect(() => {
+    if (!caps.canUseBasicGemini || !showGeminiDrawer) return;
     let active = true;
     fetchAiTokenUsage()
       .then((usage) => {
@@ -498,7 +497,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     return () => {
       active = false;
     };
-  }, [subscriptionTier]);
+  }, [caps.canUseBasicGemini, showGeminiDrawer, subscriptionTier]);
 
   // Auto-adapt draft to sports context if entering Coach Mode on a blank personal plan
   useEffect(() => {
@@ -581,6 +580,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const checklist = useMemo(() => evaluatePlanChecklist(draft), [draft]);
 
+  const selectedOAs = useMemo(
+    () => matchingOAs.filter((oa) => draft.oaCodes.includes(oa.code)),
+    [matchingOAs, draft.oaCodes]
+  );
+
+  const detectedDiscipline = useMemo(
+    () => detectPeDiscipline(draft, selectedOAs),
+    [draft, selectedOAs]
+  );
+
   // Live Pedagogical Engine Analysis (Evaluación Docente + MINEDUC + Contexto)
   const localAnalysis = useMemo(
     () =>
@@ -635,17 +644,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       FIELD_LABEL_BY_KEY[key] ?? String(key),
       [key]
     );
-    if (
-      key === 'objetivoClase' ||
-      key === 'aptitudesHabilidades' ||
-      key === 'inicio' ||
-      key === 'desarrollo' ||
-      key === 'cierre' ||
-      key === 'evaluacion' ||
-      key === 'adaptacionesDUA'
-    ) {
-      setLastEditedField(key);
-    }
     if (validationError) setValidationError('');
   };
 
@@ -746,55 +744,41 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     window.setTimeout(() => setSaveMessage(''), 2200);
   };
 
-  const triggerRealtimeAssist = useCallback(
-    async (planSnapshot: LessonPlan, fieldName?: string) => {
-      if (!caps.canUseRealtimeGemini || !geminiAuthorized) return;
-      const hasContent =
-        planSnapshot.objetivoClase.trim().length > 8 ||
-        planSnapshot.desarrollo.trim().length > 12 ||
-        planSnapshot.inicio.trim().length > 8;
-      if (!hasContent) {
-        setRealtimeError('Escribe primero parte del objetivo, inicio o desarrollo antes de consultar el pulso IA.');
-        return;
-      }
+  // Primary 100% local zero-token PE Expert Engine actions (instant, no Gemini tokens)
+  const handleLocalExpertAction = (action: 'review' | 'suggest' | 'correct') => {
+    setGeminiError('');
+    setActiveAIPanel(action);
+    const meta = {
+      studentCount: effectiveStudentCount,
+      courseName: selectedCourse?.name,
+    };
+    if (action === 'review') {
+      const res = runLocalExpertReview(draft, matchingOAs, roleMode, meta);
+      setReviewResult(res);
+      setResultSourceLabel(`Motor Experto EF · ${detectedDiscipline.label} · 0 tokens`);
+    } else if (action === 'suggest') {
+      const res = runLocalExpertSuggestions(draft, matchingOAs, roleMode, meta);
+      setSuggestionsResult(res);
+      setResultSourceLabel(`Motor Experto EF · ${detectedDiscipline.label} · 0 tokens`);
+    } else {
+      const res = runLocalExpertCorrection(draft, matchingOAs, roleMode, meta);
+      setCorrectionResult(res);
+      setResultSourceLabel(`Pulido Experto EF · ${detectedDiscipline.label} · 0 tokens`);
+    }
+  };
 
-      realtimeAbortRef.current?.abort();
-      const controller = new AbortController();
-      realtimeAbortRef.current = controller;
-
-      setRealtimeLoading(true);
-      setRealtimeError('');
-      try {
-        const res = await runGeminiRealtimeAssist({
-          authorized: true,
-          roleMode,
-          plan: planSnapshot,
-          referenceOAs: matchingOAs,
-          activeField: fieldName,
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) {
-          setRealtimeResult(res.data);
-          if (res.usage) setAiTokenUsage(res.usage);
-          setLastGeminiCostNote(
-            res.cached
-              ? 'Análisis instantáneo listo.'
-              : 'Pulso pedagógico IA completado.'
-          );
-        }
-      } catch (err: unknown) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
-        setRealtimeError(
-          err instanceof Error ? err.message : 'No se pudo consultar el asistente IA.'
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setRealtimeLoading(false);
-        }
-      }
-    },
-    [caps.canUseRealtimeGemini, geminiAuthorized, roleMode, matchingOAs]
-  );
+  const handleApplyRainyDay = () => {
+    const { disciplineLabel, updatedPlan } = buildLocalRainyDayAdaptation(draft, matchingOAs);
+    commitDraftChange(
+      () => updatedPlan,
+      'Plan B Día de Lluvia',
+      ['inicio', 'desarrollo', 'cierre', 'recursos'],
+      { createSnapshot: true, snapshotLabel: `Plan B lluvia · ${disciplineLabel}` }
+    );
+    setSaveMessage(`Plan B de lluvia aplicado (${disciplineLabel}).`);
+    onNotify?.('success', `Plan B para sala/gimnasio aplicado (${disciplineLabel}).`);
+    window.setTimeout(() => setSaveMessage(''), 2800);
+  };
 
   // 100% Local inline autocomplete (0 network calls, 0 Gemini tokens)
   const requestInlineAutocomplete = useCallback(
@@ -821,21 +805,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   );
 
   const inlineAutocompleteActive = localAutocompleteEnabled;
-
-  const applyRealtimeTip = (tip: GeminiRealtimeTip) => {
-    const formatted = formatPlanFieldText(tip.suggestedText, tip.field);
-    commitDraftChange(
-      (prev) => ({ ...prev, [tip.field]: formatted }),
-      tip.fieldLabel,
-      [tip.field],
-      { createSnapshot: true, snapshotLabel: `Pulso IA · ${tip.fieldLabel}` }
-    );
-    setRealtimeResult((prev) =>
-      prev ? { ...prev, liveTips: prev.liveTips.filter((t) => t.id !== tip.id) } : prev
-    );
-    setSaveMessage(`Cambio aplicado en "${tip.fieldLabel}".`);
-    window.setTimeout(() => setSaveMessage(''), 2200);
-  };
 
   const addCoachRpeBlock = () => {
     const exists = draft.customFields.some((f) => f.label.toLowerCase().includes('rpe'));
@@ -1035,7 +1004,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         });
         setReviewResult(res.data);
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote('Revisión curricular IA completada.');
+        setResultSourceLabel(res.cached ? 'Gemini IA · Caché (0 tokens)' : 'Gemini IA · Segunda opinión');
         commitDraftChange(
           (prev) => ({
             ...prev,
@@ -1055,7 +1024,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         });
         setSuggestionsResult(res.data);
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote('Sugerencias pedagógicas IA generadas.');
+        setResultSourceLabel(res.cached ? 'Gemini IA · Caché (0 tokens)' : 'Gemini IA · Segunda opinión');
       } else {
         const res = await runGeminiPlanAction({
           action: 'correct',
@@ -1066,7 +1035,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         });
         setCorrectionResult(res.data);
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote('Corrección de redacción completada.');
+        setResultSourceLabel(res.cached ? 'Gemini IA · Caché (0 tokens)' : 'Gemini IA · Corrección avanzada');
       }
     } catch (err: unknown) {
       setGeminiError(err instanceof Error ? err.message : 'Error al conectar con el Asistente IA.');
@@ -2814,488 +2783,271 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
         </div>
 
-        {/* Right Rail: 1) Local Pedagogical Engine (0 tokens) + 2) On-Demand Gemini with User Token Balance */}
+        {/* Right Rail: Unified Zero-Token PE Expert Assistant + Optional Collapsed Gemini Drawer */}
         <aside
-          className={`space-y-5 xl:col-span-4 xl:sticky xl:top-20 ${
+          className={`space-y-4 xl:col-span-4 xl:sticky xl:top-20 ${
             mobilePlannerPane === 'asistente' ? 'block' : 'hidden xl:block'
           }`}
         >
-          {/* 1. MOTOR PEDAGÓGICO LOCAL PLANEFICADOR (0 TOKENS · TODOS LOS PLANES) */}
+          {/* 1. ASISTENTE EXPERTO EF (MOTOR INTERNO · 0 TOKENS · INSTANTÁNEO) */}
           <section
-            aria-label="Diagnóstico curricular instantáneo"
+            aria-label="Asistente Experto EF instantáneo"
             data-testid="local-pedagogical-engine"
             className="rounded-[28px] border border-[#E5E5E5] bg-white p-5 sm:p-6 shadow-[0_2px_14px_rgba(17,18,20,0.03)] space-y-4"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0F0F0F] text-[#C7FF2E]">
+            {/* Header + Detected Discipline + Coherence Score */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#0F0F0F] text-[#C7FF2E]">
                   <Cpu className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <div>
-                  <h2 className="font-display text-sm font-bold text-[#0F0F0F]">
-                    Diagnóstico Curricular
+                <div className="min-w-0">
+                  <h2 className="font-display text-sm font-bold text-[#0F0F0F] truncate">
+                    Asistente Experto EF
                   </h2>
-                  <p className="font-mono text-[10px] font-semibold text-[#3B5200]">
-                    Revisión instantánea · Tiempos, DUA y OA
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <span
+                      data-testid="detected-discipline-badge"
+                      className="inline-flex items-center rounded-full bg-[#F2FFCC] px-2 py-0.5 font-mono text-[10px] font-bold text-[#3B5200]"
+                    >
+                      {detectedDiscipline.label}
+                    </span>
+                    <span className="font-mono text-[10px] text-[#808080]">
+                      Instantáneo
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="text-right shrink-0">
-                <span
-                  data-testid="local-engine-score"
-                  className={`inline-flex items-center rounded-full px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums ${
-                    localAnalysis.coherenceLevel === 'alta'
-                      ? 'bg-[#F2FFCC] text-[#3B5200]'
-                      : localAnalysis.coherenceLevel === 'media'
-                      ? 'bg-[#F2FFCC] text-[#3B5200]'
-                      : 'bg-[#FCEEEC] text-[#B84A47]'
-                  }`}
-                >
-                  {localAnalysis.overallScore}%
-                </span>
-              </div>
+              <span
+                data-testid="local-engine-score"
+                className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums ${
+                  localAnalysis.coherenceLevel === 'baja'
+                    ? 'bg-[#FCEEEC] text-[#B84A47]'
+                    : 'bg-[#F2FFCC] text-[#3B5200]'
+                }`}
+              >
+                {localAnalysis.overallScore}%
+              </span>
             </div>
 
+            {/* Clean 1-line summary */}
             <p className="text-xs leading-relaxed text-[#525252]">
               {localAnalysis.pulseSummary}
             </p>
 
-            {/* Detected Minutes Bar */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F4F4F4] px-3.5 py-2.5 text-[11px]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
-                  <Clock className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
-                  {localAnalysis.detectedMinutes.fromExplicitBlocks
-                    ? 'Tiempos por bloque'
-                    : 'Tiempos detectados'}
-                </span>
-                <span className="font-mono text-[11px] font-semibold text-[#525252] tabular-nums">
-                  {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
-                </span>
-              </div>
-
-              {/* Educational Group Context Strip */}
-              <div
-                data-testid="educational-context-summary"
-                className="rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] px-3.5 py-2.5 text-[11px] space-y-1"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
-                    <Users className="h-3.5 w-3.5 text-[#3B5200]" aria-hidden="true" />
-                    Contexto del grupo
-                  </span>
-                  <span className="font-mono text-[10px] font-bold text-[#3B5200] tabular-nums">
-                    {effectiveStudentCount
-                      ? `${effectiveStudentCount} ${isCoachMode ? 'deportistas' : 'estudiantes'}`
-                      : 'Sin n° definido'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#525252] leading-snug">
-                  <strong className="text-[#0F0F0F]">{localAnalysis.groupContext.stageLabel}:</strong>{' '}
-                  {localAnalysis.groupContext.organizationHint}
-                </p>
-              </div>
+            {/* Compact context strip (Time + Group) */}
+            <div
+              data-testid="educational-context-summary"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] px-3.5 py-2.5 text-[11px]"
+            >
+              <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#0F0F0F] tabular-nums">
+                <Clock className="h-3.5 w-3.5 text-[#808080]" aria-hidden="true" />
+                {localAnalysis.detectedMinutes.inicio ?? '—'}+{localAnalysis.detectedMinutes.desarrollo ?? '—'}+{localAnalysis.detectedMinutes.cierre ?? '—'} / {localAnalysis.detectedMinutes.targetDuration}m
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold text-[#3B5200] tabular-nums">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                {effectiveStudentCount
+                  ? `${effectiveStudentCount} ${isCoachMode ? 'deport.' : 'est.'}`
+                  : localAnalysis.groupContext.stageLabel}
+              </span>
             </div>
 
-            {/* 5 Axis Scores & Interactive Filters */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setLocalCategoryFilter('all')}
-                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition-colors ${
-                    localCategoryFilter === 'all'
-                      ? 'bg-[#0F0F0F] text-white'
-                      : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
-                  }`}
-                >
-                  Todos ({localAnalysis.suggestions.length})
-                </button>
-                {localAnalysis.categories.map((cat) => {
-                  const count = localAnalysis.suggestions.filter((s) => s.category === cat.category).length;
-                  const active = localCategoryFilter === cat.category;
-                  return (
-                    <button
-                      key={cat.category}
-                      type="button"
-                      onClick={() => setLocalCategoryFilter(active ? 'all' : cat.category)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
-                        active
-                          ? 'bg-[#0F0F0F] text-[#C7FF2E]'
-                          : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          cat.status === 'ok'
-                            ? 'bg-[#C7FF2E]'
-                            : cat.status === 'atencion'
-                            ? 'bg-[#808080]'
-                            : 'bg-[#E5484D]'
-                        }`}
-                      />
-                      {cat.label}
-                      {count > 0 ? ` (${count})` : ''}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* 3 Simple 1-Click Primary Actions (100% Local · 0 Tokens · No Friction) */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                data-testid="local-expert-review-btn"
+                onClick={() => handleLocalExpertAction('review')}
+                className="inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#0F0F0F] px-2.5 py-2 text-[11px] font-bold text-white hover:bg-[#2E2E2E] transition-colors"
+              >
+                <ShieldCheck className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
+                <span>Revisar</span>
+              </button>
 
-              {/* Compact 5-axis diagnostic summary */}
-              <div className="grid grid-cols-1 gap-2 rounded-2xl bg-[#FAFAFA] p-3 text-[11px]">
-                {localAnalysis.categories.map((cat) => (
-                  <div key={cat.category} className="grid grid-cols-[118px_1fr] items-start gap-2">
-                    <span className="font-semibold text-[#0F0F0F]">{cat.label}:</span>
-                    <span className="text-[#525252] leading-snug">{cat.summary}</span>
-                  </div>
-                ))}
-              </div>
+              <button
+                type="button"
+                data-testid="local-expert-suggest-btn"
+                onClick={() => handleLocalExpertAction('suggest')}
+                className="inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5E5E5] bg-white px-2.5 py-2 text-[11px] font-bold text-[#0F0F0F] hover:bg-[#F4F4F4] transition-colors"
+              >
+                <Lightbulb className="h-4 w-4 text-[#0F0F0F]" aria-hidden="true" />
+                <span>Ideas / DUA</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="local-expert-correct-btn"
+                onClick={() => handleLocalExpertAction('correct')}
+                className="inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#C7FF2E] px-2.5 py-2 text-[11px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors"
+              >
+                <Wand2 className="h-4 w-4 text-[#0F0F0F]" aria-hidden="true" />
+                <span>Pulir</span>
+              </button>
             </div>
 
-            {/* Actionable 1-Click Local Suggestions */}
-            {visibleLocalSuggestions.length === 0 ? (
-              <div className="flex items-center gap-2 rounded-2xl bg-[#F2FFCC]/70 p-3 text-xs font-medium text-[#3B5200]">
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Sin pendientes en esta dimensión. Tu clase cumple los criterios clave.</span>
-              </div>
-            ) : (
-              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1" data-testid="local-suggestions-list">
-                {visibleLocalSuggestions.map((sug) => {
-                  const previewOpen = expandedLocalPreviewId === sug.id;
-                  return (
-                    <div
-                      key={sug.id}
-                      className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-3.5 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span
-                            className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                              sug.priority === 'alta'
-                                ? 'bg-[#FCEEEC] text-[#B84A47]'
-                                : sug.priority === 'media'
-                                ? 'bg-[#F2FFCC] text-[#3B5200]'
-                                : 'bg-[#F4F4F4] text-[#525252]'
-                            }`}
-                          >
-                            {sug.priority}
-                          </span>
-                          <span className="truncate text-[11px] font-bold text-[#0F0F0F]">
-                            {sug.categoryLabel} · {sug.fieldLabel}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          data-testid={`apply-local-${sug.id}`}
-                          onClick={() => handleApplyLocalSuggestion(sug)}
-                          className="shrink-0 rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
-                        >
-                          Aplicar mejora
-                        </button>
-                      </div>
-                      <p className="text-[11px] font-medium text-[#525252] leading-relaxed">{sug.issue}</p>
-                      <p className="text-[11px] text-[#0F0F0F] leading-[1.6] whitespace-pre-line">
-                        {sug.recommendation}
-                      </p>
-                      {sug.suggestedPatch && (
-                        <div className="pt-0.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedLocalPreviewId(previewOpen ? null : sug.id)
-                            }
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#3B5200] hover:underline"
-                          >
-                            <Eye className="h-3 w-3" aria-hidden="true" />
-                            <span>{previewOpen ? 'Ocultar texto sugerido' : 'Ver texto sugerido'}</span>
-                          </button>
-                          {previewOpen && (
-                            <div className="mt-2 rounded-xl border border-[#E5E5E5] bg-white p-3 text-[11px] leading-[1.68] text-[#2E2E2E] whitespace-pre-line">
-                              {sug.suggestedPatch}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* 2. ASISTENTE PEDAGÓGICO IA */}
-          {!caps.canUseBasicGemini ? (
-            <section
-              aria-label="Asistente Pedagógico IA disponible en planes Plus y Pro"
-              data-testid="gemini-locked-card"
-              className="rounded-[28px] border border-[#E5E5E5] bg-[#F4F4F4] p-5 sm:p-6 space-y-4"
-            >
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0F0F0F] text-white">
-                  <Lock className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="font-mono text-[10px] font-semibold text-[#808080]">
-                    Plan Base Gratis · Diagnóstico incluido
-                  </p>
-                  <h2 className="font-display text-sm font-bold text-[#0F0F0F]">
-                    Asistente Pedagógico IA
-                  </h2>
-                </div>
-              </div>
-
-              <p className="text-xs leading-relaxed text-[#525252]">
-                Ya cuentas gratis con el <strong>Diagnóstico Curricular Instantáneo</strong> y sugerencias al escribir. Activa <strong>Plus ($2.990/mes o $6.990 × 3m)</strong> o <strong>Pro ($5.490/mes o $12.990 × 3m)</strong> para sumar corrección de estilo natural y revisión profunda con inteligencia artificial.
-              </p>
-
-              <div
-                data-testid="user-ai-token-ledger"
-                className="rounded-2xl bg-white p-3.5 space-y-1.5 border border-[#E5E5E5] text-[11px]"
+            {/* Quick Utilities Row: Plan B Lluvia + Collapsible Checklist */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="local-rainy-day-btn"
+                onClick={handleApplyRainyDay}
+                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#F4F4F4] px-3 py-2 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] transition-colors"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#0F0F0F]">Diagnóstico Curricular</span>
-                  <span className="font-mono font-bold text-[#3B5200]">Ilimitado</span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-[#525252]">
-                  <span>Análisis IA mensuales ({aiTokenUsage?.monthKey ?? 'mes actual'})</span>
-                  <span className="font-mono font-semibold text-[#0F0F0F]">Disponible en Plus/PRO</span>
-                </div>
-              </div>
+                <CloudRain className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
+                <span>Plan B lluvia</span>
+              </button>
 
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={onOpenPricing}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-bold text-white hover:bg-[#2E2E2E] transition-colors"
-                >
-                  Ver planes mensuales →
-                </button>
-              </div>
-            </section>
-          ) : (
-            <section
-              aria-label="Asistente pedagógico con inteligencia artificial"
-              className="rounded-[28px] bg-[#F4F4F4] p-5 sm:p-6"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#0F0F0F]">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#2E2E2E] text-white">
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
-                    Asistente Pedagógico IA
-                  </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#808080]">
-                    Solicita revisión alineada a las Bases MINEDUC, nuevas variantes didácticas o pulido de redacción manteniendo tu estilo docente.
-                  </p>
-                </div>
-              </div>
-
-              {/* Per-user Monthly AI Quota */}
-              {aiTokenUsage && (
-                <div
-                  data-testid="user-ai-token-ledger"
-                  className="mt-4 rounded-2xl bg-white p-3.5 space-y-2 border border-[#E5E5E5]"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#0F0F0F]">
-                      Cuota IA ({aiTokenUsage.monthKey})
-                    </span>
-                    <span className="font-mono text-[11px] font-bold text-[#3B5200] tabular-nums">
-                      {aiTokenUsage.isUnlimited
-                        ? 'Ilimitado'
-                        : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
-                    </span>
-                  </div>
-                  {!aiTokenUsage.isUnlimited && (
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          aiTokenUsage.usagePct >= 90
-                            ? 'bg-[#B84A47]'
-                            : aiTokenUsage.usagePct >= 70
-                            ? 'bg-[#2E2E2E]'
-                            : 'bg-[#3B5200]'
-                        }`}
-                        style={{ width: `${Math.min(100, aiTokenUsage.usagePct)}%` }}
-                      />
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#808080] font-mono">
-                    <span>
-                      {aiTokenUsage.isUnlimited
-                        ? `${aiTokenUsage.requestsUsed} consultas este mes`
-                        : `${aiTokenUsage.requestsUsed}/${aiTokenUsage.monthlyRequestLimit} análisis usados`}
-                    </span>
-                    <span>Renovación mensual</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Explicit User Consent Checkbox */}
-              <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-2xl bg-white p-3.5 text-xs text-[#525252]">
-                <input
-                  type="checkbox"
-                  checked={geminiAuthorized}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setGeminiAuthorized(checked);
-                    if (checked) setGeminiError('');
-                  }}
-                  className="mt-0.5 h-4 w-4 rounded accent-[#0F0F0F]"
-                />
-                <span>
-                  <strong className="font-semibold text-[#0F0F0F]">Autorizo el análisis IA</strong> sobre esta planificación cuando yo lo solicite.
+              <button
+                type="button"
+                data-testid="toggle-checklist-btn"
+                onClick={() => setShowChecklist((v) => !v)}
+                className={`inline-flex min-h-[40px] flex-1 items-center justify-between gap-1.5 rounded-2xl px-3 py-2 text-[11px] font-semibold transition-colors ${
+                  showChecklist
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
+                }`}
+              >
+                <span className="truncate">
+                  Checklist ({localAnalysis.suggestions.length})
                 </span>
-              </label>
+                {showChecklist ? (
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+            </div>
 
-              {/* PRO On-Demand Quick Pulse Block */}
-              {caps.canUseRealtimeGemini && (
-                <div
-                  data-testid="gemini-realtime-panel"
-                  className="mt-4 rounded-2xl bg-[#0F0F0F] p-4 text-white space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Radio className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
-                      <span className="font-display text-xs font-bold">
-                        Pulso Pedagógico Rápido (PRO)
-                      </span>
-                    </div>
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] text-[#C7FF2E]">
-                      PRO
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] leading-relaxed text-white/75">
-                    Obtén 2 o 3 mejoras puntuales listas para aplicar con un clic en las secciones activas de tu borrador.
-                  </p>
-
+            {/* Collapsible Local Checklist & 1-Click Fixes */}
+            {showChecklist && (
+              <div className="space-y-3 border-t border-[#E5E5E5] pt-3">
+                <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    disabled={!geminiAuthorized || realtimeLoading || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-                    onClick={() => void triggerRealtimeAssist(draft, lastEditedField || 'desarrollo')}
-                    className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/20 disabled:opacity-40"
+                    onClick={() => setLocalCategoryFilter('all')}
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                      localCategoryFilter === 'all'
+                        ? 'bg-[#0F0F0F] text-white'
+                        : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
+                    }`}
                   >
-                    {realtimeLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Sparkles className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
-                    )}
-                    {realtimeLoading ? 'Analizando borrador...' : 'Pedir pulso IA puntual'}
+                    Todos ({localAnalysis.suggestions.length})
                   </button>
+                  {localAnalysis.categories.map((cat) => {
+                    const count = localAnalysis.suggestions.filter((s) => s.category === cat.category).length;
+                    const active = localCategoryFilter === cat.category;
+                    return (
+                      <button
+                        key={cat.category}
+                        type="button"
+                        onClick={() => setLocalCategoryFilter(active ? 'all' : cat.category)}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                            : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            cat.status === 'ok'
+                              ? 'bg-[#C7FF2E]'
+                              : cat.status === 'atencion'
+                              ? 'bg-[#808080]'
+                              : 'bg-[#E5484D]'
+                          }`}
+                        />
+                        {cat.label}
+                        {count > 0 ? ` (${count})` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  {realtimeError && (
-                    <p role="alert" className="rounded-xl bg-[#FCEEEC] p-2.5 text-[11px] font-medium text-[#B84A47]">
-                      {realtimeError}
-                    </p>
-                  )}
-
-                  {realtimeResult && (
-                    <div className="space-y-2.5 pt-1">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-white/70">Coherencia actual:</span>
-                        <span className="font-mono font-bold text-[#C7FF2E] uppercase">
-                          {realtimeResult.coherenceLevel}
-                        </span>
-                      </div>
-                      <p className="text-[11px] leading-[1.65] text-white/90 whitespace-pre-line">
-                        {realtimeResult.pulseSummary}
-                      </p>
-
-                      {realtimeResult.liveTips.map((tip) => (
-                        <div key={tip.id} className="rounded-xl bg-white/10 p-3 space-y-2">
+                {visibleLocalSuggestions.length === 0 ? (
+                  <div className="flex items-center gap-2 rounded-2xl bg-[#F2FFCC]/70 p-3 text-xs font-medium text-[#3B5200]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Sin pendientes en esta dimensión. Tu clase cumple los criterios clave.</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1" data-testid="local-suggestions-list">
+                    {visibleLocalSuggestions.map((sug) => {
+                      const previewOpen = expandedLocalPreviewId === sug.id;
+                      return (
+                        <div
+                          key={sug.id}
+                          className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-3 space-y-2"
+                        >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-[#C7FF2E]">
-                              {tip.fieldLabel}
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                                  sug.priority === 'alta'
+                                    ? 'bg-[#FCEEEC] text-[#B84A47]'
+                                    : sug.priority === 'media'
+                                    ? 'bg-[#F2FFCC] text-[#3B5200]'
+                                    : 'bg-[#F4F4F4] text-[#525252]'
+                                }`}
+                              >
+                                {sug.priority}
+                              </span>
+                              <span className="truncate text-[11px] font-bold text-[#0F0F0F]">
+                                {sug.fieldLabel}
+                              </span>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => applyRealtimeTip(tip)}
-                              className="rounded-full bg-[#C7FF2E] px-2.5 py-0.5 text-[10px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D]"
+                              data-testid={`apply-local-${sug.id}`}
+                              onClick={() => handleApplyLocalSuggestion(sug)}
+                              className="shrink-0 rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
                             >
                               Aplicar
                             </button>
                           </div>
-                          <p className="text-[11px] leading-relaxed text-white/80">{tip.reason}</p>
-                          <div className="max-h-44 overflow-y-auto rounded-lg bg-black/30 p-2.5 text-[11px] leading-[1.68] text-white/95 whitespace-pre-line">
-                            {tip.suggestedText}
-                          </div>
+                          <p className="text-[11px] text-[#525252] leading-relaxed">{sug.recommendation}</p>
+                          {sug.suggestedPatch && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedLocalPreviewId(previewOpen ? null : sug.id)
+                                }
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#3B5200] hover:underline"
+                              >
+                                <Eye className="h-3 w-3" aria-hidden="true" />
+                                <span>{previewOpen ? 'Ocultar propuesta' : 'Ver texto sugerido'}</span>
+                              </button>
+                              {previewOpen && (
+                                <div className="mt-2 rounded-xl border border-[#E5E5E5] bg-white p-2.5 text-[11px] leading-[1.65] text-[#2E2E2E] whitespace-pre-line">
+                                  {sug.suggestedPatch}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 3 Explicit Gemini Action Buttons */}
-              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3 xl:grid-cols-1">
-                <button
-                  type="button"
-                  disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-                  onClick={() => void handleGeminiAction('review')}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#0F0F0F] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:cursor-not-allowed disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
-                >
-                  {geminiLoading === 'review' ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {isCoachMode ? 'Revisar carga y estructura' : 'Revisar según Bases'}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-                  onClick={() => void handleGeminiAction('suggest')}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:bg-white/60 disabled:text-[#808080] transition-colors"
-                >
-                  {geminiLoading === 'suggest' ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Lightbulb className="h-3.5 w-3.5 text-[#0F0F0F]" aria-hidden="true" />
-                  )}
-                  Sugerencias IA avanzadas
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-                  onClick={() => void handleGeminiAction('correct')}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#C7FF2E] px-4 py-2.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:cursor-not-allowed disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
-                >
-                  {geminiLoading === 'correct' ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  Corregir manteniendo mi tono
-                </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
+            )}
 
-              {lastGeminiCostNote && (
-                <p className="mt-3 rounded-xl bg-white px-3 py-2 font-mono text-[10px] font-medium text-[#525252]">
-                  {lastGeminiCostNote}
-                </p>
-              )}
-
-              {geminiError && (
-                <div role="alert" className="mt-4 rounded-2xl bg-[#FCEEEC] p-3 text-xs font-medium text-[#B84A47]">
-                  {geminiError}
-                </div>
-              )}
-
-            {/* Result Tabs */}
+            {/* Unified Result Tabs (Works for both Local Expert Engine & Optional Gemini) */}
             {(reviewResult || suggestionsResult || correctionResult) && (
-              <div className="mt-5 border-t border-[#E5E5E5] pt-4">
-                <div className="flex items-center gap-1 rounded-2xl bg-white p-1">
+              <div className="border-t border-[#E5E5E5] pt-4 space-y-3">
+                {resultSourceLabel && (
+                  <p className="font-mono text-[10px] font-semibold text-[#3B5200] bg-[#F2FFCC]/70 rounded-xl px-2.5 py-1.5">
+                    {resultSourceLabel}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-1 rounded-2xl bg-[#F4F4F4] p-1">
                   {reviewResult && (
                     <button
                       type="button"
                       onClick={() => setActiveAIPanel('review')}
-                      className={`flex-1 rounded-xl py-1.5 text-xs font-semibold ${
-                        activeAIPanel === 'review' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
+                      className={`flex-1 rounded-xl py-1.5 text-xs font-semibold transition-colors ${
+                        activeAIPanel === 'review' ? 'bg-[#0F0F0F] text-white' : 'text-[#525252]'
                       }`}
                     >
                       Revisión
@@ -3305,34 +3057,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveAIPanel('suggest')}
-                      className={`flex-1 rounded-xl py-1.5 text-xs font-semibold ${
-                        activeAIPanel === 'suggest' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
+                      className={`flex-1 rounded-xl py-1.5 text-xs font-semibold transition-colors ${
+                        activeAIPanel === 'suggest' ? 'bg-[#0F0F0F] text-white' : 'text-[#525252]'
                       }`}
                     >
-                      Sugerencias
+                      Ideas / DUA
                     </button>
                   )}
                   {correctionResult && (
                     <button
                       type="button"
                       onClick={() => setActiveAIPanel('correct')}
-                      className={`flex-1 rounded-xl py-1.5 text-xs font-semibold ${
-                        activeAIPanel === 'correct' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
+                      className={`flex-1 rounded-xl py-1.5 text-xs font-semibold transition-colors ${
+                        activeAIPanel === 'correct' ? 'bg-[#0F0F0F] text-white' : 'text-[#525252]'
                       }`}
                     >
-                      Corrección
+                      Pulido
                     </button>
                   )}
                 </div>
 
                 {/* Review Result */}
                 {activeAIPanel === 'review' && reviewResult && (
-                  <div className="mt-4 space-y-3 text-xs">
+                  <div className="space-y-3 text-xs">
                     <div
                       className={`flex items-center justify-between gap-2 rounded-2xl p-3 font-semibold ${
-                        reviewResult.verdict === 'cumple'
-                          ? 'bg-[#F2FFCC] text-[#3B5200]'
-                          : reviewResult.verdict === 'no_corresponde'
+                        reviewResult.verdict === 'no_corresponde'
                           ? 'bg-[#FCEEEC] text-[#B84A47]'
                           : 'bg-[#F2FFCC] text-[#3B5200]'
                       }`}
@@ -3352,7 +3102,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           type="button"
                           onClick={() =>
                             handleShareAiInsightToChat(
-                              `Revisión IA (${reviewResult.verdictLabel}): ${reviewResult.summary}`,
+                              `Revisión (${reviewResult.verdictLabel}): ${reviewResult.summary}`,
                               'General'
                             )
                           }
@@ -3368,12 +3118,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {reviewResult.summary}
                     </p>
                     <p className="leading-[1.68] text-[#525252] whitespace-pre-line">
-                      <strong className="text-[#0F0F0F]">Alineación curricular: </strong>
+                      <strong className="text-[#0F0F0F]">Alineación: </strong>
                       {reviewResult.curriculumAlignment}
                     </p>
 
                     {reviewResult.strengths.length > 0 && (
-                      <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
+                      <div className="rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-3.5 space-y-1.5">
                         <p className="font-semibold text-[#0F0F0F]">Fortalezas</p>
                         <ul className="list-disc space-y-1.5 pl-4 text-[#525252] leading-relaxed">
                           {reviewResult.strengths.map((s, i) => (
@@ -3384,7 +3134,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     )}
 
                     {reviewResult.gaps.length > 0 && (
-                      <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
+                      <div className="rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-3.5 space-y-1.5">
                         <p className="font-semibold text-[#0F0F0F]">Aspectos por mejorar</p>
                         <ul className="list-disc space-y-1.5 pl-4 text-[#525252] leading-relaxed">
                           {reviewResult.gaps.map((g, i) => (
@@ -3395,7 +3145,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     )}
 
                     {reviewResult.missingElements.length > 0 && (
-                      <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
+                      <div className="rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-3.5 space-y-1.5">
                         <p className="font-semibold text-[#0F0F0F]">Elementos faltantes</p>
                         <ul className="list-disc space-y-1.5 pl-4 text-[#525252] leading-relaxed">
                           {reviewResult.missingElements.map((m, i) => (
@@ -3413,7 +3163,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                 {/* Suggestions Result */}
                 {activeAIPanel === 'suggest' && suggestionsResult && (
-                  <div className="mt-4 space-y-3 text-xs">
+                  <div className="space-y-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <p className="leading-[1.68] text-[#0F0F0F] whitespace-pre-line">
                         {suggestionsResult.overview}
@@ -3423,14 +3173,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           type="button"
                           onClick={() =>
                             handleShareAiInsightToChat(
-                              `Sugerencias IA:\n${suggestionsResult.overview}\n\n${suggestionsResult.suggestions
+                              `Ideas pedagógicas:\n${suggestionsResult.overview}\n\n${suggestionsResult.suggestions
                                 .slice(0, 3)
                                 .map((s) => `• ${s.section}: ${s.recommendation}`)
                                 .join('\n')}`,
                               'General'
                             )
                           }
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#0F0F0F] border border-[#E5E5E5] hover:bg-[#F4F4F4]"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FAFAFA] px-2.5 py-1 text-[10px] font-bold text-[#0F0F0F] border border-[#E5E5E5] hover:bg-[#F4F4F4]"
                         >
                           <Share2 className="h-3 w-3" aria-hidden="true" />
                           Chat
@@ -3439,7 +3189,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </div>
                     <div className="space-y-2.5">
                       {suggestionsResult.suggestions.map((sug, i) => (
-                        <div key={i} className="rounded-2xl bg-white p-3.5 space-y-1.5">
+                        <div key={i} className="rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-3.5 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-[#0F0F0F]">{sug.section}</span>
                             <span
@@ -3468,19 +3218,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                 {/* Natural Correction Preview */}
                 {activeAIPanel === 'correct' && correctionResult && (
-                  <div className="mt-4 space-y-3 text-xs">
+                  <div className="space-y-3 text-xs">
                     <p className="leading-[1.68] text-[#0F0F0F] whitespace-pre-line">
                       {correctionResult.rationale}
                     </p>
-                    <p className="rounded-2xl bg-white p-3.5 text-[#525252] leading-relaxed whitespace-pre-line">
-                      <strong className="text-[#0F0F0F]">Preservación de tu estilo: </strong>
+                    <p className="rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-3 text-[#525252] leading-relaxed whitespace-pre-line">
+                      <strong className="text-[#0F0F0F]">Tu estilo: </strong>
                       {correctionResult.tonePreservationNotes}
                     </p>
 
                     <button
                       type="button"
                       onClick={applyAllCorrections}
-                      className="w-full rounded-full bg-[#0F0F0F] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] transition-colors"
+                      className="min-h-[44px] w-full rounded-full bg-[#0F0F0F] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] transition-colors"
                     >
                       Aplicar corrección completa al borrador
                     </button>
@@ -3499,18 +3249,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         const proposed = correctionResult.correctedFields[key];
                         if (!proposed) return null;
                         return (
-                          <div key={key} className="rounded-2xl bg-white p-3.5 space-y-2 border border-[#E5E5E5]">
+                          <div key={key} className="rounded-2xl bg-[#FAFAFA] p-3.5 space-y-2 border border-[#E5E5E5]">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold text-[#0F0F0F]">{label}</span>
                               <button
                                 type="button"
                                 onClick={() => applySingleFieldCorrection(key, proposed)}
-                                className="rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#C7FF2E] hover:text-[#0F0F0F]"
+                                className="rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[11px] font-semibold text-[#C7FF2E] hover:bg-[#2E2E2E]"
                               >
                                 Aplicar
                               </button>
                             </div>
-                            <div className="max-h-56 overflow-y-auto rounded-xl bg-[#FAFAFA] p-3 text-[11px] leading-[1.7] text-[#2E2E2E] whitespace-pre-line">
+                            <div className="max-h-52 overflow-y-auto rounded-xl bg-white p-3 text-[11px] leading-[1.7] text-[#2E2E2E] whitespace-pre-line border border-[#E5E5E5]">
                               {proposed}
                             </div>
                           </div>
@@ -3522,7 +3272,158 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
             )}
           </section>
-          )}
+
+          {/* 2. CAJÓN OPCIONAL Y COLAPSADO: GEMINI IA EN LA NUBE (SOLO SI EL PROFE LO PIDE) */}
+          <section
+            aria-label="Segunda opinión opcional con Gemini IA"
+            data-testid="gemini-optional-drawer"
+            className="rounded-[24px] border border-[#E5E5E5] bg-[#FAFAFA] overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => setShowGeminiDrawer((v) => !v)}
+              className="flex min-h-[48px] w-full items-center justify-between gap-2 px-5 py-3.5 text-left hover:bg-[#F4F4F4] transition-colors"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Sparkles className="h-4 w-4 shrink-0 text-[#2E2E2E]" aria-hidden="true" />
+                <span className="truncate font-display text-xs font-semibold text-[#0F0F0F]">
+                  Profundizar con Gemini IA (opcional)
+                </span>
+              </span>
+              {showGeminiDrawer ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-[#808080]" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#808080]" aria-hidden="true" />
+              )}
+            </button>
+
+            {showGeminiDrawer && (
+              <div className="border-t border-[#E5E5E5] px-5 pb-5 pt-4 space-y-3.5">
+                {!caps.canUseBasicGemini ? (
+                  <div data-testid="gemini-locked-card" className="space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#0F0F0F]">
+                      <Lock className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
+                      <span>Segunda opinión en la nube (Plus / Pro)</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#525252]">
+                      Tu <strong>Asistente Experto EF</strong> local es 100% ilimitado y gratuito. Si necesitas reescritura creativa avanzada en la nube, activa Plus o Pro.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenPricing}
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-bold text-white hover:bg-[#2E2E2E] transition-colors"
+                    >
+                      Ver planes mensuales →
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-[11px] leading-relaxed text-[#525252]">
+                      Úsalo solo cuando quieras una segunda opinión generativa externa. El motor de arriba ya cubre la mayoría de revisiones sin gastar cuota.
+                    </p>
+
+                    {aiTokenUsage && (
+                      <div
+                        data-testid="user-ai-token-ledger"
+                        className="rounded-2xl bg-white p-3 space-y-1.5 border border-[#E5E5E5]"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-[#0F0F0F]">
+                            Cuota nube ({aiTokenUsage.monthKey})
+                          </span>
+                          <span className="font-mono font-bold text-[#3B5200] tabular-nums">
+                            {aiTokenUsage.isUnlimited
+                              ? 'Ilimitado'
+                              : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
+                          </span>
+                        </div>
+                        {!aiTokenUsage.isUnlimited && (
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                aiTokenUsage.usagePct >= 90
+                                  ? 'bg-[#B84A47]'
+                                  : aiTokenUsage.usagePct >= 70
+                                  ? 'bg-[#2E2E2E]'
+                                  : 'bg-[#3B5200]'
+                              }`}
+                              style={{ width: `${Math.min(100, aiTokenUsage.usagePct)}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl bg-white p-3 text-[11px] text-[#525252] border border-[#E5E5E5]">
+                      <input
+                        type="checkbox"
+                        checked={geminiAuthorized}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setGeminiAuthorized(checked);
+                          if (checked) setGeminiError('');
+                        }}
+                        className="mt-0.5 h-4 w-4 rounded accent-[#0F0F0F]"
+                      />
+                      <span>
+                        <strong className="font-semibold text-[#0F0F0F]">Autorizo consulta en la nube</strong> para esta planificación.
+                      </span>
+                    </label>
+
+                    <div className="grid grid-cols-1 gap-2">
+                      <button
+                        type="button"
+                        disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
+                        onClick={() => void handleGeminiAction('review')}
+                        className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-2xl bg-[#0F0F0F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:cursor-not-allowed disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
+                      >
+                        {geminiLoading === 'review' ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {isCoachMode ? 'Revisión Gemini (carga)' : 'Revisión Gemini (MINEDUC)'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
+                        onClick={() => void handleGeminiAction('suggest')}
+                        className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-2xl border border-[#E5E5E5] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4] disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      >
+                        {geminiLoading === 'suggest' ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        Ideas creativas Gemini
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
+                        onClick={() => void handleGeminiAction('correct')}
+                        className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-2xl bg-[#C7FF2E] px-3.5 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:cursor-not-allowed disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
+                      >
+                        {geminiLoading === 'correct' ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        Reescritura natural Gemini
+                      </button>
+                    </div>
+
+                    {geminiError && (
+                      <div role="alert" className="rounded-2xl bg-[#FCEEEC] p-3 text-xs font-medium text-[#B84A47]">
+                        {geminiError}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </section>
 
           {/* Modo Estudiante Step-by-Step Pedagogical Guide */}
           {roleMode === 'estudiante' && (
