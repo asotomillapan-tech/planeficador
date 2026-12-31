@@ -416,6 +416,64 @@ export interface PlanTemplate {
 
 export type PlanStatus = 'borrador' | 'revisada' | 'lista';
 
+export type TrainingEnvironmentMode = 'deporte' | 'gimnasio';
+
+export type TrainingBlockFormat =
+  | 'ramp'
+  | 'fuerza'
+  | 'superserie'
+  | 'circuito'
+  | 'tactico'
+  | 'regenerativo';
+
+export type TrainingPhase =
+  | 'adaptacion'
+  | 'pretemporada'
+  | 'desarrollo'
+  | 'competitivo'
+  | 'descarga';
+
+export type TrainingMicrocycleType =
+  | 'ajuste'
+  | 'carga'
+  | 'impacto'
+  | 'activacion'
+  | 'competicion'
+  | 'recuperacion';
+
+export interface TrainingExerciseItem {
+  id: string;
+  name: string;
+  sets: string; // e.g. "4"
+  repsOrTime: string; // e.g. "8-10" or "40s" or "12 min"
+  loadTarget: string; // e.g. "75% 1RM", "20 kg", "RPE 8", "Zona 4"
+  rest: string; // e.g. "90s", "60s", "2 min"
+  tempoOrSpace?: string; // e.g. "3-1-1-0" (gym) or "20x15m · 4v2" (sport)
+  coachingCue?: string; // biomechanics / tactical cue
+}
+
+export interface TrainingBlock {
+  id: string;
+  title: string;
+  format: TrainingBlockFormat;
+  durationMinutes: number;
+  objective?: string;
+  exercises: TrainingExerciseItem[];
+}
+
+export interface TrainingSessionSpec {
+  environment: TrainingEnvironmentMode;
+  discipline: string;
+  athleteCategory: string; // e.g. "Adulto / Hipertrofia", "Sub-15 Formativo", "Corredor 10K"
+  primaryFocus: string; // e.g. "Fuerza / Hipertrofia", "Técnico-Táctico", "HIIT / Resistencia"
+  phase: TrainingPhase;
+  microcycle: TrainingMicrocycleType;
+  targetRpe: number; // 1..10 Foster sRPE scale
+  blocks: TrainingBlock[];
+  coachingNotes?: string;
+  injuryPreventionNote?: string;
+}
+
 export interface LessonPlan {
   id: string;
   title: string;
@@ -444,6 +502,7 @@ export interface LessonPlan {
   recursos: string;
   adaptacionesDUA: string;
   customFields: CustomPlanField[];
+  trainingSpec?: TrainingSessionSpec;
   status: PlanStatus;
   updatedAt: string;
   createdAt: string;

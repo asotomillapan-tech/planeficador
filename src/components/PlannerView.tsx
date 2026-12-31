@@ -78,6 +78,7 @@ import { trackProductEvent } from '../services/workspaceCloudClient';
 import { SmartAutocompleteTextarea } from './SmartAutocompleteTextarea';
 import { RubricGeneratorModal } from './RubricGeneratorModal';
 import { ExerciseBankModal } from './ExerciseBankModal';
+import { TrainingStudioEditor } from './TrainingStudioEditor';
 import { CollabFloatingChatDrawer } from './CollabFloatingChatDrawer';
 import { CollabSectionCommentsDrawer } from './CollabSectionCommentsDrawer';
 import { UserAvatar } from './UserAvatar';
@@ -105,6 +106,10 @@ import {
   runLocalExpertReview,
   runLocalExpertSuggestions,
 } from '../utils/peExpertKnowledgeEngine';
+import {
+  ensureTrainingSpecFromPlan,
+  syncPlanWithTrainingSpec,
+} from '../utils/trainingStudioLogic';
 import { formatPlanFieldText } from '../utils/planTextFormatter';
 import { countOpenCommentsBySection } from '../utils/collabEnhancementsLogic';
 import { MentionCandidate } from '../utils/mentionsLogic';
@@ -504,8 +509,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (activeCollabRoom) return;
     if (isCoachMode && !draft.title && draft.context !== 'academia') {
       const sportTpl = templates.find((t) => t.context === 'academia');
-      setDraft((prev) =>
-        reconcilePlanForLevelChange(
+      setDraft((prev) => {
+        const reconciled = reconcilePlanForLevelChange(
           {
             ...prev,
             templateId: sportTpl?.id ?? prev.templateId,
@@ -514,8 +519,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           CURRICULUM_OAS,
           annualUnits,
           courses
-        )
-      );
+        );
+        return syncPlanWithTrainingSpec(reconciled, ensureTrainingSpecFromPlan(reconciled));
+      });
     }
   }, [activeCollabRoom, isCoachMode, draft.title, draft.context, templates, annualUnits, courses]);
 
@@ -806,23 +812,43 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const inlineAutocompleteActive = localAutocompleteEnabled;
 
-  const addCoachRpeBlock = () => {
-    const exists = draft.customFields.some((f) => f.label.toLowerCase().includes('rpe'));
-    if (exists) return;
+  const handleSwitchContext = (ctx: AppContextMode) => {
     commitDraftChange(
-      (prev) => ({
-        ...prev,
-        customFields: [
-          ...prev.customFields,
-          {
-            id: `cf-rpe-${Date.now()}`,
-            label: 'Carga objetivo (RPE 1-10) y pausas',
-            value: 'RPE objetivo 7/10 · Hidratación cada 15 min',
-          },
-        ],
-      }),
-      'Secciones personalizadas',
-      ['customFields']
+      (prev) => {
+        if (prev.context === ctx) return prev;
+        if (ctx === 'academia') {
+          const sportTpl = templates.find((t) => t.context === 'academia');
+          const nextBase: LessonPlan = {
+            ...prev,
+            context: 'academia',
+            templateId: sportTpl?.id ?? prev.templateId,
+            level: 'Academia / Entrenamiento Deportivo',
+            subject:
+              prev.subject && prev.subject !== 'Educación Física y Salud'
+                ? prev.subject
+                : 'Entrenamiento Deportivo',
+            durationMinutes: prev.durationMinutes || 60,
+          };
+          const spec = ensureTrainingSpecFromPlan(nextBase);
+          return syncPlanWithTrainingSpec(nextBase, spec);
+        }
+        const schoolTpl = templates.find((t) => t.context === 'escolar');
+        return {
+          ...prev,
+          context: 'escolar',
+          templateId: schoolTpl?.id ?? prev.templateId,
+          level:
+            prev.level === 'Academia / Entrenamiento Deportivo'
+              ? '5° Básico'
+              : prev.level,
+          subject:
+            prev.subject === 'Entrenamiento Deportivo'
+              ? 'Educación Física y Salud'
+              : prev.subject,
+        };
+      },
+      ctx === 'academia' ? 'Estudio Deporte / Gimnasio' : 'Planificación Escolar',
+      ['context', 'templateId', 'level', 'subject', 'trainingSpec']
     );
   };
 
@@ -830,20 +856,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const tpl = templates.find((t) => t.id === templateId);
     if (!tpl) return;
     commitDraftChange(
-      (prev) => ({
-        ...prev,
-        templateId: tpl.id,
-        context: tpl.context,
-        durationMinutes: tpl.defaultDuration,
-        customFields:
-          tpl.customFieldLabels.length > 0 && prev.customFields.length === 0
-            ? tpl.customFieldLabels.map((label, idx) => ({
-                id: `cf-${Date.now()}-${idx}`,
-                label,
-                value: '',
-              }))
-            : prev.customFields,
-      }),
+      (prev) => {
+        const next: LessonPlan = {
+          ...prev,
+          templateId: tpl.id,
+          context: tpl.context,
+          durationMinutes: tpl.defaultDuration,
+          customFields:
+            tpl.customFieldLabels.length > 0 && prev.customFields.length === 0
+              ? tpl.customFieldLabels.map((label, idx) => ({
+                  id: `cf-${Date.now()}-${idx}`,
+                  label,
+                  value: '',
+                }))
+              : prev.customFields,
+        };
+        if (tpl.context === 'academia') {
+          return syncPlanWithTrainingSpec(
+            {
+              ...next,
+              level: 'Academia / Entrenamiento Deportivo',
+            },
+            ensureTrainingSpecFromPlan(next)
+          );
+        }
+        return next;
+      },
       'Plantilla'
     );
   };
@@ -1185,20 +1223,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
           <div className="inline-flex shrink-0 rounded-2xl bg-[#F4F4F4] p-1">
-            {(['escolar', 'academia'] as AppContextMode[]).map((ctx) => (
-              <button
-                key={ctx}
-                type="button"
-                onClick={() => updateField('context', ctx)}
-                className={`min-h-[34px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
-                  draft.context === ctx
-                    ? 'bg-[#0F0F0F] text-white shadow-xs'
-                    : 'text-[#808080] hover:text-[#0F0F0F]'
-                }`}
-              >
-                {ctx === 'escolar' ? 'Establecimiento' : 'Academia / Deporte'}
-              </button>
-            ))}
+            {(['escolar', 'academia'] as AppContextMode[]).map((ctx) => {
+              const active = draft.context === ctx;
+              return (
+                <button
+                  key={ctx}
+                  type="button"
+                  data-testid={`context-switch-${ctx}`}
+                  onClick={() => handleSwitchContext(ctx)}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                    active
+                      ? 'bg-[#0F0F0F] text-white shadow-xs'
+                      : 'text-[#808080] hover:text-[#0F0F0F]'
+                  }`}
+                >
+                  {ctx === 'academia' && (
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        active ? 'bg-[#C7FF2E]' : 'bg-[#808080]/50'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {ctx === 'escolar' ? 'Establecimiento' : 'Deporte / Gimnasio'}
+                </button>
+              );
+            })}
           </div>
 
           <label htmlFor="plan-template-select" className="sr-only">
@@ -1814,8 +1864,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {/* Coach Mode Active Strip */}
-      {isCoachMode && (
+      {/* Coach Mode Active Strip (only when viewing a school plan while Coach Mode is toggled) */}
+      {isCoachMode && draft.context === 'escolar' && (
         <div
           data-testid="coach-mode-planner-bar"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0F0F0F] px-4 py-3 text-xs text-white"
@@ -1829,16 +1879,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 Modo Entrenador activo
               </p>
               <p className="text-[11px] text-white/70">
-                Estructura adaptada a microciclos, carga RPE y sesiones deportivas.
+                Pasa al Estudio Deportivo / Gimnasio para programar bloques, series, cargas y sRPE.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={addCoachRpeBlock}
+            onClick={() => handleSwitchContext('academia')}
             className="rounded-full bg-[#C7FF2E] px-3.5 py-1.5 text-[11px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D] whitespace-nowrap"
           >
-            + Bloque RPE / Carga
+            Abrir Estudio Deporte / Gimnasio
           </button>
         </div>
       )}
@@ -1860,7 +1910,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               : 'text-[#808080] hover:text-[#0F0F0F]'
           }`}
         >
-          Planificación
+          {draft.context === 'academia' ? 'Entrenamiento' : 'Planificación'}
         </button>
         <button
           type="button"
@@ -1886,9 +1936,24 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </button>
       </div>
 
-      {/* Main Split: Minimalist Notebook Canvas (Left 8 cols) + Gemini & Student Guide Rail (Right 4 cols) */}
+      {/* Main Split: Dedicated Training Studio OR Minimalist School Notebook Canvas (Left 8 cols) + Expert Assistant Rail (Right 4 cols) */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
-        {/* Clean White Notebook Paper Sheet (Inspired by Image 5 writing canvas) */}
+        {draft.context === 'academia' ? (
+          <div
+            className={`xl:col-span-8 ${
+              mobilePlannerPane === 'editor' ? 'block' : 'hidden xl:block'
+            }`}
+          >
+            <TrainingStudioEditor
+              draft={draft}
+              courses={courses}
+              onCommitPlan={commitDraftChange}
+              onOpenExerciseBank={() => setShowExerciseBank(true)}
+              onNotify={onNotify}
+            />
+          </div>
+        ) : (
+        /* Clean White Notebook Paper Sheet (School MINEDUC Canvas) */
         <div
           className={`rounded-[24px] sm:rounded-[28px] border border-[#E5E5E5] bg-white p-4 sm:p-7 xl:col-span-8 shadow-[0_2px_16px_rgba(17,18,20,0.03)] ${
             mobilePlannerPane === 'editor' ? 'block' : 'hidden xl:block'
@@ -2782,6 +2847,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* Right Rail: Unified Zero-Token PE Expert Assistant + Optional Collapsed Gemini Drawer */}
         <aside
@@ -3539,21 +3605,56 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onInsertActivity={(block: ExerciseBlockTarget, item: ExerciseBankItem) => {
             const snippet = `• ${item.title} (${item.durationMin} min): ${item.description}`;
             commitDraftChange(
-              (prev) => ({
-                ...prev,
-                [block]: prev[block].trim() ? `${prev[block].trim()}\n\n${snippet}` : snippet,
-                adaptacionesDUA: prev.adaptacionesDUA.includes(item.duaTip)
-                  ? prev.adaptacionesDUA
-                  : prev.adaptacionesDUA.trim()
-                  ? `${prev.adaptacionesDUA.trim()}\n\n• ${item.title}: ${item.duaTip}`
-                  : `• ${item.title}: ${item.duaTip}`,
-              }),
+              (prev) => {
+                if (prev.context === 'academia') {
+                  const spec = ensureTrainingSpecFromPlan(prev);
+                  const targetBlockIdx =
+                    block === 'inicio'
+                      ? spec.blocks.findIndex((b) => b.format === 'ramp')
+                      : block === 'cierre'
+                      ? spec.blocks.findIndex((b) => b.format === 'regenerativo')
+                      : spec.blocks.findIndex((b) => b.format !== 'ramp' && b.format !== 'regenerativo');
+                  const resolvedIdx = targetBlockIdx >= 0 ? targetBlockIdx : 0;
+                  const newEx = {
+                    id: `ex-bank-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    name: item.title,
+                    sets: 1,
+                    repsOrTime: `${item.durationMin} min`,
+                    loadOrIntensity: block === 'inicio' ? 'RPE 4' : block === 'cierre' ? 'RPE 2' : 'RPE 7',
+                    rest: '60s',
+                    cues: item.description,
+                  };
+                  const nextBlocks = spec.blocks.map((b, idx) =>
+                    idx === resolvedIdx ? { ...b, exercises: [...b.exercises, newEx] } : b
+                  );
+                  const nextSpec = {
+                    ...spec,
+                    blocks: nextBlocks,
+                    injuryPreventionNotes: spec.injuryPreventionNotes.includes(item.duaTip)
+                      ? spec.injuryPreventionNotes
+                      : spec.injuryPreventionNotes.trim()
+                      ? `${spec.injuryPreventionNotes.trim()}\n• ${item.title}: ${item.duaTip}`
+                      : `• ${item.title}: ${item.duaTip}`,
+                  };
+                  return syncPlanWithTrainingSpec(prev, nextSpec);
+                }
+
+                return {
+                  ...prev,
+                  [block]: prev[block].trim() ? `${prev[block].trim()}\n\n${snippet}` : snippet,
+                  adaptacionesDUA: prev.adaptacionesDUA.includes(item.duaTip)
+                    ? prev.adaptacionesDUA
+                    : prev.adaptacionesDUA.trim()
+                    ? `${prev.adaptacionesDUA.trim()}\n\n• ${item.title}: ${item.duaTip}`
+                    : `• ${item.title}: ${item.duaTip}`,
+                };
+              },
               `Banco de juegos · ${block}`,
-              [block, 'adaptacionesDUA']
+              [block, 'adaptacionesDUA', 'trainingSpec']
             );
             setShowExerciseBank(false);
             setSaveMessage(`Actividad "${item.title}" añadida a ${block.toUpperCase()}`);
-            onNotify?.('success', `"${item.title}" insertada en ${block} + ajuste DUA.`);
+            onNotify?.('success', `"${item.title}" insertada en ${block}.`);
             window.setTimeout(() => setSaveMessage(''), 2800);
           }}
           onOpenPricing={() => {
