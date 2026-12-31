@@ -60,8 +60,11 @@ const ALLOWED_ANALYTICS_EVENTS = new Set([
   'profile_onboarding_completed',
 ]);
 
+export const DEFAULT_PUBLIC_APP_URL = 'https://planeficador.planeficador.workers.dev';
+
 export interface EmailEnv {
   RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
   APP_URL?: string;
 }
@@ -405,20 +408,86 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
   }
 }
 
+function parseSenderIdentity(rawFrom?: string): { name: string; email: string } | null {
+  const trimmed = (rawFrom || '').trim();
+  if (!trimmed) return null;
+  const angleMatch = trimmed.match(/^(.*?)<([^<>]+)>$/);
+  if (angleMatch) {
+    const email = angleMatch[2].trim().toLowerCase();
+    const name = angleMatch[1].trim().replace(/^["']|["']$/g, '') || 'PlanEFIcador';
+    return email.includes('@') ? { name, email } : null;
+  }
+  return trimmed.includes('@') ? { name: 'PlanEFIcador', email: trimmed.toLowerCase() } : null;
+}
+
+function isResendSandboxSender(rawFrom?: string): boolean {
+  const sender = parseSenderIdentity(rawFrom);
+  if (!sender) return true;
+  return sender.email.endsWith('@resend.dev');
+}
+
 export function isTransactionalEmailConfigured(env: EmailEnv): boolean {
-  return Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 8);
+  const hasBrevo = Boolean(env.BREVO_API_KEY && env.BREVO_API_KEY.trim().length > 8);
+  const sender = parseSenderIdentity(env.EMAIL_FROM);
+  if (hasBrevo && sender && !sender.email.endsWith('@resend.dev')) {
+    return true;
+  }
+  const hasResend = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 8);
+  // Resend's onboarding@resend.dev sandbox only delivers to the account owner and fails with 403 for real users
+  return hasResend && !isResendSandboxSender(env.EMAIL_FROM);
 }
 
 export async function sendTransactionalEmail(
   env: EmailEnv,
   params: { to: string; subject: string; html: string; text: string }
 ): Promise<{ sent: boolean; configured: boolean; error?: string }> {
+  const brevoKey = env.BREVO_API_KEY?.trim() || '';
+  const sender = parseSenderIdentity(env.EMAIL_FROM);
+
+  if (brevoKey.length > 8 && sender && !sender.email.endsWith('@resend.dev')) {
+    try {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: sender.name, email: sender.email },
+          to: [{ email: params.to }],
+          subject: params.subject,
+          htmlContent: params.html,
+          textContent: params.text,
+        }),
+        signal:
+          typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+            ? AbortSignal.timeout(5000)
+            : undefined,
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        const errorMsg = `Brevo HTTP ${res.status}: ${errBody.slice(0, 200)}`;
+        console.error('[brevo] email delivery failed', {
+          status: res.status,
+          from: sender.email,
+          error: errBody.slice(0, 200),
+        });
+        return { sent: false, configured: true, error: errorMsg };
+      }
+      return { sent: true, configured: true };
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Error de red enviando correo';
+      console.error('[brevo] email delivery exception', { from: sender.email, error: errorMsg });
+      return { sent: false, configured: true, error: errorMsg };
+    }
+  }
+
   const apiKey = env.RESEND_API_KEY?.trim() || '';
-  if (!apiKey) {
+  if (!apiKey || isResendSandboxSender(env.EMAIL_FROM)) {
     return { sent: false, configured: false };
   }
-  const from =
-    env.EMAIL_FROM?.trim() || 'PlanEFIcador <onboarding@resend.dev>';
+  const from = env.EMAIL_FROM!.trim();
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -669,7 +738,7 @@ export async function sendSubscriptionReminderEmailAsync(
   params: { to: string; name: string; tier: string; daysLeft: number; renewsAtIso: string }
 ): Promise<void> {
   if (!isTransactionalEmailConfigured(env)) return;
-  const appUrl = (env.APP_URL || 'https://planeficador.cl').replace(/\/+$/, '');
+  const appUrl = (env.APP_URL || DEFAULT_PUBLIC_APP_URL).replace(/\/+$/, '');
   const formattedDate = params.renewsAtIso.slice(0, 10);
   const expired = params.daysLeft <= 0;
   const subject = expired
@@ -1175,7 +1244,7 @@ export async function handleSitemapRequest(
   client: Client,
   appUrl?: string
 ): Promise<Response> {
-  let origin = 'https://planeficador.cl';
+  let origin = DEFAULT_PUBLIC_APP_URL;
   const configured = (appUrl || '').trim();
   if (configured && /^https?:\/\//i.test(configured) && !configured.startsWith('MY_')) {
     try {

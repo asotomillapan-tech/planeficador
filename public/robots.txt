@@ -8,4 +8,4 @@ Disallow: /app
 Disallow: /api/
 Disallow: /progreso/
 
-Sitemap: https://planeficador.cl/sitemap.xml
+Sitemap: https://planeficador.planeficador.workers.dev/sitemap.xml

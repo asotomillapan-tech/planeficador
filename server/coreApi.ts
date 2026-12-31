@@ -159,6 +159,7 @@ export interface ApiEnv {
   MERCADOPAGO_WEBHOOK_SECRET?: string;
   PAYMENT_BANK_INFO?: string;
   RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
 }
@@ -2701,7 +2702,7 @@ export async function handleApiRequest(
         return jsonResponse(
           {
             error:
-              'La recuperación por correo requiere configurar RESEND_API_KEY en el servidor. Si usas cuenta Google, inicia sesión directamente con Google.',
+              'La recuperación automática por correo no está activa en este momento. Si tu cuenta es de Google, inicia sesión directamente con "Continuar con Google".',
           },
           503
         );
