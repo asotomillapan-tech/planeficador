@@ -12,6 +12,7 @@ import {
 
 export type FeedFilterMode =
   | 'all'
+  | 'trending'
   | 'following'
   | 'plans'
   | 'escolar'
@@ -37,6 +38,7 @@ export const SUGGESTED_FEED_TOPICS = [
 export interface TrendingTopicItem {
   topic: string;
   count: number;
+  score?: number;
 }
 
 function normalizeText(value: string): string {
@@ -84,18 +86,28 @@ export function getEffectivePlanSnapshot(post: FeedPost): LessonPlan | null {
   return post.planSnapshot ?? post.repostedPost?.planSnapshot ?? null;
 }
 
-export function extractTrendingTopics(posts: FeedPost[], limit = 8): TrendingTopicItem[] {
-  const counts = new Map<string, { label: string; count: number }>();
+export function computePostEngagementScore(post: FeedPost): number {
+  const likes = Math.max(0, post.likes || 0);
+  const comments = Array.isArray(post.comments) ? post.comments.length : 0;
+  const reposts = Math.max(0, post.repostsCount || 0);
+  const hasPlan = Boolean(getEffectivePlanSnapshot(post));
+  const hasTopics = (post.topics?.length ?? 0) > 0;
+  return likes * 2 + comments * 3 + reposts * 4 + (hasPlan ? 2 : 0) + (hasTopics ? 1 : 0);
+}
 
-  const bump = (raw: string) => {
+export function extractTrendingTopics(posts: FeedPost[], limit = 8): TrendingTopicItem[] {
+  const counts = new Map<string, { label: string; count: number; score: number }>();
+
+  const bump = (raw: string, engagementWeight: number) => {
     const clean = normalizeTopicTag(raw);
     if (clean.length < 2) return;
     const key = normalizeText(clean);
     const existing = counts.get(key);
     if (existing) {
       existing.count += 1;
+      existing.score += 1 + engagementWeight;
     } else {
-      counts.set(key, { label: clean, count: 1 });
+      counts.set(key, { label: clean, count: 1, score: 1 + engagementWeight });
     }
   };
 
@@ -114,15 +126,16 @@ export function extractTrendingTopics(posts: FeedPost[], limit = 8): TrendingTop
       if (plan.subject === 'Corporalidad y Movimiento') tags.add('Parvularia');
     }
 
+    const engagementWeight = Math.min(3, computePostEngagementScore(post) * 0.25);
     for (const t of tags) {
-      bump(t);
+      bump(t, engagementWeight);
     }
   }
 
   return Array.from(counts.values())
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es'))
+    .sort((a, b) => b.score - a.score || b.count - a.count || a.label.localeCompare(b.label, 'es'))
     .slice(0, limit)
-    .map((entry) => ({ topic: entry.label, count: entry.count }));
+    .map((entry) => ({ topic: entry.label, count: entry.count, score: Number(entry.score.toFixed(2)) }));
 }
 
 export function getDisplayFirstName(fullName: string): string {
@@ -130,6 +143,83 @@ export function getDisplayFirstName(fullName: string): string {
   if (tokens.length === 0) return 'Docente';
   const nonHonorific = tokens.find((t) => !/^(prof|profe|dr|dra|lic|mg|sr|sra)\.?$/i.test(t));
   return nonHonorific ?? tokens[0];
+}
+
+export interface FeedRankingContext {
+  connectedFriendIds?: string[];
+  followingIds?: string[];
+  myProfileId?: string;
+  mySpecialty?: string;
+  myInstitution?: string;
+}
+
+export function rankFeedPosts(
+  posts: FeedPost[],
+  filter: FeedFilterMode,
+  ctx: FeedRankingContext = {}
+): FeedPost[] {
+  if (posts.length <= 1) return posts;
+  if (filter !== 'all' && filter !== 'trending') {
+    return posts;
+  }
+
+  const friendSet = new Set(ctx.connectedFriendIds ?? []);
+  const followingSet = new Set(ctx.followingIds ?? []);
+  const specialtyTokens = normalizeText(ctx.mySpecialty || '')
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4);
+  const myInstitutionNorm = normalizeText(ctx.myInstitution || '');
+
+  const scored = posts.map((post, idx) => {
+    const engagement = computePostEngagementScore(post);
+
+    if (filter === 'trending') {
+      // Engagement leads, gentle recency factor keeps active discussions fresh
+      const recencyBonus = Math.max(0, 10 - idx * 0.35);
+      return {
+        post,
+        idx,
+        score: engagement * 2.2 + recencyBonus,
+      };
+    }
+
+    // "Para ti": balanced recency + social graph affinity + engagement + specialty match
+    const recencyScore = Math.max(0, 26 - idx * 1.15);
+    const socialAffinity =
+      friendSet.has(post.authorId)
+        ? 8
+        : followingSet.has(post.authorId)
+        ? 6
+        : post.authorId === ctx.myProfileId && idx < 5
+        ? 5
+        : 0;
+    const sameInstitutionBonus =
+      myInstitutionNorm &&
+      myInstitutionNorm !== 'planeficador' &&
+      normalizeText(post.authorInstitution || '') === myInstitutionNorm
+        ? 4
+        : 0;
+    const engagementBoost = Math.min(14, engagement * 0.85);
+
+    let topicAffinity = 0;
+    if (specialtyTokens.length > 0) {
+      const text = normalizeText(
+        `${post.commentary} ${(post.topics || []).join(' ')} ${post.planSnapshot?.title || ''} ${post.planSnapshot?.unidad || ''}`
+      );
+      if (specialtyTokens.some((tok) => text.includes(tok))) {
+        topicAffinity = 4;
+      }
+    }
+
+    return {
+      post,
+      idx,
+      score: recencyScore + socialAffinity + sameInstitutionBonus + engagementBoost + topicAffinity,
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+  return scored.map((entry) => entry.post);
 }
 
 export function filterFeedPosts(

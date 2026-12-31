@@ -379,6 +379,61 @@ export async function fetchCollabRoomByIdFromCloud(roomId: string): Promise<Coll
   return data.room;
 }
 
+export interface CollabRoomLiveSyncResponse {
+  unchanged: boolean;
+  updatedAt: string;
+  lastActivity: string;
+  presence: Array<{
+    userId: string;
+    name: string;
+    initials: string;
+    color: string;
+    avatarUrl?: string | null;
+    activeField?: string | null;
+    isTyping: boolean;
+    lastSeenAt: string;
+  }>;
+  messages?: CollabChatMessage[];
+  plan?: LessonPlan;
+  collaboratorIds?: string[];
+  title?: string;
+}
+
+export async function fetchCollabRoomLiveFromCloud(
+  roomId: string,
+  options?: { since?: string; includePlan?: boolean; signal?: AbortSignal }
+): Promise<CollabRoomLiveSyncResponse> {
+  const qs = new URLSearchParams();
+  if (options?.since) qs.set('since', options.since);
+  if (options?.includePlan === false) qs.set('includePlan', '0');
+  const query = qs.toString();
+  const res = await fetch(
+    `/api/collab/rooms/${encodeURIComponent(roomId)}/live${query ? `?${query}` : ''}`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      signal: options?.signal,
+    }
+  );
+  return parseJson<CollabRoomLiveSyncResponse>(res);
+}
+
+export async function sendCollabRoomPresenceToCloud(
+  roomId: string,
+  payload: { isTyping?: boolean; activeField?: string | null; leaving?: boolean }
+): Promise<{
+  presence: CollabRoomLiveSyncResponse['presence'];
+}> {
+  const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}/presence`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  return parseJson<{ presence: CollabRoomLiveSyncResponse['presence'] }>(res);
+}
+
 export async function sendCollabMessageToCloud(
   roomId: string,
   text: string,

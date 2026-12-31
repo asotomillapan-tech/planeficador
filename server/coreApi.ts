@@ -168,8 +168,10 @@ export interface ApiRuntimeContext {
   clientIp: string;
 }
 
-const MODEL_NAME = 'gemini-4-hydrogen';
+const MODEL_NAME = 'gemini-helium';
 const FAST_MODEL_NAME = 'gemini-3.5-flash-lite';
+const MODEL_FALLBACK_CHAIN = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
+const FAST_FALLBACK_CHAIN = ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-hydrogen'] as const;
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_ATTEMPTS = 25;
@@ -2118,60 +2120,81 @@ interface ReferenceOA {
   indicadores: string[];
 }
 
-function serializePlanForPrompt(plan: PlanPromptPayload, referenceOAs: ReferenceOA[]): string {
-  const customBlock =
-    plan.customFields && plan.customFields.length > 0
-      ? plan.customFields.map((f) => `- ${f.label}: ${f.value || '(vacío)'}`).join('\n')
-      : 'Ninguno';
+function trimPromptField(value: string | undefined, maxLen = 1800): string {
+  const cleaned = (value || '').trim();
+  if (!cleaned) return '';
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}…` : cleaned;
+}
 
+function serializePlanForPrompt(plan: PlanPromptPayload, referenceOAs: ReferenceOA[]): string {
   const selectedCodes = new Set(plan.oaCodes || []);
   const scopedOAs =
     selectedCodes.size > 0
       ? referenceOAs.filter((oa) => selectedCodes.has(oa.code))
       : referenceOAs.slice(0, 3);
-  const compactOAs = scopedOAs.length > 0 ? scopedOAs : referenceOAs.slice(0, 3);
+  const compactOAs = (scopedOAs.length > 0 ? scopedOAs : referenceOAs.slice(0, 3)).slice(0, 4);
 
   const refsBlock =
     compactOAs.length > 0
       ? compactOAs
           .map(
             (oa) =>
-              `• ${oa.code} (${oa.level} — ${oa.eje}): ${oa.description}\n  Indicadores: ${oa.indicadores.slice(0, 3).join(' | ')}`
+              `• ${oa.code} (${oa.level} — ${oa.eje}): ${trimPromptField(oa.description, 320)}\n  Ind.: ${oa.indicadores.slice(0, 2).join(' | ')}`
           )
           .join('\n')
-      : 'Evalúa según las Bases Curriculares MINEDUC de Educación Física y Salud de Chile o principios del entrenamiento deportivo formativo.';
+      : 'Bases Curriculares MINEDUC de Educación Física y Salud (Chile) o entrenamiento deportivo formativo.';
 
-  return `
-=== DOCUMENTOS DE REFERENCIA CURRICULAR (BASES Y PLANES DE ESTUDIO MINEDUC CHILE) ===
-${refsBlock}
+  const lines: string[] = [
+    `Contexto: ${plan.context === 'academia' ? 'Academia privada / Entrenamiento deportivo' : 'Establecimiento educacional (Chile - MINEDUC)'}`,
+    `Título: ${trimPromptField(plan.title, 180) || '(sin título)'}`,
+    `Nivel: ${trimPromptField(plan.level, 80) || '(no especificado)'}`,
+  ];
+  if (trimPromptField(plan.subject, 80)) lines.push(`Asignatura: ${trimPromptField(plan.subject, 80)}`);
+  if (trimPromptField(plan.unidad, 140)) lines.push(`Unidad: ${trimPromptField(plan.unidad, 140)}`);
+  if (plan.studentCount) lines.push(`Estudiantes: ${plan.studentCount}`);
+  lines.push(
+    `Duración: ${plan.durationMinutes ?? 90} min${
+      plan.inicioMinutes || plan.desarrolloMinutes || plan.cierreMinutes
+        ? ` (Inicio ${plan.inicioMinutes ?? 'auto'} · Desarrollo ${plan.desarrolloMinutes ?? 'auto'} · Cierre ${plan.cierreMinutes ?? 'auto'})`
+        : ''
+    }`
+  );
+  if ((plan.oaCodes || []).length > 0) lines.push(`OA: ${(plan.oaCodes || []).join(', ')}`);
 
-=== PLANIFICACIÓN DEL USUARIO ===
-Contexto: ${plan.context === 'academia' ? 'Academia privada / Entrenamiento deportivo' : 'Establecimiento educacional (Chile - MINEDUC)'}
-Título: ${plan.title || '(sin título)'}
-Nivel / Categoría: ${plan.level || '(no especificado)'}
-Asignatura / Área: ${plan.subject || '(no especificada)'}
-Unidad / Microciclo: ${plan.unidad || '(no especificada)'}
-Cantidad de estudiantes: ${plan.studentCount ? `${plan.studentCount} estudiantes` : '(no especificada)'}
-Duración total: ${plan.durationMinutes ?? 90} minutos${
-    plan.inicioMinutes || plan.desarrolloMinutes || plan.cierreMinutes
-      ? ` (Inicio: ${plan.inicioMinutes ?? 'auto'} min · Desarrollo: ${plan.desarrolloMinutes ?? 'auto'} min · Cierre: ${plan.cierreMinutes ?? 'auto'} min)`
-      : ''
+  const optionalFields: Array<[string, string | undefined, number]> = [
+    ['Texto OA', plan.oaText, 600],
+    ['Objetivo clase', plan.objetivoClase, 800],
+    ['Habilidades motrices', plan.aptitudesHabilidades, 700],
+    ['Actitudes (OAA/OAT)', plan.actitudes, 600],
+    ['Inicio', plan.inicio, 1800],
+    ['Desarrollo', plan.desarrollo, 2400],
+    ['Cierre', plan.cierre, 1400],
+    ['Evaluación', plan.evaluacion, 1400],
+    ['Instrumento evaluación', plan.instrumentoEvaluacion, 400],
+    ['Recursos y espacio', plan.recursos, 600],
+    ['Adaptaciones DUA', plan.adaptacionesDUA, 1200],
+  ];
+  const emptyFieldNames: string[] = [];
+  for (const [label, rawVal, maxLen] of optionalFields) {
+    const val = trimPromptField(rawVal, maxLen);
+    if (val) {
+      lines.push(`${label}: ${val}`);
+    } else {
+      emptyFieldNames.push(label);
+    }
   }
-OA declarados: ${(plan.oaCodes || []).join(', ') || '(ninguno)'}
-Texto OA: ${plan.oaText || '(vacío)'}
-Objetivo de la clase (criterio Evaluación Docente: Habilidad observable + Contenido OA + Contexto motriz + Actitud): ${plan.objetivoClase || '(vacío)'}
-Aptitudes / Habilidades motrices: ${plan.aptitudesHabilidades || '(vacío)'}
-Actitudes (OAA/OAT): ${plan.actitudes || '(vacío)'}
-Inicio / Activación: ${plan.inicio || '(vacío)'}
-Desarrollo / Parte Principal: ${plan.desarrollo || '(vacío)'}
-Cierre / Vuelta a la Calma: ${plan.cierre || '(vacío)'}
-Evaluación e indicadores: ${plan.evaluacion || '(vacío)'}
-Instrumento de evaluación: ${plan.instrumentoEvaluacion || '(vacío)'}
-Recursos y espacio: ${plan.recursos || '(vacío)'}
-Adaptaciones / Inclusión (DUA): ${plan.adaptacionesDUA || '(vacío)'}
-Campos personalizados:
-${customBlock}
-`.trim();
+  if (emptyFieldNames.length > 0) {
+    lines.push(`Campos vacíos aún: ${emptyFieldNames.join(', ')}`);
+  }
+
+  const filledCustom = (plan.customFields || []).filter((f) => trimPromptField(f.value, 500));
+  if (filledCustom.length > 0) {
+    lines.push(
+      `Campos personalizados:\n${filledCustom.map((f) => `- ${f.label}: ${trimPromptField(f.value, 500)}`).join('\n')}`
+    );
+  }
+
+  return `=== REFERENCIA CURRICULAR MINEDUC CHILE ===\n${refsBlock}\n\n=== PLANIFICACIÓN ===\n${lines.join('\n')}`;
 }
 
 function getGeminiClient(env: ApiEnv): GoogleGenAI | null {
@@ -2294,36 +2317,96 @@ function formatAiUpstreamError(err: unknown): { message: string; status: number 
   };
 }
 
+function isRetryableAiError(err: unknown): boolean {
+  const errObj = err as { status?: number; message?: string };
+  const status = typeof errObj?.status === 'number' ? errObj.status : 0;
+  if (status === 404 || status === 408 || status === 429 || status >= 500) return true;
+  const msg = String(errObj?.message || '').toLowerCase();
+  return (
+    msg.includes('timeout') ||
+    msg.includes('not found') ||
+    msg.includes('overloaded') ||
+    msg.includes('unavailable') ||
+    msg.includes('quota') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('respuesta incompleta')
+  );
+}
+
 async function runStructuredInteraction<T>(params: {
   ai: GoogleGenAI;
   model: string;
+  fallbackModels?: readonly string[];
   input: string;
   systemInstruction: string;
   thinkingLevel: 'minimal' | 'low' | 'medium' | 'high';
   schema: Record<string, unknown>;
   fallbackTotalTokens: number;
-}): Promise<{ data: T; usage: StructuredUsage }> {
-  const interaction = await params.ai.interactions.create({
-    model: params.model,
-    input: params.input,
-    system_instruction: params.systemInstruction,
-    store: false,
-    generation_config: {
-      thinking_level: params.thinkingLevel,
-    },
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: params.schema,
-    },
-  });
-  const text = extractInteractionText(interaction);
-  const data = parseStructuredJson<T>(
-    text,
-    'El Asistente IA devolvió una respuesta incompleta. Vuelve a intentarlo en unos segundos.'
+  timeoutMs?: number;
+}): Promise<{ data: T; usage: StructuredUsage; modelUsed: string }> {
+  const candidates = Array.from(
+    new Set([params.model, ...(params.fallbackModels || [])])
   );
-  const usage = extractInteractionUsage(interaction, params.fallbackTotalTokens);
-  return { data, usage };
+  const timeoutMs = params.timeoutMs ?? (params.thinkingLevel === 'minimal' ? 12_000 : 22_000);
+  let lastError: unknown = null;
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const modelName = candidates[i];
+    const effectiveThinking =
+      modelName === FAST_MODEL_NAME && params.thinkingLevel !== 'minimal'
+        ? 'minimal'
+        : params.thinkingLevel;
+
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const interaction = await Promise.race([
+        params.ai.interactions.create({
+          model: modelName,
+          input: params.input,
+          system_instruction: params.systemInstruction,
+          store: false,
+          generation_config: {
+            thinking_level: effectiveThinking,
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: params.schema,
+          },
+        }),
+        new Promise<never>((_, reject) => {
+          timerId = setTimeout(() => {
+            reject(
+              Object.assign(new Error('Gemini interaction timeout'), {
+                status: 504,
+                userMessage:
+                  'El Asistente IA tardó más de lo esperado. Intenta nuevamente en unos segundos.',
+              })
+            );
+          }, timeoutMs);
+        }),
+      ]);
+
+      const text = extractInteractionText(interaction);
+      const data = parseStructuredJson<T>(
+        text,
+        'El Asistente IA devolvió una respuesta incompleta. Vuelve a intentarlo en unos segundos.'
+      );
+      const usage = extractInteractionUsage(interaction, params.fallbackTotalTokens);
+      return { data, usage, modelUsed: modelName };
+    } catch (err) {
+      lastError = err;
+      const canFallback = i < candidates.length - 1 && isRetryableAiError(err);
+      if (!canFallback) {
+        throw err;
+      }
+      console.warn(`Gemini model "${modelName}" failed, falling back to "${candidates[i + 1]}":`, err);
+    } finally {
+      if (timerId !== null) clearTimeout(timerId);
+    }
+  }
+
+  throw lastError ?? new Error('No se pudo completar la solicitud IA.');
 }
 
 export async function handleApiRequest(
@@ -5341,22 +5424,96 @@ export async function handleApiRequest(
           sql: `SELECT u.id, u.name, u.handle, u.role_mode, u.role_title, u.institution,
                        u.city, u.specialty, u.avatar_initials, u.avatar_color, u.avatar_url,
                        (SELECT COUNT(*) FROM lesson_plans p WHERE p.user_id = u.id AND p.is_public = 1) AS public_plans_count,
+                       (SELECT COUNT(*) FROM feed_posts fp WHERE fp.author_id = u.id) AS posts_count,
                        (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = u.id) AS followers_count,
                        (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = ? AND uf.following_id = u.id) AS is_following,
                        (SELECT COUNT(*) FROM user_follows uf WHERE uf.follower_id = u.id AND uf.following_id = ?) AS follows_me
                 FROM users u
                 WHERE u.id != ?
-                ORDER BY public_plans_count DESC, followers_count DESC, u.created_at DESC
-                LIMIT 30`,
+                ORDER BY is_following ASC, follows_me DESC, public_plans_count DESC, followers_count DESC, u.created_at DESC
+                LIMIT 40`,
           args: [user.id, user.id, user.id],
         });
       }
 
-      const users: FriendConnection[] = rowsResult.rows.map((r) => {
+      const myCityNorm = (user.city || '').trim().toLowerCase();
+      const myInstNorm = (user.institution || '').trim().toLowerCase();
+      const mySpecTokens = (user.specialty || '')
+        .toLowerCase()
+        .split(/[^a-z0-9áéíóúñ]+/)
+        .filter((w) => w.length >= 4);
+
+      const scoredUsers = rowsResult.rows.map((r) => {
         const rec = r as unknown as Record<string, unknown>;
         const id = String(rec.id);
-        return mapFriendConnectionRow(rec, relMap.get(id) ?? 'none');
+        const mapped = mapFriendConnectionRow(rec, relMap.get(id) ?? 'none');
+        const candidateCity = mapped.city.trim().toLowerCase();
+        const candidateInst = mapped.institution.trim().toLowerCase();
+        const candidateSpec = mapped.specialty.trim().toLowerCase();
+        const postsCount = Number(rec.posts_count || 0);
+        const candidateRole = String(rec.role_mode || 'docente');
+
+        let score = 0;
+        let reason = '';
+
+        if (!mapped.isFollowing) score += 25;
+        if (mapped.followsMe && !mapped.isFollowing) {
+          score += 32;
+          reason = 'Te sigue';
+        }
+        if (
+          myInstNorm &&
+          myInstNorm !== 'planeficador' &&
+          candidateInst &&
+          candidateInst === myInstNorm
+        ) {
+          score += 28;
+          if (!reason) reason = 'Mismo establecimiento';
+        }
+        if (myCityNorm && candidateCity && candidateCity === myCityNorm) {
+          score += 18;
+          if (!reason) reason = `En ${mapped.city}`;
+        }
+        if (mySpecTokens.length > 0 && candidateSpec && mySpecTokens.some((t) => candidateSpec.includes(t))) {
+          score += 20;
+          if (!reason) reason = 'Especialidad afín';
+        }
+        if (candidateRole === user.roleMode) {
+          score += 8;
+        }
+        if (mapped.publicPlansCount > 0) {
+          score += Math.min(18, mapped.publicPlansCount * 4);
+          if (!reason) reason = 'Comparte planificaciones';
+        }
+        if (postsCount > 0) {
+          score += Math.min(12, postsCount * 2);
+          if (!reason) reason = 'Activo en comunidad';
+        }
+        if ((mapped.followersCount ?? 0) > 0) {
+          score += Math.min(10, mapped.followersCount ?? 0);
+          if (!reason) reason = 'Popular en PlanEFIcador';
+        }
+        if (!reason) {
+          reason =
+            candidateRole === 'entrenador'
+              ? 'Entrenador en PlanEFIcador'
+              : candidateRole === 'estudiante'
+              ? 'Estudiante de Pedagogía EF'
+              : 'Colega de Educación Física';
+        }
+
+        return {
+          user: { ...mapped, suggestionReason: reason },
+          score,
+        };
       });
+
+      const users: FriendConnection[] = rawQuery
+        ? scoredUsers.map((entry) => entry.user)
+        : scoredUsers
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 30)
+            .map((entry) => entry.user);
 
       return jsonResponse({ users });
     }
@@ -5772,8 +5929,20 @@ export async function handleApiRequest(
 
     // REAL FEED BACKED BY TURSO (posts, plans, reposts, quotes, delete)
     if (pathname === '/api/social/feed' && method === 'GET') {
+      const headId = (url.searchParams.get('headId') || '').trim();
+      if (headId) {
+        const latestRes = await client.execute(
+          'SELECT id FROM feed_posts ORDER BY created_at DESC LIMIT 1'
+        );
+        const latestPostId = latestRes.rows.length > 0 ? String(latestRes.rows[0].id) : null;
+        if (latestPostId === headId) {
+          return jsonResponse({ unchanged: true, latestPostId });
+        }
+        const posts = await loadFeedPostsHydrated(client, user.id, { limit: 80 });
+        return jsonResponse({ unchanged: false, latestPostId: posts[0]?.id ?? null, posts });
+      }
       const posts = await loadFeedPostsHydrated(client, user.id, { limit: 80 });
-      return jsonResponse({ posts });
+      return jsonResponse({ unchanged: false, latestPostId: posts[0]?.id ?? null, posts });
     }
 
     if (pathname === '/api/social/feed' && method === 'POST') {
@@ -6389,7 +6558,7 @@ export async function handleApiRequest(
 
       try {
         if (action === 'review') {
-          const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+          const { data: rawParsed, usage: aiUsage, modelUsed } = await runStructuredInteraction<{
             verdict: string;
             verdictLabel: string;
             summary: string;
@@ -6401,8 +6570,9 @@ export async function handleApiRequest(
           }>({
             ai,
             model: MODEL_NAME,
+            fallbackModels: MODEL_FALLBACK_CHAIN,
             thinkingLevel: 'low',
-            fallbackTotalTokens: 2200,
+            fallbackTotalTokens: 2000,
             input: `Revisa rigurosamente la siguiente planificación contra las Bases Curriculares y Planes de Estudio del nivel declarado.\n\n${planPrompt}`,
             systemInstruction: `Eres un especialista en currículum chileno de Educación Física y Salud (MINEDUC, desde Sala Cuna hasta IV° Medio) y metodología del entrenamiento deportivo. ${modeContext}
 Evalúa si la planificación:
@@ -6445,22 +6615,24 @@ Responde estrictamente en español de Chile y solo en el esquema JSON solicitado
             missingElements: Array.isArray(rawParsed.missingElements) ? rawParsed.missingElements : [],
           };
 
-          await recordAiTokenUsage(client, {
-            userId: user.id,
-            action: 'review',
-            model: MODEL_NAME,
-            promptTokens: aiUsage.promptTokens,
-            outputTokens: aiUsage.outputTokens,
-            thoughtTokens: aiUsage.thoughtTokens,
-            totalTokens: aiUsage.totalTokens,
-          });
-          await saveCachedAiResponse(client, cacheKey, 'review', parsed);
+          await Promise.all([
+            recordAiTokenUsage(client, {
+              userId: user.id,
+              action: 'review',
+              model: modelUsed,
+              promptTokens: aiUsage.promptTokens,
+              outputTokens: aiUsage.outputTokens,
+              thoughtTokens: aiUsage.thoughtTokens,
+              totalTokens: aiUsage.totalTokens,
+            }),
+            saveCachedAiResponse(client, cacheKey, 'review', parsed),
+          ]);
           const usage = await getUserAiTokenSummary(client, user, true);
           return jsonResponse({ action: 'review', data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
         }
 
         if (action === 'suggest') {
-          const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+          const { data: rawParsed, usage: aiUsage, modelUsed } = await runStructuredInteraction<{
             overview: string;
             suggestions: Array<{
               section: string;
@@ -6471,8 +6643,9 @@ Responde estrictamente en español de Chile y solo en el esquema JSON solicitado
           }>({
             ai,
             model: FAST_MODEL_NAME,
+            fallbackModels: FAST_FALLBACK_CHAIN,
             thinkingLevel: 'minimal',
-            fallbackTotalTokens: 1200,
+            fallbackTotalTokens: 1100,
             input: `Analiza la planificación y entrega sugerencias accionables de mejora metodológica, curricular, de seguridad e inclusión (DUA), detectando también posibles errores.\n\n${planPrompt}`,
             systemInstruction: `Eres un mentor pedagógico experto en Educación Física y Salud (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
 Entrega entre 3 y 5 sugerencias concretas, priorizadas (alta, media, baja), evitando clichés genéricos y apuntando a cambios reales aplicables en cancha o gimnasio.
@@ -6510,21 +6683,23 @@ Responde en español de Chile en el esquema JSON solicitado.`,
             })),
           };
 
-          await recordAiTokenUsage(client, {
-            userId: user.id,
-            action: 'suggest',
-            model: FAST_MODEL_NAME,
-            promptTokens: aiUsage.promptTokens,
-            outputTokens: aiUsage.outputTokens,
-            thoughtTokens: aiUsage.thoughtTokens,
-            totalTokens: aiUsage.totalTokens,
-          });
-          await saveCachedAiResponse(client, cacheKey, 'suggest', parsed);
+          await Promise.all([
+            recordAiTokenUsage(client, {
+              userId: user.id,
+              action: 'suggest',
+              model: modelUsed,
+              promptTokens: aiUsage.promptTokens,
+              outputTokens: aiUsage.outputTokens,
+              thoughtTokens: aiUsage.thoughtTokens,
+              totalTokens: aiUsage.totalTokens,
+            }),
+            saveCachedAiResponse(client, cacheKey, 'suggest', parsed),
+          ]);
           const usage = await getUserAiTokenSummary(client, user, true);
           return jsonResponse({ action: 'suggest', data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
         }
 
-        const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+        const { data: rawParsed, usage: aiUsage, modelUsed } = await runStructuredInteraction<{
           rationale: string;
           tonePreservationNotes: string;
           correctedFields: {
@@ -6540,8 +6715,9 @@ Responde en español de Chile en el esquema JSON solicitado.`,
         }>({
           ai,
           model: MODEL_NAME,
-          thinkingLevel: 'medium',
-          fallbackTotalTokens: 2600,
+          fallbackModels: MODEL_FALLBACK_CHAIN,
+          thinkingLevel: 'low',
+          fallbackTotalTokens: 2400,
           input: `Reflexiona sobre las Bases Curriculares del nivel y sobre la forma exacta en que escribe el usuario (su extensión, vocabulario, registro y estilo personal). Luego corrige y mejora la planificación conservando su voz natural, con párrafos bien espaciados y fáciles de leer en cancha.\n\n${planPrompt}`,
           systemInstruction: `Eres un editor pedagógico de Educación Física (MINEDUC Chile) y entrenamiento deportivo. ${modeContext}
 REGLAS FUNDAMENTALES DE CORRECCIÓN NATURAL Y FORMATO EDITORIAL:
@@ -6586,16 +6762,18 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
         });
 
         const parsed = formatGeminiCorrectionResult(rawParsed);
-        await recordAiTokenUsage(client, {
-          userId: user.id,
-          action: 'correct',
-          model: MODEL_NAME,
-          promptTokens: aiUsage.promptTokens,
-          outputTokens: aiUsage.outputTokens,
-          thoughtTokens: aiUsage.thoughtTokens,
-          totalTokens: aiUsage.totalTokens,
-        });
-        await saveCachedAiResponse(client, cacheKey, 'correct', parsed);
+        await Promise.all([
+          recordAiTokenUsage(client, {
+            userId: user.id,
+            action: 'correct',
+            model: modelUsed,
+            promptTokens: aiUsage.promptTokens,
+            outputTokens: aiUsage.outputTokens,
+            thoughtTokens: aiUsage.thoughtTokens,
+            totalTokens: aiUsage.totalTokens,
+          }),
+          saveCachedAiResponse(client, cacheKey, 'correct', parsed),
+        ]);
         const usage = await getUserAiTokenSummary(client, user, true);
         return jsonResponse({ action: 'correct', data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
       } catch (aiErr: unknown) {
@@ -6696,7 +6874,7 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
           : 'Modo Docente escolar MINEDUC: prioriza alineación con OA, tiempos de sesión, inclusión DUA y seguridad.';
 
       try {
-        const { data: rawParsed, usage: aiUsage } = await runStructuredInteraction<{
+        const { data: rawParsed, usage: aiUsage, modelUsed } = await runStructuredInteraction<{
           pulseSummary: string;
           coherenceLevel: 'alta' | 'media' | 'baja';
           liveTips: Array<{
@@ -6709,8 +6887,9 @@ Responde en español de Chile y solo en el esquema JSON solicitado.`,
         }>({
           ai,
           model: FAST_MODEL_NAME,
+          fallbackModels: FAST_FALLBACK_CHAIN,
           thinkingLevel: 'minimal',
-          fallbackTotalTokens: 1000,
+          fallbackTotalTokens: 900,
           input: `El usuario solicitó un pulso rápido sobre su planificación${activeField ? ` (foco actual: ${activeField})` : ''}. Entrega un pulso breve y entre 2 y 3 cambios puntuales listos para aplicar con un clic.\n\n${planPrompt}`,
           systemInstruction: `Eres un asistente rápido para profesores de Educación Física y entrenadores en Chile. ${modeContext}
 REGLAS ESTRICTAS:
@@ -6751,16 +6930,18 @@ REGLAS ESTRICTAS:
           liveTips: formatGeminiRealtimeTips(Array.isArray(rawParsed.liveTips) ? rawParsed.liveTips : []),
         };
 
-        await recordAiTokenUsage(client, {
-          userId: user.id,
-          action: 'realtime',
-          model: FAST_MODEL_NAME,
-          promptTokens: aiUsage.promptTokens,
-          outputTokens: aiUsage.outputTokens,
-          thoughtTokens: aiUsage.thoughtTokens,
-          totalTokens: aiUsage.totalTokens,
-        });
-        await saveCachedAiResponse(client, cacheKey, 'realtime', parsed);
+        await Promise.all([
+          recordAiTokenUsage(client, {
+            userId: user.id,
+            action: 'realtime',
+            model: modelUsed,
+            promptTokens: aiUsage.promptTokens,
+            outputTokens: aiUsage.outputTokens,
+            thoughtTokens: aiUsage.thoughtTokens,
+            totalTokens: aiUsage.totalTokens,
+          }),
+          saveCachedAiResponse(client, cacheKey, 'realtime', parsed),
+        ]);
         const usage = await getUserAiTokenSummary(client, user, true);
         return jsonResponse({ data: parsed, cached: false, tokensCharged: aiUsage.totalTokens, usage });
       } catch (aiErr: unknown) {
@@ -6798,12 +6979,37 @@ REGLAS ESTRICTAS:
 
       const fieldName = typeof body.fieldName === 'string' ? body.fieldName.trim().slice(0, 80) : '';
       const fieldLabel = typeof body.fieldLabel === 'string' ? body.fieldLabel.trim().slice(0, 120) : fieldName;
-      const currentText = typeof body.currentText === 'string' ? body.currentText.slice(0, 4000) : '';
+      const currentText = typeof body.currentText === 'string' ? body.currentText.slice(-1200) : '';
       const roleMode = (body.roleMode as UserRoleMode | undefined) ?? user.roleMode;
       const plan = body.plan as PlanPromptPayload | undefined;
 
       if (!fieldName || currentText.trim().length < MIN_AUTOCOMPLETE_CHARS) {
         return jsonResponse({ data: { completion: '' } });
+      }
+
+      const tailSnippet = currentText.slice(-500);
+      const autoCacheKey = buildAiCacheFingerprint({
+        action: 'autocomplete',
+        roleMode,
+        level: plan?.level || '',
+        durationMinutes: plan?.durationMinutes ?? 90,
+        unidad: plan?.unidad || '',
+        oaCodes: Array.isArray(plan?.oaCodes) ? plan.oaCodes : [],
+        objetivoClase: fieldName,
+        inicio: tailSnippet,
+        desarrollo: '',
+        cierre: '',
+        evaluacion: '',
+        adaptacionesDUA: '',
+        extra: `ac:v1`,
+      });
+
+      const cachedAuto = await getCachedAiResponse(client, autoCacheKey);
+      if (cachedAuto && typeof (cachedAuto as { completion?: unknown }).completion === 'string') {
+        return jsonResponse({
+          data: { completion: (cachedAuto as { completion: string }).completion },
+          cached: true,
+        });
       }
 
       const currentQuota = await getUserAiTokenSummary(client, user, false);
@@ -6830,12 +7036,14 @@ REGLAS ESTRICTAS:
           : 'Modo Docente de Educación Física en Chile: redacta de forma natural, clara y práctica para el patio o gimnasio.';
 
       try {
-        const { data: parsed, usage: aiUsage } = await runStructuredInteraction<{ completion?: string }>({
+        const { data: parsed, usage: aiUsage, modelUsed } = await runStructuredInteraction<{ completion?: string }>({
           ai,
           model: FAST_MODEL_NAME,
+          fallbackModels: FAST_FALLBACK_CHAIN,
           thinkingLevel: 'minimal',
-          fallbackTotalTokens: 350,
-          input: `Campo: "${fieldLabel}" (${fieldName}). ${compactContext}\nTexto actual:\n${currentText}\nSugiere SOLO la continuación inmediata (6 a 20 palabras).`,
+          timeoutMs: 9_000,
+          fallbackTotalTokens: 280,
+          input: `Campo: "${fieldLabel}" (${fieldName}). ${compactContext}\nTexto actual:\n${currentText.slice(-900)}\nSugiere SOLO la continuación inmediata (6 a 20 palabras).`,
           systemInstruction: `Eres el asistente de autocompletado inline de PlanEFIcador en Chile. ${modeContext}
 Devuelve SOLO la continuación en "completion" (JSON), sin repetir el texto previo, en español de Chile.`,
           schema: {
@@ -6847,19 +7055,25 @@ Devuelve SOLO la continuación en "completion" (JSON), sin repetir el texto prev
           },
         });
 
-        await recordAiTokenUsage(client, {
-          userId: user.id,
-          action: 'autocomplete',
-          model: FAST_MODEL_NAME,
-          promptTokens: aiUsage.promptTokens,
-          outputTokens: aiUsage.outputTokens,
-          thoughtTokens: aiUsage.thoughtTokens,
-          totalTokens: aiUsage.totalTokens,
-        });
-
         const rawCompletion = typeof parsed.completion === 'string' ? parsed.completion : '';
         const completion = sanitizeAutocompleteSuggestion(currentText, rawCompletion);
-        return jsonResponse({ data: { completion } });
+
+        await Promise.all([
+          recordAiTokenUsage(client, {
+            userId: user.id,
+            action: 'autocomplete',
+            model: modelUsed,
+            promptTokens: aiUsage.promptTokens,
+            outputTokens: aiUsage.outputTokens,
+            thoughtTokens: aiUsage.thoughtTokens,
+            totalTokens: aiUsage.totalTokens,
+          }),
+          completion
+            ? saveCachedAiResponse(client, autoCacheKey, 'autocomplete', { completion })
+            : Promise.resolve(),
+        ]);
+
+        return jsonResponse({ data: { completion }, cached: false });
       } catch (aiErr: unknown) {
         console.error('Gemini /api/gemini/autocomplete error:', aiErr);
         return jsonResponse({ data: { completion: '' } });
