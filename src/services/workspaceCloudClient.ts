@@ -183,14 +183,14 @@ export async function updateCollabRoomInCloud(
     createSnapshot?: boolean;
     snapshotLabel?: string;
   }
-): Promise<void> {
+): Promise<{ ok: boolean; id: string; updatedAt?: string }> {
   const res = await fetch(`/api/collab/rooms/${encodeURIComponent(roomId)}`, {
     method: 'PUT',
     headers: getAuthHeaders(),
     credentials: 'include',
     body: JSON.stringify(payload),
   });
-  await parseJson(res);
+  return parseJson<{ ok: boolean; id: string; updatedAt?: string }>(res);
 }
 
 // --- COLLABORATIVE VERSION HISTORY ---
@@ -394,6 +394,8 @@ export interface CollabRoomLiveSyncResponse {
     lastSeenAt: string;
   }>;
   messages?: CollabChatMessage[];
+  comments?: CollabSectionComment[];
+  versions?: CollabPlanVersion[];
   plan?: LessonPlan;
   collaboratorIds?: string[];
   title?: string;

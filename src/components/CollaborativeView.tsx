@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   Plus,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ interface CollaborativeViewProps {
   templates?: PlanTemplate[];
   roleMode?: UserRoleMode;
   subscriptionTier?: SubscriptionTier;
+  canCreateRoom?: boolean;
   institutionalBranding?: InstitutionalBranding;
   pendingCollabInvites?: CollabInvitation[];
   outgoingCollabInvites?: CollabInvitation[];
@@ -51,6 +53,7 @@ interface CollaborativeViewProps {
   onClearFocusSectionSignal?: () => void;
   onSelectRoom: (roomId: string) => void;
   onCreateRoom: (title: string, collaboratorIds: string[]) => void;
+  onDeleteRoom?: (roomId: string) => Promise<void> | void;
   onUpdateRoomPlan: (
     roomId: string,
     updatedPlan: LessonPlan,
@@ -111,6 +114,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   templates = [],
   roleMode = 'docente',
   subscriptionTier = 'pro',
+  canCreateRoom = true,
   institutionalBranding,
   pendingCollabInvites = [],
   outgoingCollabInvites = [],
@@ -123,6 +127,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   onClearFocusSectionSignal,
   onSelectRoom,
   onCreateRoom,
+  onDeleteRoom,
   onUpdateRoomPlan,
   onSaveVersionCheckpoint,
   onRestoreVersion,
@@ -158,6 +163,21 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
   const [newRoomTitle, setNewRoomTitle] = useState('');
   const [newRoomFriends, setNewRoomFriends] = useState<string[]>([]);
   const [respondingInviteId, setRespondingInviteId] = useState<string | null>(null);
+  const [confirmDeleteRoomId, setConfirmDeleteRoomId] = useState<string | null>(null);
+  const [deletingRoom, setDeletingRoom] = useState(false);
+
+  const isActiveRoomOwner = Boolean(
+    activeRoom && (!activeRoom.ownerId || activeRoom.ownerId === profile.id)
+  );
+
+  const handleOpenNewRoomForm = () => {
+    if (!canCreateRoom) {
+      onNotify?.('info', 'Crear salas nuevas requiere Plan Plus o Pro. Puedes seguir editando salas donde fuiste invitado.');
+      onOpenPricing?.();
+      return;
+    }
+    setShowNewRoom((v) => !v);
+  };
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,6 +186,17 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     setNewRoomTitle('');
     setNewRoomFriends([]);
     setShowNewRoom(false);
+  };
+
+  const handleConfirmDeleteRoom = async (roomId: string) => {
+    if (!onDeleteRoom) return;
+    setDeletingRoom(true);
+    try {
+      await onDeleteRoom(roomId);
+      setConfirmDeleteRoomId(null);
+    } finally {
+      setDeletingRoom(false);
+    }
   };
 
   return (
@@ -276,7 +307,10 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                   <button
                     key={room.id}
                     type="button"
-                    onClick={() => onSelectRoom(room.id)}
+                    onClick={() => {
+                      setConfirmDeleteRoomId(null);
+                      onSelectRoom(room.id);
+                    }}
                     className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
                       isSelected
                         ? 'bg-[#0F0F0F] text-[#C7FF2E] shadow-xs'
@@ -291,14 +325,49 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowNewRoom((v) => !v)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          Nueva sala
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {activeRoom && isActiveRoomOwner && onDeleteRoom && (
+            confirmDeleteRoomId === activeRoom.id ? (
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FCEEEC] px-2.5 py-1">
+                <span className="text-[11px] font-semibold text-[#B84A47]">¿Eliminar sala?</span>
+                <button
+                  type="button"
+                  disabled={deletingRoom}
+                  onClick={() => void handleConfirmDeleteRoom(activeRoom.id)}
+                  className="rounded-full bg-[#B84A47] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#9E3C3A] disabled:opacity-50"
+                >
+                  {deletingRoom ? 'Eliminando...' : 'Sí'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingRoom}
+                  onClick={() => setConfirmDeleteRoomId(null)}
+                  className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#525252]"
+                >
+                  No
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                title="Eliminar esta sala colaborativa"
+                aria-label="Eliminar esta sala colaborativa"
+                onClick={() => setConfirmDeleteRoomId(activeRoom.id)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F4F4] text-[#808080] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            onClick={handleOpenNewRoomForm}
+            className="inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            Nueva sala
+          </button>
+        </div>
       </div>
 
       {/* Inline New Room Creation Form */}
@@ -404,7 +473,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => setShowNewRoom(true)}
+            onClick={handleOpenNewRoomForm}
             className="inline-flex min-h-[44px] items-center gap-2 px-5 py-2.5 rounded-full bg-[#0F0F0F] text-[#C7FF2E] text-sm font-bold hover:bg-[#2E2E2E] transition-colors"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />

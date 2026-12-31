@@ -1522,8 +1522,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </span>
                   </span>
                 )}
-                {collaboration.realtimeStatus === 'reconnecting' && (
-                  <span className="font-semibold text-[#92400E]">· Reconectando...</span>
+                {collaboration.realtimeStatus === 'reconnecting' && typeof navigator !== 'undefined' && !navigator.onLine && (
+                  <span className="font-semibold text-[#525252]">· Sin conexión</span>
                 )}
               </div>
             </div>

@@ -132,6 +132,7 @@ export function connectRealtimeNotifications(handlers: {
   };
 
   let consecutiveNeverOpened = 0;
+  let wsUnsupportedOnOrigin = false;
 
   const scheduleReconnect = () => {
     if (closedByClient) return;
@@ -140,8 +141,9 @@ export function connectRealtimeNotifications(handlers: {
       return;
     }
     // In serverless deployments (e.g. Cloudflare Workers without Durable Objects), /ws/realtime does not upgrade.
-    // Stop polling WebSockets after 3 consecutive failed handshakes to prevent infinite reconnect storms.
-    if (consecutiveNeverOpened >= 3) {
+    // Stop polling WebSockets cleanly after 2 failed handshakes and let HTTP /live sync take over without noise.
+    if (consecutiveNeverOpened >= 2) {
+      wsUnsupportedOnOrigin = true;
       setStatus('offline');
       return;
     }
@@ -153,7 +155,7 @@ export function connectRealtimeNotifications(handlers: {
   };
 
   const connect = () => {
-    if (closedByClient) return;
+    if (closedByClient || wsUnsupportedOnOrigin) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setStatus('offline');
       return;
@@ -175,6 +177,7 @@ export function connectRealtimeNotifications(handlers: {
     socket.onopen = () => {
       openedThisAttempt = true;
       consecutiveNeverOpened = 0;
+      wsUnsupportedOnOrigin = false;
       attempt = 0;
       const token = getSessionToken();
       if (token) {
@@ -244,7 +247,7 @@ export function connectRealtimeNotifications(handlers: {
   };
 
   const handleOnline = () => {
-    if (closedByClient) return;
+    if (closedByClient || wsUnsupportedOnOrigin) return;
     if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
       attempt = 0;
       connect();
@@ -256,7 +259,7 @@ export function connectRealtimeNotifications(handlers: {
   };
 
   const handleVisibility = () => {
-    if (closedByClient || document.visibilityState !== 'visible') return;
+    if (closedByClient || wsUnsupportedOnOrigin || document.visibilityState !== 'visible') return;
     if (!socket || socket.readyState === WebSocket.CLOSED) {
       attempt = 0;
       connect();

@@ -556,8 +556,8 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                       · {remotePeers.length} en línea
                     </span>
                   )}
-                  {realtimeStatus === 'reconnecting' && (
-                    <span className="font-semibold text-[#525252]">· Reconectando...</span>
+                  {realtimeStatus === 'reconnecting' && typeof navigator !== 'undefined' && !navigator.onLine && (
+                    <span className="font-semibold text-[#525252]">· Sin conexión</span>
                   )}
                 </div>
               </div>

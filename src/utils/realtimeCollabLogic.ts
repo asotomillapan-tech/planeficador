@@ -30,6 +30,7 @@ export const COLLAB_PATCHABLE_FIELDS = [
   'instrumentoEvaluacion',
   'recursos',
   'adaptacionesDUA',
+  'trainingSpec',
 ] as const;
 
 export type CollabPatchableField = (typeof COLLAB_PATCHABLE_FIELDS)[number];
@@ -79,6 +80,36 @@ export function applyRemoteCollabPlanPatch(params: {
       ? `${getDisplayFirstName(actorName)} editó ${sectionChanged}`
       : `${getDisplayFirstName(actorName)} actualizó la planificación`,
   };
+}
+
+/**
+ * Merges a full remote LessonPlan snapshot (e.g. from HTTP /live polling on Cloudflare Workers)
+ * into a local LessonPlan while preserving the field currently focused by the user and any
+ * local fields whose debounced/in-flight PUT has not settled yet.
+ */
+export function mergeRemoteCollabPlanSnapshot(params: {
+  localPlan: LessonPlan;
+  remotePlan: LessonPlan;
+  locallyFocusedField?: string | null;
+  pendingLocalFields?: ReadonlySet<string>;
+}): LessonPlan {
+  const { localPlan, remotePlan, locallyFocusedField, pendingLocalFields } = params;
+  const merged: Record<string, unknown> = {
+    ...(remotePlan as unknown as Record<string, unknown>),
+  };
+  const localRecord = localPlan as unknown as Record<string, unknown>;
+
+  if (locallyFocusedField && locallyFocusedField in localRecord) {
+    merged[locallyFocusedField] = localRecord[locallyFocusedField];
+  }
+  if (pendingLocalFields) {
+    for (const key of pendingLocalFields) {
+      if (key in localRecord) {
+        merged[key] = localRecord[key];
+      }
+    }
+  }
+  return merged as unknown as LessonPlan;
 }
 
 /**
@@ -153,17 +184,18 @@ export function mergeRealtimeFeedComment(
  * Returns other active peers in the room (excluding current user).
  */
 export function getRemotePresencePeers(
-  members: CollabPresenceMember[],
+  members: CollabPresenceMember[] | null | undefined,
   currentUserId: string
 ): CollabPresenceMember[] {
-  return members.filter((m) => m.userId !== currentUserId);
+  if (!Array.isArray(members)) return [];
+  return members.filter((m) => m && m.userId !== currentUserId);
 }
 
 /**
  * Formats a concise Spanish indicator for colleagues typing in chat.
  */
 export function formatTypingUsersLabel(typingPeers: CollabPresenceMember[]): string {
-  if (typingPeers.length === 0) return '';
+  if (!Array.isArray(typingPeers) || typingPeers.length === 0) return '';
   if (typingPeers.length === 1) {
     return `${getDisplayFirstName(typingPeers[0].name)} está escribiendo...`;
   }
