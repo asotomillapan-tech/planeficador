@@ -1,19 +1,20 @@
 # Ecosistema Multi-Agente de PlanEFIcador
 
-Este repositorio opera con un equipo permanente de **10 agentes especializados** (almacenados en `.agents/skills/`) diseñados para mantener la calidad técnica, el diseño de clase mundial, la seguridad escolar, la monetización, los despliegues en Cloudflare y el crecimiento orgánico con **presupuesto \$0**.
+Este repositorio opera con un equipo permanente de **11 agentes especializados** (almacenados en `.agents/skills/`) diseñados para mantener la calidad técnica, el rigor en Ciencias de la Educación Física, el diseño de clase mundial, la seguridad escolar, la monetización, los despliegues en Cloudflare y el crecimiento orgánico con **presupuesto \$0**.
 
 ## Roles Activos (`.agents/skills/`)
 
 | Agente (Skill) | Responsabilidad Principal | Permisos |
 |---|---|---|
+| `pe-pedagogy-sports-expert` | Consultor Profesor Experto en Educación Física: teoría de la motricidad (Gallahue), biomecánica, anatomía funcional, fisiología del ejercicio, evaluación Decreto 67/MBE, DUA y didáctica específica de 11 disciplinas (fútbol, básquetbol, handball, voleibol, atletismo, natación, gimnasia, baile, folklore, condición física). Diagnostica y mejora motores locales (0 tokens) y prompts IA junto a `code-fixer-engineer`. | Consultoría disciplinar / motores |
 | `ui-ux-product-designer` | Diseñador UI/UX de Producto: flujos sin fricción, ergonomía móvil/cancha, jerarquía Bento, estados vacíos/carga/error/offline, microinteracciones y benchmarks de Behance (`behance.net/search/projects/app`). | Diseño UI/UX / especificaciones |
 | `graphic-brand-designer` | Diseñador Gráfico e Identidad Visual: paleta oficial (`#0F0F0F`, `#C7FF2E`, `#FFFFFF`, `#2E2E2E`, `#808080`), logo `P` italic Charcoal sobre `#C7FF2E` en web/PWA/PDF, activos SVG, Open Graph y dirección de arte (benchmarks Behance). | Diseño Gráfico / marca |
-| `code-fixer-engineer` | Única unidad de implementación en código fuente (frontend React 19/Vite/TS/Tailwind v4 + backend Express/Cloudflare/Turso), trabajando en tándem directo con UI/UX y Diseño Gráfico. | Escritura + verificación |
+| `code-fixer-engineer` | Única unidad de implementación en código fuente (frontend React 19/Vite/TS/Tailwind v4 + backend Express/Cloudflare/Turso), trabajando en tándem directo con UI/UX, Diseño Gráfico y Profesor Experto EF. | Escritura + verificación |
 | `cloudflare-release-ops` | Builds y despliegues en Cloudflare Workers (`wrangler.toml`, Vite build, Cloudflare Workers Builds / Cloudflare MCP), secretos, Cron Triggers, observabilidad y límite de `<=50` subrequests del Free Tier. | Despliegue / Release Ops |
 | `qa-auditor` | Auditoría continua de código, tests, bugs, seguridad y arquitectura dual (Express + Cloudflare Workers). | Solo lectura / diagnóstico |
 | `privacy-devops-guardian` | Cumplimiento Ley 19.628 / 21.719 (datos de menores), privacidad offline/PWA, SII/SERNAC y headers de seguridad HTTP. | Cumplimiento / DevOps |
 | `market-pricing-strategist` | Estudio de mercado Chile/Latam, planes en CLP/USD, cuotas IA y psicología de precios. | Estrategia |
-| `payments-monetization-ops` | Mercado Pago Chile (Checkout Pro y Suscripciones), webhooks HMAC, transferencias, códigos promo, ledger SII y cron de renovación. | Operaciones / auditoría |
+| `payments-monetization-ops` | Mercado Pago Chile (Checkout Pro y Suscripciones), webhooks HMAC, códigos promo, ledger SII y cron de renovación. | Operaciones / auditoría |
 | `social-product-architect` | Fusión Red Social + Utilidad, anti-cold-start, remixes con atribución, bitácora post-cancha y retención. | Producto |
 | `organic-growth-content` | Crecimiento orgánico \$0, viralidad integrada (PLG), SEO programático, embajadores universitarios y calendario semanal de redes. | Marketing orgánico |
 

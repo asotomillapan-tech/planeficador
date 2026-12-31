@@ -3,13 +3,15 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  CloudRain,
   Cpu,
   Lightbulb,
   Loader2,
   Lock,
   MessageSquarePlus,
-  Radio,
   ShieldCheck,
   Sparkles,
   Users,
@@ -19,8 +21,6 @@ import { CURRICULUM_OAS } from '../data/curriculum';
 import {
   AiTokenUsageSummary,
   GeminiCorrectionResult,
-  GeminiRealtimeResult,
-  GeminiRealtimeTip,
   GeminiReviewResult,
   GeminiSuggestionsResult,
   LessonPlan,
@@ -30,7 +30,6 @@ import {
 import {
   fetchAiTokenUsage,
   runGeminiPlanAction,
-  runGeminiRealtimeAssist,
 } from '../services/geminiClient';
 import {
   LocalPedagogicalCategory,
@@ -38,6 +37,13 @@ import {
   analyzePlanLocally,
   applyLocalSuggestionToPlan,
 } from '../utils/localPedagogicalEngine';
+import {
+  buildLocalRainyDayAdaptation,
+  detectPeDiscipline,
+  runLocalExpertCorrection,
+  runLocalExpertReview,
+  runLocalExpertSuggestions,
+} from '../utils/peExpertKnowledgeEngine';
 import { getPlanCapabilities } from '../utils/subscriptionLogic';
 
 interface PlanAiAssistantPanelProps {
@@ -66,6 +72,8 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
   const caps = getPlanCapabilities(subscriptionTier);
   const isCoachMode = roleMode === 'entrenador' || plan.context === 'academia';
 
+  const [showChecklist, setShowChecklist] = useState(false);
+  const [showGeminiDrawer, setShowGeminiDrawer] = useState(false);
   const [localCategoryFilter, setLocalCategoryFilter] = useState<'all' | LocalPedagogicalCategory>('all');
   const [appliedToast, setAppliedToast] = useState('');
 
@@ -73,46 +81,36 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
   const [geminiAuthorized, setGeminiAuthorized] = useState(false);
   const [geminiLoading, setGeminiLoading] = useState<'review' | 'suggest' | 'correct' | null>(null);
   const [geminiError, setGeminiError] = useState('');
-  const [lastGeminiCostNote, setLastGeminiCostNote] = useState('');
+  const [resultSourceLabel, setResultSourceLabel] = useState('');
   const [activeAIPanel, setActiveAIPanel] = useState<'review' | 'suggest' | 'correct'>('review');
   const [reviewResult, setReviewResult] = useState<GeminiReviewResult | null>(null);
   const [suggestionsResult, setSuggestionsResult] = useState<GeminiSuggestionsResult | null>(null);
   const [correctionResult, setCorrectionResult] = useState<GeminiCorrectionResult | null>(null);
 
-  const [realtimeLoading, setRealtimeLoading] = useState(false);
-  const [realtimeResult, setRealtimeResult] = useState<GeminiRealtimeResult | null>(null);
-  const [realtimeError, setRealtimeError] = useState('');
   const planActionAbortRef = useRef<AbortController | null>(null);
-  const realtimeAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (!caps.canUseBasicGemini || !showGeminiDrawer) return;
     let active = true;
     fetchAiTokenUsage()
       .then((usage) => {
         if (active) setAiTokenUsage(usage);
       })
-      .catch(() => {
-        // Non-blocking
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
-  }, [subscriptionTier]);
+  }, [caps.canUseBasicGemini, showGeminiDrawer, subscriptionTier]);
 
-  // Reset Gemini results and cancel stale requests when switching to a different collaborative plan
   useEffect(() => {
     planActionAbortRef.current?.abort();
-    realtimeAbortRef.current?.abort();
     setReviewResult(null);
     setSuggestionsResult(null);
     setCorrectionResult(null);
-    setRealtimeResult(null);
     setGeminiError('');
-    setRealtimeError('');
-    setLastGeminiCostNote('');
+    setResultSourceLabel('');
     return () => {
       planActionAbortRef.current?.abort();
-      realtimeAbortRef.current?.abort();
     };
   }, [plan.id]);
 
@@ -120,6 +118,16 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
     const levelOAs = CURRICULUM_OAS.filter((oa) => oa.level === plan.level);
     return levelOAs.length > 0 ? levelOAs : CURRICULUM_OAS.slice(0, 6);
   }, [plan.level]);
+
+  const selectedOAs = useMemo(
+    () => matchingOAs.filter((oa) => plan.oaCodes.includes(oa.code)),
+    [matchingOAs, plan.oaCodes]
+  );
+
+  const detectedDiscipline = useMemo(
+    () => detectPeDiscipline(plan, selectedOAs),
+    [plan, selectedOAs]
+  );
 
   const localAnalysis = useMemo(
     () =>
@@ -137,10 +145,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
     [localAnalysis.suggestions, localCategoryFilter]
   );
 
-  const flashApplied = (label: string) => {
+  const flashApplied = useCallback((label: string) => {
     setAppliedToast(label);
-    window.setTimeout(() => setAppliedToast(''), 2200);
-  };
+    window.setTimeout(() => setAppliedToast(''), 2400);
+  }, []);
 
   const handleApplyLocalSuggestion = (sug: LocalPedagogicalSuggestion) => {
     const updated = applyLocalSuggestionToPlan(plan, sug);
@@ -148,21 +156,37 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
     flashApplied(`Mejora aplicada en ${sug.fieldLabel}`);
   };
 
-  const formatCostNote = (label: string, cached?: boolean, tokensCharged?: number) => {
-    if (cached) return `${label} · Caché instantáneo (0 tokens consumidos).`;
-    if (typeof tokensCharged === 'number' && tokensCharged > 0) {
-      return `${label} · IA en vivo (${formatTokenCount(tokensCharged)} tokens).`;
+  // Primary 0-token local expert actions (instant, no Gemini API consumption)
+  const handleLocalExpertAction = (action: 'review' | 'suggest' | 'correct') => {
+    setGeminiError('');
+    setActiveAIPanel(action);
+    const meta = { studentCount: plan.studentCount ?? null };
+    if (action === 'review') {
+      setReviewResult(runLocalExpertReview(plan, matchingOAs, roleMode, meta));
+      setResultSourceLabel(`Motor Experto EF (${detectedDiscipline.label}) · Instantáneo`);
+    } else if (action === 'suggest') {
+      setSuggestionsResult(runLocalExpertSuggestions(plan, matchingOAs, roleMode, meta));
+      setResultSourceLabel(`Motor Experto EF (${detectedDiscipline.label}) · Instantáneo`);
+    } else {
+      setCorrectionResult(runLocalExpertCorrection(plan, matchingOAs, roleMode, meta));
+      setResultSourceLabel(`Pulido Experto EF (${detectedDiscipline.label}) · Instantáneo`);
     }
-    return `${label}.`;
   };
 
+  const handleApplyRainyDay = () => {
+    const { disciplineLabel, updatedPlan } = buildLocalRainyDayAdaptation(plan, matchingOAs);
+    onApplyPlanUpdate(updatedPlan, 'Plan B Día de Lluvia');
+    flashApplied(`Plan B de lluvia aplicado (${disciplineLabel})`);
+  };
+
+  // Optional external Gemini API action (explicit opt-in only)
   const handleGeminiAction = async (action: 'review' | 'suggest' | 'correct') => {
     if (!caps.canUseBasicGemini) {
-      setGeminiError('Activa Plus o Pro para utilizar el Asistente Pedagógico IA.');
+      setGeminiError('Activa Plus o Pro para usar el análisis avanzado con Gemini.');
       return;
     }
     if (!geminiAuthorized) {
-      setGeminiError('Marca primero la casilla de autorización para analizar el borrador con el Asistente IA.');
+      setGeminiError('Marca primero la autorización para consultar Gemini IA.');
       return;
     }
 
@@ -185,9 +209,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         setReviewResult(res.data);
         setActiveAIPanel('review');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          formatCostNote('Revisión curricular lista', res.cached, res.tokensCharged)
-        );
+        setResultSourceLabel(res.cached ? 'Gemini IA · Caché (0 tokens)' : 'Gemini IA · Segunda opinión');
       } else if (action === 'suggest') {
         const res = await runGeminiPlanAction({
           action: 'suggest',
@@ -200,9 +222,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         setSuggestionsResult(res.data);
         setActiveAIPanel('suggest');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          formatCostNote('Sugerencias pedagógicas listas', res.cached, res.tokensCharged)
-        );
+        setResultSourceLabel(res.cached ? 'Gemini IA · Caché (0 tokens)' : 'Gemini IA · Segunda opinión');
       } else {
         const res = await runGeminiPlanAction({
           action: 'correct',
@@ -215,14 +235,12 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         setCorrectionResult(res.data);
         setActiveAIPanel('correct');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote(
-          formatCostNote('Corrección de redacción lista', res.cached, res.tokensCharged)
-        );
+        setResultSourceLabel(res.cached ? 'Gemini IA · Caché (0 tokens)' : 'Gemini IA · Corrección avanzada');
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setGeminiError(
-        err instanceof Error ? err.message : 'No fue posible consultar al Asistente IA.'
+        err instanceof Error ? err.message : 'No fue posible consultar Gemini IA.'
       );
     } finally {
       if (planActionAbortRef.current === controller) {
@@ -231,52 +249,13 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
     }
   };
 
-  const triggerRealtimePulse = useCallback(async () => {
-    if (!caps.canUseRealtimeGemini || !geminiAuthorized) return;
-    realtimeAbortRef.current?.abort();
-    const controller = new AbortController();
-    realtimeAbortRef.current = controller;
-
-    setRealtimeLoading(true);
-    setRealtimeError('');
-    try {
-      const res = await runGeminiRealtimeAssist({
-        authorized: true,
-        roleMode,
-        plan,
-        referenceOAs: matchingOAs,
-        activeField: 'desarrollo',
-        signal: controller.signal,
-      });
-      setRealtimeResult(res.data);
-      if (res.usage) setAiTokenUsage(res.usage);
-      setLastGeminiCostNote(
-        formatCostNote('Pulso rápido IA actualizado', res.cached, res.tokensCharged)
-      );
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setRealtimeError(
-        err instanceof Error ? err.message : 'No se pudo obtener el pulso IA.'
-      );
-    } finally {
-      if (realtimeAbortRef.current === controller) {
-        setRealtimeLoading(false);
-      }
-    }
-  }, [caps.canUseRealtimeGemini, geminiAuthorized, roleMode, plan, matchingOAs]);
-
-  const applyRealtimeTip = (tip: GeminiRealtimeTip) => {
-    onApplyPlanUpdate({ ...plan, [tip.field]: tip.suggestedText }, tip.fieldLabel);
-    flashApplied(`Aplicado en ${tip.fieldLabel}`);
-  };
-
   const applySingleCorrection = (
     key: keyof GeminiCorrectionResult['correctedFields'],
     proposed: string,
     label: string
   ) => {
     onApplyPlanUpdate({ ...plan, [key]: proposed }, label);
-    flashApplied(`Corrección aplicada en ${label}`);
+    flashApplied(`Aplicado en ${label}`);
   };
 
   const applyAllCorrections = () => {
@@ -294,13 +273,13 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         evaluacion: cf.evaluacion || plan.evaluacion,
         adaptacionesDUA: cf.adaptacionesDUA || plan.adaptacionesDUA,
       },
-      'Corrección IA'
+      'Pulido Experto EF'
     );
-    flashApplied('Corrección completa aplicada a la sala');
+    flashApplied('Mejora completa aplicada a la planificación');
   };
 
   return (
-    <div className="space-y-4 p-4 max-h-[680px] overflow-y-auto" data-testid="collab-ai-panel">
+    <div className="space-y-3 p-4 max-h-[680px] overflow-y-auto" data-testid="collab-ai-panel">
       {appliedToast && (
         <div
           role="status"
@@ -311,32 +290,30 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         </div>
       )}
 
-      {/* 1. DIAGNÓSTICO CURRICULAR INSTANTÁNEO */}
+      {/* 1. UNIFIED SIMPLE LOCAL EXPERT ASSISTANT (0 GEMINI TOKENS) */}
       <section
-        aria-label="Diagnóstico curricular instantáneo"
+        aria-label="Asistente Experto de Educación Física"
         data-testid="collab-local-ai-engine"
         className="rounded-2xl border border-[#E5E5E5] bg-white p-4 space-y-3"
       >
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#C7FF2E] text-[#0F0F0F]">
-                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              <h4 className="font-display text-xs font-bold text-[#0F0F0F]">
-                Diagnóstico Curricular
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0F0F0F] text-[#C7FF2E]">
+              <Cpu className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h4 className="font-display text-xs font-bold text-[#0F0F0F] truncate">
+                Asistente Experto EF
               </h4>
+              <p className="font-mono text-[10px] font-semibold text-[#3B5200] truncate">
+                {detectedDiscipline.label} · Motor interno
+              </p>
             </div>
-            <p className="mt-1 text-[11px] text-[#525252]">
-              Revisión instantánea de tiempos, DUA, seguridad en cancha, evaluación y Bases MINEDUC.
-            </p>
           </div>
           <span
             data-testid="collab-local-score"
-            className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-xs font-bold tabular-nums ${
-              localAnalysis.overallScore >= 80
-                ? 'bg-[#F2FFCC] text-[#3B5200]'
-                : localAnalysis.overallScore >= 55
+            className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums ${
+              localAnalysis.overallScore >= 55
                 ? 'bg-[#F2FFCC] text-[#3B5200]'
                 : 'bg-[#FCEEEC] text-[#B84A47]'
             }`}
@@ -345,499 +322,396 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           </span>
         </div>
 
-        {/* Detected Minutes & Context Bar */}
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
-              <Clock className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
-              {localAnalysis.detectedMinutes.fromExplicitBlocks
-                ? 'Tiempos por bloque'
-                : 'Tiempos detectados'}
-            </span>
-            <span className="font-mono text-[11px] font-semibold text-[#525252] tabular-nums">
-              {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
-            </span>
-          </div>
-
-          <div className="rounded-xl bg-[#FAFAFA] border border-[#E5E5E5] px-3 py-2 text-[11px] space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 font-semibold text-[#0F0F0F]">
-                <Users className="h-3 w-3 text-[#3B5200]" aria-hidden="true" />
-                {localAnalysis.groupContext.stageLabel}
-              </span>
-              <span className="font-mono text-[10px] font-bold text-[#3B5200] tabular-nums">
-                {plan.studentCount ? `${plan.studentCount} est.` : 'Sin n° alumnos'}
-              </span>
-            </div>
-            <p className="text-[10px] text-[#525252] leading-snug">
-              {localAnalysis.groupContext.organizationHint}
-            </p>
-          </div>
-        </div>
-
-        {/* Category Filter Pills */}
-        <div className="flex flex-wrap gap-1">
+        {/* 3 Clean Primary 1-Click Actions (Instant · 0 Tokens) */}
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
-            onClick={() => setLocalCategoryFilter('all')}
-            className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition-colors ${
-              localCategoryFilter === 'all'
-                ? 'bg-[#0F0F0F] text-white'
-                : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
-            }`}
+            onClick={() => handleLocalExpertAction('review')}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl bg-[#0F0F0F] px-2 py-2.5 text-[11px] font-bold text-white hover:bg-[#2E2E2E] transition-colors"
           >
-            Todos ({localAnalysis.suggestions.length})
+            <ShieldCheck className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
+            <span>Revisar</span>
           </button>
-          {localAnalysis.categories.map((cat) => {
-            const count = localAnalysis.suggestions.filter((s) => s.category === cat.category).length;
-            const active = localCategoryFilter === cat.category;
-            return (
-              <button
-                key={cat.category}
-                type="button"
-                onClick={() => setLocalCategoryFilter(active ? 'all' : cat.category)}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
-                  active
-                    ? 'bg-[#0F0F0F] text-[#C7FF2E]'
-                    : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    cat.status === 'ok'
-                      ? 'bg-[#C7FF2E]'
-                      : cat.status === 'atencion'
-                      ? 'bg-[#808080]'
-                      : 'bg-[#E5484D]'
-                  }`}
-                />
-                {cat.label}
-                {count > 0 ? ` (${count})` : ''}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={() => handleLocalExpertAction('suggest')}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-2.5 text-[11px] font-bold text-[#0F0F0F] hover:bg-[#F4F4F4] transition-colors"
+          >
+            <Lightbulb className="h-4 w-4 text-[#3B5200]" aria-hidden="true" />
+            <span>Ideas / DUA</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleLocalExpertAction('correct')}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl bg-[#C7FF2E] px-2 py-2.5 text-[11px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors"
+          >
+            <Wand2 className="h-4 w-4 text-[#0F0F0F]" aria-hidden="true" />
+            <span>Pulir</span>
+          </button>
         </div>
 
-        {/* Actionable Local Suggestions */}
-        {visibleLocalSuggestions.length === 0 ? (
-          <div className="flex items-center gap-2 rounded-xl bg-[#F2FFCC]/70 p-2.5 text-[11px] font-medium text-[#3B5200]">
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Sin pendientes en esta dimensión. La clase colaborativa cumple los criterios clave.</span>
-          </div>
-        ) : (
-          <div className="space-y-2 max-h-[240px] overflow-y-auto pr-0.5" data-testid="collab-local-suggestions">
-            {visibleLocalSuggestions.map((sug) => (
-              <div
-                key={sug.id}
-                className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-3 space-y-1.5"
+        {/* Quick Utility Row: Rainy Day Plan B + Collapsible Checklist */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleApplyRainyDay}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#F2FFCC] hover:text-[#3B5200] transition-colors"
+          >
+            <CloudRain className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Plan B lluvia</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowChecklist((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] px-3 py-1.5 text-[11px] font-semibold text-[#525252] hover:bg-[#E5E5E5] transition-colors"
+          >
+            <span>Checklist ({localAnalysis.suggestions.length})</span>
+            {showChecklist ? (
+              <ChevronUp className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3 w-3" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {/* Collapsible 5-Axis Checklist */}
+        {showChecklist && (
+          <div className="space-y-2.5 border-t border-[#E5E5E5] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[11px]">
+              <span className="inline-flex items-center gap-1 font-semibold text-[#0F0F0F]">
+                <Clock className="h-3 w-3 text-[#525252]" aria-hidden="true" />
+                {localAnalysis.detectedMinutes.inicio ?? '—'}+{localAnalysis.detectedMinutes.desarrollo ?? '—'}+{localAnalysis.detectedMinutes.cierre ?? '—'} min
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-[#3B5200]">
+                <Users className="h-3 w-3" aria-hidden="true" />
+                {plan.studentCount ? `${plan.studentCount} est.` : localAnalysis.groupContext.stageLabel}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                onClick={() => setLocalCategoryFilter('all')}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                  localCategoryFilter === 'all'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'bg-[#F4F4F4] text-[#525252]'
+                }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                        sug.priority === 'alta'
-                          ? 'bg-[#FCEEEC] text-[#B84A47]'
-                          : sug.priority === 'media'
-                          ? 'bg-[#F2FFCC] text-[#3B5200]'
-                          : 'bg-[#F4F4F4] text-[#525252]'
-                      }`}
-                    >
-                      {sug.priority}
-                    </span>
-                    <span className="truncate text-[11px] font-bold text-[#0F0F0F]">
-                      {sug.categoryLabel} · {sug.fieldLabel}
-                    </span>
-                  </div>
+                Todos ({localAnalysis.suggestions.length})
+              </button>
+              {localAnalysis.categories.map((cat) => {
+                const count = localAnalysis.suggestions.filter((s) => s.category === cat.category).length;
+                const active = localCategoryFilter === cat.category;
+                return (
                   <button
+                    key={cat.category}
                     type="button"
-                    data-testid={`collab-apply-local-${sug.id}`}
-                    onClick={() => handleApplyLocalSuggestion(sug)}
-                    className="shrink-0 rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
+                    onClick={() => setLocalCategoryFilter(active ? 'all' : cat.category)}
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                      active ? 'bg-[#0F0F0F] text-[#C7FF2E]' : 'bg-[#F4F4F4] text-[#0F0F0F]'
+                    }`}
                   >
-                    Aplicar
+                    {cat.label}
+                    {count > 0 ? ` (${count})` : ''}
                   </button>
-                </div>
-                <p className="text-[11px] font-medium text-[#525252]">{sug.issue}</p>
-                <p className="text-[11px] text-[#0F0F0F] leading-snug">{sug.recommendation}</p>
+                );
+              })}
+            </div>
+
+            {visibleLocalSuggestions.length === 0 ? (
+              <div className="flex items-center gap-2 rounded-xl bg-[#F2FFCC]/70 p-2.5 text-[11px] font-medium text-[#3B5200]">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Sin pendientes en esta dimensión.</span>
               </div>
-            ))}
+            ) : (
+              <div className="space-y-2 max-h-[210px] overflow-y-auto pr-0.5" data-testid="collab-local-suggestions">
+                {visibleLocalSuggestions.map((sug) => (
+                  <div
+                    key={sug.id}
+                    className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-2.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[11px] font-bold text-[#0F0F0F]">
+                        {sug.fieldLabel}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`collab-apply-local-${sug.id}`}
+                        onClick={() => handleApplyLocalSuggestion(sug)}
+                        className="shrink-0 rounded-full bg-[#0F0F0F] px-2.5 py-0.5 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
+                      >
+                        Aplicar
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[#525252] leading-snug">{sug.recommendation}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
-      </section>
 
-      {/* 2. ASISTENTE PEDAGÓGICO IA */}
-      {!caps.canUseBasicGemini ? (
-        <section
-          aria-label="Asistente Pedagógico IA disponible en Plus y Pro"
-          className="rounded-2xl border border-[#E5E5E5] bg-white p-4 space-y-3"
-        >
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#0F0F0F] text-white">
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-            <div>
-              <h4 className="font-display text-xs font-bold text-[#0F0F0F]">
-                Asistente Pedagógico IA
-              </h4>
-              <p className="font-mono text-[10px] text-[#808080]">Disponible en Plus y Pro</p>
-            </div>
-          </div>
-          <p className="text-[11px] text-[#525252] leading-relaxed">
-            Activa Plus o Pro para sumar revisión curricular profunda, sugerencias didácticas avanzadas y corrección de redacción en tus salas colaborativas.
-          </p>
-          {onOpenPricing && (
-            <button
-              type="button"
-              onClick={onOpenPricing}
-              className="inline-flex min-h-[36px] w-full items-center justify-center rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#2E2E2E]"
-            >
-              Ver planes →
-            </button>
-          )}
-        </section>
-      ) : (
-        <section
-          aria-label="Asistente pedagógico IA en sala colaborativa"
-          data-testid="collab-gemini-section"
-          className="rounded-2xl border border-[#E5E5E5] bg-white p-4 space-y-3"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h4 className="flex items-center gap-1.5 font-display text-xs font-bold text-[#0F0F0F]">
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#2E2E2E] text-white">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-                Asistente Pedagógico IA
-              </h4>
-              <p className="mt-1 text-[11px] text-[#808080]">
-                Analiza, enriquece y pule esta planificación compartida manteniendo el estilo del equipo.
+        {/* Unified Results Area (for both Local Expert & optional Gemini) */}
+        {(reviewResult || suggestionsResult || correctionResult) && (
+          <div className="border-t border-[#E5E5E5] pt-3 space-y-2.5">
+            {resultSourceLabel && (
+              <p className="font-mono text-[10px] font-semibold text-[#3B5200]">
+                {resultSourceLabel}
               </p>
-            </div>
-          </div>
+            )}
 
-          {aiTokenUsage && (
-            <div
-              data-testid="collab-ai-token-ledger"
-              className="rounded-xl bg-[#F4F4F4] p-3 space-y-1.5 text-[11px]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[#0F0F0F]">
-                  Cuota IA ({aiTokenUsage.monthKey})
-                </span>
-                <span className="font-mono text-[10px] font-bold text-[#3B5200] tabular-nums">
-                  {aiTokenUsage.isUnlimited
-                    ? 'Ilimitado'
-                    : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
-                </span>
-              </div>
-              {!aiTokenUsage.isUnlimited && (
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
-                  <div
-                    className={`h-full rounded-full ${
-                      aiTokenUsage.usagePct >= 90
-                        ? 'bg-[#B84A47]'
-                        : aiTokenUsage.usagePct >= 70
-                        ? 'bg-[#2E2E2E]'
-                        : 'bg-[#3B5200]'
-                    }`}
-                    style={{ width: `${Math.min(100, aiTokenUsage.usagePct)}%` }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Explicit Authorization */}
-          <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#F4F4F4] p-2.5 text-[11px] text-[#525252]">
-            <input
-              type="checkbox"
-              data-testid="collab-gemini-authorize"
-              checked={geminiAuthorized}
-              onChange={(e) => {
-                setGeminiAuthorized(e.target.checked);
-                if (e.target.checked) setGeminiError('');
-              }}
-              className="mt-0.5 h-3.5 w-3.5 rounded accent-[#0F0F0F]"
-            />
-            <span>
-              <strong className="text-[#0F0F0F]">Autorizo el análisis IA</strong> sobre esta planificación colaborativa cuando lo solicite.
-            </span>
-          </label>
-
-          {/* PRO On-Demand Quick Pulse */}
-          {caps.canUseRealtimeGemini && (
-            <div className="rounded-xl bg-[#0F0F0F] p-3 text-white space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
-                  <Radio className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
-                  Pulso IA Rápido (PRO)
-                </span>
+            <div className="flex items-center gap-1 rounded-xl bg-[#F4F4F4] p-1">
+              {reviewResult && (
                 <button
                   type="button"
-                  disabled={!geminiAuthorized || realtimeLoading || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-                  onClick={() => void triggerRealtimePulse()}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#C7FF2E] px-2.5 py-1 text-[10px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:opacity-40"
+                  onClick={() => setActiveAIPanel('review')}
+                  className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
+                    activeAIPanel === 'review' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
+                  }`}
                 >
-                  {realtimeLoading ? (
-                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                  )}
-                  {realtimeLoading ? 'Analizando...' : 'Pedir pulso'}
+                  Revisión
                 </button>
-              </div>
-              {realtimeError && (
-                <p className="rounded-lg bg-[#FCEEEC] p-2 text-[10px] font-medium text-[#B84A47]">
-                  {realtimeError}
-                </p>
               )}
-              {realtimeResult && (
-                <div className="space-y-2 pt-1">
-                  <p className="text-[11px] text-white/90 leading-snug">{realtimeResult.pulseSummary}</p>
-                  {realtimeResult.liveTips.map((tip) => (
-                    <div key={tip.id} className="rounded-lg bg-white/10 p-2.5 space-y-1">
+              {suggestionsResult && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAIPanel('suggest')}
+                  className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
+                    activeAIPanel === 'suggest' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
+                  }`}
+                >
+                  Ideas
+                </button>
+              )}
+              {correctionResult && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAIPanel('correct')}
+                  className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
+                    activeAIPanel === 'correct' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
+                  }`}
+                >
+                  Pulido
+                </button>
+              )}
+            </div>
+
+            {activeAIPanel === 'review' && reviewResult && (
+              <div className="space-y-2 text-[11px]">
+                <div
+                  className={`flex items-center gap-2 rounded-xl p-2.5 font-semibold ${
+                    reviewResult.verdict === 'no_corresponde'
+                      ? 'bg-[#FCEEEC] text-[#B84A47]'
+                      : 'bg-[#F2FFCC] text-[#3B5200]'
+                  }`}
+                >
+                  {reviewResult.verdict === 'cumple' ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : reviewResult.verdict === 'no_corresponde' ? (
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{reviewResult.verdictLabel}</span>
+                </div>
+                <p className="text-[#0F0F0F] leading-relaxed">{reviewResult.summary}</p>
+                {reviewResult.gaps.length > 0 && (
+                  <ul className="list-disc space-y-1 rounded-xl bg-[#FAFAFA] p-2.5 pl-6 text-[#525252]">
+                    {reviewResult.gaps.map((g, i) => (
+                      <li key={i}>{g}</li>
+                    ))}
+                  </ul>
+                )}
+                {onShareInsightToChat && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onShareInsightToChat(
+                        `Revisión EF (${reviewResult.verdictLabel}): ${reviewResult.summary}`,
+                        'General'
+                      )
+                    }
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
+                  >
+                    <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Compartir en el chat
+                  </button>
+                )}
+              </div>
+            )}
+
+            {activeAIPanel === 'suggest' && suggestionsResult && (
+              <div className="space-y-2 text-[11px]">
+                <p className="text-[#0F0F0F] leading-relaxed">{suggestionsResult.overview}</p>
+                {suggestionsResult.suggestions.map((sug, i) => (
+                  <div key={i} className="rounded-xl bg-[#FAFAFA] p-2.5 space-y-1">
+                    <span className="font-bold text-[#0F0F0F]">{sug.section}</span>
+                    <p className="text-[#525252] leading-snug">{sug.recommendation}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {activeAIPanel === 'correct' && correctionResult && (
+              <div className="space-y-2 text-[11px]">
+                <p className="text-[#0F0F0F] leading-relaxed">{correctionResult.rationale}</p>
+                <button
+                  type="button"
+                  onClick={applyAllCorrections}
+                  className="w-full rounded-full bg-[#0F0F0F] px-3 py-2 text-xs font-semibold text-[#C7FF2E] hover:bg-[#2E2E2E]"
+                >
+                  Aplicar todo a la planificación
+                </button>
+                {(
+                  [
+                    ['objetivoClase', 'Objetivo'],
+                    ['inicio', 'Inicio'],
+                    ['desarrollo', 'Desarrollo'],
+                    ['cierre', 'Cierre'],
+                    ['evaluacion', 'Evaluación'],
+                    ['adaptacionesDUA', 'DUA'],
+                  ] as const
+                ).map(([key, label]) => {
+                  const proposed = correctionResult.correctedFields[key];
+                  if (!proposed) return null;
+                  return (
+                    <div key={key} className="rounded-xl bg-[#FAFAFA] p-2.5 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold text-[#C7FF2E]">{tip.fieldLabel}</span>
+                        <span className="font-bold text-[#0F0F0F]">{label}</span>
                         <button
                           type="button"
-                          onClick={() => applyRealtimeTip(tip)}
-                          className="rounded-full bg-[#C7FF2E] px-2 py-0.5 text-[10px] font-bold text-[#0F0F0F]"
+                          onClick={() => applySingleCorrection(key, proposed, label)}
+                          className="rounded-full bg-[#0F0F0F] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#2E2E2E]"
                         >
                           Aplicar
                         </button>
                       </div>
-                      <p className="text-[10px] text-white/80">{tip.reason}</p>
+                      <p className="whitespace-pre-line text-[#525252] line-clamp-3">
+                        {proposed}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 3 Explicit Action Buttons */}
-          <div className="grid grid-cols-1 gap-1.5">
-            <button
-              type="button"
-              data-testid="collab-gemini-review-btn"
-              disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-              onClick={() => void handleGeminiAction('review')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#0F0F0F] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
-            >
-              {geminiLoading === 'review' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {isCoachMode ? 'Revisar carga y estructura' : 'Revisar según Bases'}
-            </button>
-            <button
-              type="button"
-              data-testid="collab-gemini-suggest-btn"
-              disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-              onClick={() => void handleGeminiAction('suggest')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] disabled:opacity-50 transition-colors"
-            >
-              {geminiLoading === 'suggest' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              Sugerencias IA avanzadas
-            </button>
-            <button
-              type="button"
-              data-testid="collab-gemini-correct-btn"
-              disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
-              onClick={() => void handleGeminiAction('correct')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#C7FF2E] px-3 py-2 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
-            >
-              {geminiLoading === 'correct' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              Corregir manteniendo tono del equipo
-            </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+        )}
+      </section>
 
-          {lastGeminiCostNote && (
-            <p className="rounded-xl bg-[#F4F4F4] px-3 py-1.5 font-mono text-[10px] text-[#525252]">
-              {lastGeminiCostNote}
-            </p>
+      {/* 2. OPTIONAL COLLAPSIBLE GEMINI DRAWER (Zero accidental token burn) */}
+      <section
+        aria-label="Gemini IA opcional"
+        data-testid="collab-gemini-section"
+        className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] overflow-hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setShowGeminiDrawer((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4] transition-colors"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
+            <span>Profundizar con Gemini IA (opcional)</span>
+          </span>
+          {showGeminiDrawer ? (
+            <ChevronUp className="h-4 w-4 text-[#808080]" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-[#808080]" aria-hidden="true" />
           )}
+        </button>
 
-          {geminiError && (
-            <div role="alert" className="rounded-xl bg-[#FCEEEC] p-2.5 text-[11px] font-medium text-[#B84A47]">
-              {geminiError}
-            </div>
-          )}
-
-          {/* Results Area */}
-          {(reviewResult || suggestionsResult || correctionResult) && (
-            <div className="border-t border-[#E5E5E5] pt-3 space-y-3">
-              <div className="flex items-center gap-1 rounded-xl bg-[#F4F4F4] p-1">
-                {reviewResult && (
+        {showGeminiDrawer && (
+          <div className="border-t border-[#E5E5E5] bg-white p-3.5 space-y-2.5">
+            {!caps.canUseBasicGemini ? (
+              <div className="space-y-2 text-[11px] text-[#525252]">
+                <p className="flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  Disponible en Plus y Pro
+                </p>
+                <p>
+                  El Motor Experto EF de arriba ya cubre el 90% de tus clases gratis. Si quieres una redacción generativa externa, activa Plus o Pro.
+                </p>
+                {onOpenPricing && (
                   <button
                     type="button"
-                    onClick={() => setActiveAIPanel('review')}
-                    className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
-                      activeAIPanel === 'review' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
-                    }`}
+                    onClick={onOpenPricing}
+                    className="w-full rounded-full bg-[#0F0F0F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2E2E2E]"
                   >
-                    Revisión
-                  </button>
-                )}
-                {suggestionsResult && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveAIPanel('suggest')}
-                    className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
-                      activeAIPanel === 'suggest' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
-                    }`}
-                  >
-                    Sugerencias
-                  </button>
-                )}
-                {correctionResult && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveAIPanel('correct')}
-                    className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
-                      activeAIPanel === 'correct' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
-                    }`}
-                  >
-                    Corrección
+                    Ver planes →
                   </button>
                 )}
               </div>
-
-              {activeAIPanel === 'review' && reviewResult && (
-                <div className="space-y-2.5 text-[11px]">
+            ) : (
+              <>
+                {aiTokenUsage && (
                   <div
-                    className={`flex items-center gap-2 rounded-xl p-2.5 font-semibold ${
-                      reviewResult.verdict === 'cumple'
-                        ? 'bg-[#F2FFCC] text-[#3B5200]'
-                        : reviewResult.verdict === 'no_corresponde'
-                        ? 'bg-[#FCEEEC] text-[#B84A47]'
-                        : 'bg-[#F2FFCC] text-[#3B5200]'
-                    }`}
+                    data-testid="collab-ai-token-ledger"
+                    className="flex items-center justify-between rounded-xl bg-[#F4F4F4] px-3 py-2 text-[10px] font-mono text-[#525252]"
                   >
-                    {reviewResult.verdict === 'cumple' ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    ) : reviewResult.verdict === 'no_corresponde' ? (
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>Dictamen: {reviewResult.verdictLabel}</span>
+                    <span>Cuota Gemini ({aiTokenUsage.monthKey})</span>
+                    <span className="font-bold text-[#3B5200]">
+                      {aiTokenUsage.isUnlimited
+                        ? 'Ilimitado'
+                        : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
+                    </span>
                   </div>
-                  <p className="text-[#0F0F0F] leading-relaxed">{reviewResult.summary}</p>
-                  {reviewResult.gaps.length > 0 && (
-                    <div className="rounded-xl bg-[#FAFAFA] p-2.5">
-                      <p className="font-semibold text-[#0F0F0F]">Aspectos por mejorar</p>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#525252]">
-                        {reviewResult.gaps.map((g, i) => (
-                          <li key={i}>{g}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {onShareInsightToChat && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onShareInsightToChat(
-                          `Dictamen IA (${reviewResult.verdictLabel}): ${reviewResult.summary}`,
-                          'General'
-                        )
-                      }
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
-                    >
-                      <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Compartir dictamen en el chat del equipo
-                    </button>
-                  )}
-                </div>
-              )}
+                )}
 
-              {activeAIPanel === 'suggest' && suggestionsResult && (
-                <div className="space-y-2 text-[11px]">
-                  <p className="text-[#0F0F0F] leading-relaxed">{suggestionsResult.overview}</p>
-                  {suggestionsResult.suggestions.map((sug, i) => (
-                    <div key={i} className="rounded-xl bg-[#FAFAFA] p-2.5 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#0F0F0F]">{sug.section}</span>
-                        <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#525252]">
-                          {sug.priority}
-                        </span>
-                      </div>
-                      <p className="text-[#525252]">{sug.recommendation}</p>
-                    </div>
-                  ))}
-                  {onShareInsightToChat && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onShareInsightToChat(
-                          `Sugerencias IA para la sala: ${suggestionsResult.overview}`,
-                          'General'
-                        )
-                      }
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
-                    >
-                      <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Compartir sugerencias en el chat
-                    </button>
-                  )}
-                </div>
-              )}
+                <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#F4F4F4] p-2.5 text-[11px] text-[#525252]">
+                  <input
+                    type="checkbox"
+                    data-testid="collab-gemini-authorize"
+                    checked={geminiAuthorized}
+                    onChange={(e) => {
+                      setGeminiAuthorized(e.target.checked);
+                      if (e.target.checked) setGeminiError('');
+                    }}
+                    className="mt-0.5 h-3.5 w-3.5 rounded accent-[#0F0F0F]"
+                  />
+                  <span>Usar mi cuota externa de Gemini para esta consulta puntual.</span>
+                </label>
 
-              {activeAIPanel === 'correct' && correctionResult && (
-                <div className="space-y-2.5 text-[11px]">
-                  <p className="text-[#0F0F0F] leading-relaxed">{correctionResult.rationale}</p>
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
-                    onClick={applyAllCorrections}
-                    className="w-full rounded-full bg-[#0F0F0F] px-3 py-2 text-xs font-semibold text-[#C7FF2E] hover:bg-[#2E2E2E]"
+                    data-testid="collab-gemini-review-btn"
+                    disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
+                    onClick={() => void handleGeminiAction('review')}
+                    className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl bg-[#0F0F0F] px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-[#2E2E2E] disabled:opacity-40"
                   >
-                    Aplicar corrección completa a la sala
+                    {geminiLoading === 'review' ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Revisar'}
                   </button>
-                  {(
-                    [
-                      ['objetivoClase', 'Objetivo de la clase'],
-                      ['inicio', 'Inicio'],
-                      ['desarrollo', 'Desarrollo'],
-                      ['cierre', 'Cierre'],
-                      ['evaluacion', 'Evaluación'],
-                      ['adaptacionesDUA', 'Inclusión / DUA'],
-                    ] as const
-                  ).map(([key, label]) => {
-                    const proposed = correctionResult.correctedFields[key];
-                    if (!proposed) return null;
-                    return (
-                      <div key={key} className="rounded-xl bg-[#FAFAFA] p-2.5 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#0F0F0F]">{label}</span>
-                          <button
-                            type="button"
-                            onClick={() => applySingleCorrection(key, proposed, label)}
-                            className="rounded-full bg-[#0F0F0F] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#2E2E2E]"
-                          >
-                            Aplicar
-                          </button>
-                        </div>
-                        <p className="whitespace-pre-line text-[#525252] line-clamp-3">
-                          {proposed}
-                        </p>
-                      </div>
-                    );
-                  })}
+                  <button
+                    type="button"
+                    data-testid="collab-gemini-suggest-btn"
+                    disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
+                    onClick={() => void handleGeminiAction('suggest')}
+                    className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] disabled:opacity-40"
+                  >
+                    {geminiLoading === 'suggest' ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Ideas'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="collab-gemini-correct-btn"
+                    disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
+                    onClick={() => void handleGeminiAction('correct')}
+                    className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl bg-[#C7FF2E] px-2 py-1.5 text-[11px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:opacity-40"
+                  >
+                    {geminiLoading === 'correct' ? <Loader2 className="h-3 w-3 animate-spin" /> : isCoachMode ? 'Ajustar' : 'Pulir'}
+                  </button>
                 </div>
-              )}
-            </div>
-          )}
-        </section>
-      )}
+
+                {geminiError && (
+                  <div role="alert" className="rounded-xl bg-[#FCEEEC] p-2 text-[11px] font-medium text-[#B84A47]">
+                    {geminiError}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 };
