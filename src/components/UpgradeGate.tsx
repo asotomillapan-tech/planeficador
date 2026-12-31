@@ -87,7 +87,7 @@ export const UpgradeGate: React.FC<UpgradeGateProps> = ({
       </div>
 
       <p className="mt-4 text-[11px] text-[#808080]">
-        Beta cerrada · Mensual: Plus $2.990 · Entrenador $3.490 · Pro $5.490/mes · Packs especiales de 3 meses disponibles vía Mercado Pago o código promocional.
+        Beta cerrada · Mensual: Plus $2.990 · Entrenador $3.490 · Pro $5.490/mes · Planes anuales con enero y febrero gratis ($24.990 / $29.990 / $44.990) y packs 3 meses vía Mercado Pago o Key.
       </p>
     </section>
   );

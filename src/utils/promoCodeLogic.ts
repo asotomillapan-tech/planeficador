@@ -21,6 +21,11 @@ export const PROMO_3M_TOTAL_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
   coach: 8970, // $2.990 / mes por 3 meses
   pro: 12990,  // $4.330 / mes por 3 meses
 };
+export const ANNUAL_TOTAL_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
+  plus: 24990,  // $2.083 / mes · 12 meses (enero y febrero gratis + ahorro Beta anual)
+  coach: 29990, // $2.499 / mes · 12 meses (enero y febrero gratis + ahorro Beta anual)
+  pro: 44990,   // $3.749 / mes · 12 meses (enero y febrero gratis + ahorro Beta anual)
+};
 
 export function normalizePromoCode(raw: string): string {
   return raw
