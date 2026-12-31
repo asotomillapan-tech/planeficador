@@ -405,10 +405,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     cat.status === 'ok'
-                      ? 'bg-emerald-500'
+                      ? 'bg-[#C7FF2E]'
                       : cat.status === 'atencion'
-                      ? 'bg-amber-500'
-                      : 'bg-rose-500'
+                      ? 'bg-[#808080]'
+                      : 'bg-[#E5484D]'
                   }`}
                 />
                 {cat.label}
@@ -537,7 +537,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                       aiTokenUsage.usagePct >= 90
                         ? 'bg-[#B84A47]'
                         : aiTokenUsage.usagePct >= 70
-                        ? 'bg-amber-500'
+                        ? 'bg-[#2E2E2E]'
                         : 'bg-[#3B5200]'
                     }`}
                     style={{ width: `${Math.min(100, aiTokenUsage.usagePct)}%` }}

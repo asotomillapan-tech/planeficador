@@ -694,7 +694,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         className="mt-0.5 text-[#808080] hover:text-[#0F0F0F]"
                       >
                         <CheckCircle2
-                          className={`h-4 w-4 ${ev.completed ? 'text-emerald-600' : ''}`}
+                          className={`h-4 w-4 ${ev.completed ? 'text-[#3B5200]' : ''}`}
                         />
                       </button>
                       <div className="min-w-0">

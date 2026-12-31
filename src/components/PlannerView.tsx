@@ -1587,8 +1587,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
           {/* Pending incoming invitations */}
           {(collaboration.pendingCollabInvites?.length ?? 0) > 0 && collaboration.onRespondCollabInvite && (
-            <div className="rounded-2xl border border-[#F2FFCC] bg-[#F6F3FF] p-3.5 space-y-2">
-              <p className="text-[11px] font-bold text-[#3B5200]">
+            <div className="rounded-2xl border border-[#C7FF2E] bg-[#F2FFCC]/55 p-3.5 space-y-2">
+              <p className="text-xs font-bold text-[#3B5200]">
                 Invitaciones pendientes ({collaboration.pendingCollabInvites!.length})
               </p>
               <div className="space-y-2">
@@ -2929,10 +2929,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           cat.status === 'ok'
-                            ? 'bg-emerald-500'
+                            ? 'bg-[#C7FF2E]'
                             : cat.status === 'atencion'
-                            ? 'bg-amber-500'
-                            : 'bg-rose-500'
+                            ? 'bg-[#808080]'
+                            : 'bg-[#E5484D]'
                         }`}
                       />
                       {cat.label}
@@ -3115,7 +3115,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           aiTokenUsage.usagePct >= 90
                             ? 'bg-[#B84A47]'
                             : aiTokenUsage.usagePct >= 70
-                            ? 'bg-amber-500'
+                            ? 'bg-[#2E2E2E]'
                             : 'bg-[#3B5200]'
                         }`}
                         style={{ width: `${Math.min(100, aiTokenUsage.usagePct)}%` }}
@@ -3549,7 +3549,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <li key={item.id} className="flex items-start gap-2 text-xs">
                     <CheckCircle2
                       className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                        item.completed ? 'text-emerald-600' : 'text-[#CCCCCC]'
+                        item.completed ? 'text-[#3B5200]' : 'text-[#CCCCCC]'
                       }`}
                       aria-hidden="true"
                     />

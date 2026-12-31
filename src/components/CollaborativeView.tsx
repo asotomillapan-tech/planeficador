@@ -27,6 +27,7 @@ import {
 import { getDisplayFirstName } from '../utils/socialLogic';
 import { PlannerView } from './PlannerView';
 import { UserAvatar } from './UserAvatar';
+import { TacticalBoardIllustration } from './TacticalIllustrations';
 
 interface CollaborativeViewProps {
   profile: TeacherProfile;
@@ -171,17 +172,17 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
     <div className="space-y-4">
       {/* Incoming collaboration invitations */}
       {pendingCollabInvites.length > 0 && onRespondCollabInvite && (
-        <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+        <div className="bg-[#F2FFCC]/55 border border-[#C7FF2E] rounded-[20px] p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-900">
-              <Users className="w-4 h-4 text-amber-700" />
+            <div className="flex items-center gap-2 text-xs font-bold text-[#0F0F0F]">
+              <Users className="w-4 h-4 text-[#3B5200]" aria-hidden="true" />
               <span>
                 {pendingCollabInvites.length === 1
                   ? 'Tienes 1 invitación para colaborar en tiempo real'
                   : `Tienes ${pendingCollabInvites.length} invitaciones para colaborar en tiempo real`}
               </span>
             </div>
-            <span className="text-[11px] text-amber-700 font-medium hidden sm:inline">
+            <span className="text-xs text-[#3B5200] font-medium hidden sm:inline">
               Al aceptar se abre la planificación compartida
             </span>
           </div>
@@ -191,7 +192,7 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
               return (
                 <div
                   key={inv.id}
-                  className="bg-white border border-amber-200/80 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
+                  className="bg-white border border-[#E5E5E5] rounded-2xl px-3.5 py-3 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <UserAvatar
@@ -202,11 +203,11 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                       size="sm"
                     />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 truncate">
+                      <p className="text-sm font-semibold text-[#0F0F0F] truncate">
                         {inv.roomTitle}
                       </p>
-                      <p className="text-xs text-slate-600 truncate">
-                        <span className="font-medium text-slate-800">{inv.inviterName}</span> te
+                      <p className="text-xs text-[#525252] truncate">
+                        <span className="font-semibold text-[#0F0F0F]">{inv.inviterName}</span> te
                         invitó a editar esta planificación juntos
                       </p>
                     </div>
@@ -223,9 +224,9 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                           setRespondingInviteId(null);
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors whitespace-nowrap"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#0F0F0F] text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-50 transition-colors whitespace-nowrap"
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
                       Aceptar y abrir
                     </button>
                     <button
@@ -239,9 +240,9 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                           setRespondingInviteId(null);
                         }
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap"
+                      className="inline-flex min-h-[44px] items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5] disabled:opacity-50 transition-colors whitespace-nowrap"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                       Rechazar
                     </button>
                   </div>
@@ -253,15 +254,15 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
       )}
 
       {/* Compact Room Selector Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap min-w-0">
-          <div className="flex items-center gap-2 mr-1">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4" />
+      <div className="bg-white border border-[#E5E5E5] rounded-[20px] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+          <div className="flex items-center gap-2.5 mr-1">
+            <div className="w-9 h-9 rounded-xl bg-[#0F0F0F] text-[#C7FF2E] flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="leading-tight">
-              <h1 className="text-sm font-bold text-slate-900">Salas colaborativas</h1>
-              <p className="text-[11px] text-slate-500">
+              <h1 className="font-display text-sm font-bold text-[#0F0F0F]">Salas colaborativas</h1>
+              <p className="text-xs text-[#525252]">
                 Mismo planificador + IA + chat emergente en equipo
               </p>
             </div>
@@ -276,10 +277,10 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                     key={room.id}
                     type="button"
                     onClick={() => onSelectRoom(room.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
                       isSelected
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-[#0F0F0F] text-[#C7FF2E] shadow-xs'
+                        : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
                     }`}
                   >
                     {room.title}
@@ -293,9 +294,9 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
         <button
           type="button"
           onClick={() => setShowNewRoom((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors whitespace-nowrap shrink-0"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           Nueva sala
         </button>
       </div>
@@ -304,19 +305,19 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
       {showNewRoom && (
         <form
           onSubmit={handleCreate}
-          className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-3"
+          className="bg-white border border-[#0F0F0F]/20 rounded-[20px] p-4 sm:p-5 space-y-3.5 shadow-[0_6px_24px_rgba(15,15,15,0.05)]"
         >
           <div className="flex items-center justify-between">
-            <p className="text-sm font-bold text-slate-900">
+            <p className="font-display text-sm font-bold text-[#0F0F0F]">
               Crear nueva sala de planificación compartida
             </p>
             <button
               type="button"
               onClick={() => setShowNewRoom(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#808080] hover:text-[#0F0F0F] hover:bg-[#F4F4F4]"
               aria-label="Cerrar formulario de nueva sala"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -325,12 +326,12 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
               value={newRoomTitle}
               onChange={(e) => setNewRoomTitle(e.target.value)}
               placeholder="Ej: Unidad Baloncesto 7° Básico (Equipo EFI)"
-              className="border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+              className="min-h-[44px] border border-[#E5E5E5] bg-[#FAFAFA] rounded-xl px-3.5 py-2.5 text-sm text-[#0F0F0F] focus:outline-none focus:border-[#0F0F0F] focus:bg-white"
               required
             />
             <div className="flex flex-wrap items-center gap-1.5">
               {friends.length === 0 ? (
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-[#525252]">
                   Agrega colegas en Comunidad para invitarlos desde aquí.
                 </span>
               ) : (
@@ -347,10 +348,10 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
                             : [...prev, f.id]
                         )
                       }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                         selected
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
+                          ? 'bg-[#0F0F0F] text-[#C7FF2E] border-[#0F0F0F]'
+                          : 'bg-white text-[#2E2E2E] border-[#E5E5E5] hover:border-[#0F0F0F]'
                       }`}
                     >
                       <UserAvatar
@@ -371,13 +372,13 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
             <button
               type="button"
               onClick={() => setShowNewRoom(false)}
-              className="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold text-[#525252] hover:bg-[#F4F4F4]"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+              className="min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-[#0F0F0F] text-[#C7FF2E] hover:bg-[#2E2E2E]"
             >
               Crear sala colaborativa
             </button>
@@ -387,26 +388,26 @@ export const CollaborativeView: React.FC<CollaborativeViewProps> = ({
 
       {/* Empty State or Unified PlannerView in Collaborative Mode */}
       {!activeRoom ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto">
-            <Users className="w-6 h-6" />
+        <div className="bg-white border border-[#E5E5E5] rounded-[28px] px-6 py-12 text-center space-y-4">
+          <div className="flex justify-center">
+            <TacticalBoardIllustration variant="collab" className="w-36 h-24" />
           </div>
-          <div className="max-w-md mx-auto space-y-1">
-            <h2 className="text-base font-bold text-slate-900">
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h2 className="font-display text-lg font-bold text-[#0F0F0F]">
               Aún no participas en salas colaborativas
             </h2>
-            <p className="text-sm text-slate-500 leading-relaxed">
+            <p className="text-sm text-[#525252] leading-relaxed">
               Crea una sala nueva aquí o abre cualquier clase en el Planificador y presiona{' '}
-              <span className="font-semibold text-slate-700">Colaborar</span> para invitar colegas
+              <span className="font-semibold text-[#0F0F0F]">Colaborar</span> para invitar colegas
               con chat emergente e IA integrada.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowNewRoom(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors"
+            className="inline-flex min-h-[44px] items-center gap-2 px-5 py-2.5 rounded-full bg-[#0F0F0F] text-[#C7FF2E] text-sm font-bold hover:bg-[#2E2E2E] transition-colors"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" aria-hidden="true" />
             Crear primera sala
           </button>
         </div>

@@ -45,6 +45,7 @@ import {
   isQuickAccessItemLocked,
 } from '../utils/quickAccessLogic';
 import { renderQuickAccessIcon } from './QuickAccessEditorModal';
+import { OACoverageRing, TacticalBoardIllustration } from './TacticalIllustrations';
 
 interface HomeViewProps {
   plans: LessonPlan[];
@@ -608,20 +609,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           </div>
           {recentPlans.length === 0 ? (
-            <div className="rounded-[24px] border border-dashed border-[#DCDFE6] bg-[#FAFAFA] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1">
-                <p className="font-display text-sm font-bold text-[#0F0F0F]">
-                  Aún no tienes planificaciones guardadas
-                </p>
-                <p className="text-xs text-[#808080]">
-                  Empieza con una plantilla MINEDUC o explora el Buscador de OA para precargar los objetivos del nivel.
-                </p>
+            <div className="rounded-[24px] border border-dashed border-[#D4D4D4] bg-white p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+              <div className="flex items-center gap-4">
+                <TacticalBoardIllustration variant="plans" className="hidden sm:block w-24 h-16 shrink-0" />
+                <div className="space-y-1">
+                  <p className="font-display text-sm sm:text-base font-bold text-[#0F0F0F]">
+                    Aún no tienes planificaciones guardadas
+                  </p>
+                  <p className="text-xs text-[#525252] leading-relaxed">
+                    Empieza con una plantilla MINEDUC o explora el Buscador de OA para precargar los objetivos del nivel.
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => onStartNewPlan()}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
                 >
                   <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Crear primera clase</span>
@@ -629,7 +633,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('curriculum')}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white border border-[#E5E5E5] px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white border border-[#E5E5E5] px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4] transition-colors"
                 >
                   <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Explorar OA</span>
@@ -902,10 +906,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={item.onClick}
-                    className={`group relative flex flex-1 items-stretch overflow-hidden rounded-2xl p-3.5 text-left transition-all ${
+                    className={`group relative flex flex-1 items-stretch overflow-hidden rounded-2xl p-3.5 text-left transition-colors ${
                       item.isPast
-                        ? 'bg-[#F8F9FA] opacity-65 hover:opacity-95'
-                        : 'bg-[#F4F4F4] hover:bg-[#F4F4F4]'
+                        ? 'bg-[#FAFAFA] opacity-70 hover:opacity-100'
+                        : 'bg-[#F4F4F4] hover:bg-[#EAEAEA]'
                     }`}
                   >
                     {/* Inner slender rounded vertical color bar matching Images 1–3 */}
@@ -914,17 +918,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-[11px] text-[#808080] tabular-nums">
+                      <p className="font-mono text-xs text-[#525252] tabular-nums">
                         {item.startTime}
                         {item.endTime !== item.startTime ? ` – ${item.endTime}` : ''}
                       </p>
                       <p className="mt-0.5 font-display text-[15px] font-semibold text-[#0F0F0F] truncate">
                         {item.title}
                       </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#808080]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#525252]">
                         <span className="truncate">{item.subtitle}</span>
                         {item.room && (
-                          <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-[#525252]">
+                          <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-[#2E2E2E]">
                             {item.room}
                           </span>
                         )}
@@ -935,7 +939,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="ml-2 flex flex-col items-end justify-start gap-1.5 shrink-0">
                       {item.tagLabel && (
                         <span
-                          className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
                             item.tagClass ?? 'bg-[#F4F4F4] text-[#2E2E2E]'
                           }`}
                         >
@@ -943,7 +947,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </span>
                       )}
                       {item.secondTag && (
-                        <span className="rounded-lg bg-[#F2FFCC] px-2 py-0.5 text-[10px] font-semibold text-[#3B5200]">
+                        <span className="rounded-lg bg-[#F2FFCC] px-2 py-0.5 text-[11px] font-semibold text-[#3B5200]">
                           {item.secondTag}
                         </span>
                       )}
@@ -962,19 +966,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onStartNewPlan()}
-                  className="flex flex-col justify-between rounded-2xl bg-[#F2FFCC] p-3.5 text-left hover:bg-[#DCEBFF] transition-colors sm:col-span-7"
+                  className="flex flex-col justify-between rounded-2xl bg-[#F2FFCC] p-3.5 text-left hover:bg-[#E9FF9E] transition-colors sm:col-span-7"
                 >
                   <div>
-                    <p className="font-mono text-[11px] text-[#525252]">Espacio docente</p>
-                    <p className="mt-0.5 font-display text-sm font-semibold text-[#0F0F0F]">
+                    <p className="font-mono text-xs text-[#3B5200]">Espacio docente</p>
+                    <p className="mt-0.5 font-display text-sm font-bold text-[#0F0F0F]">
                       Preparar próxima clase
                     </p>
                   </div>
                   <div className="mt-2.5 flex items-center justify-between">
-                    <span className="rounded-md bg-white/80 px-2 py-0.5 text-[10px] font-medium text-[#1E3A5F]">
+                    <span className="rounded-md bg-white/85 px-2 py-0.5 text-[11px] font-semibold text-[#3B5200]">
                       Editor + Asistente IA
                     </span>
-                    <span className="rounded-lg bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-semibold text-white">
+                    <span className="rounded-lg bg-[#0F0F0F] px-2.5 py-1 text-[11px] font-bold text-[#C7FF2E]">
                       Abrir
                     </span>
                   </div>
@@ -1108,14 +1112,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           {/* 2. Middle Row: Exam / OA Progress Card + Grades Chip Matrix (Image 1 Middle) */}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            {/* Exam & OA Progress Card with Bold Black Rounded Progress Bar */}
-            <section className="flex flex-col justify-between rounded-[26px] bg-[#F4F4F4] p-5">
-              <div className="flex items-start justify-between gap-2">
+            {/* Exam & OA Progress Card with Sports Telemetry Ring + Progress Bar */}
+            <section className="flex flex-col justify-between rounded-[24px] bg-[#F4F4F4] p-5">
+              <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-[#0F0F0F] truncate">
+                  <h3 className="font-display text-base font-bold text-[#0F0F0F] truncate">
                     {nextExam ? nextExam.event.title : 'Cobertura OA'}
                   </h3>
-                  <p className="mt-0.5 text-xs text-[#808080]">
+                  <p className="mt-0.5 text-xs text-[#525252]">
                     {nextExam
                       ? nextExam.daysUntil === 0
                         ? 'Evaluación hoy'
@@ -1126,33 +1130,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate(nextExam ? 'calendar' : 'courses')}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2E2E2E] shrink-0"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#0F0F0F] px-3.5 py-1 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors shrink-0"
                 >
-                  ir
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  Ir
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="mt-5">
-                <div className="flex items-baseline justify-between mb-2">
-                  <span className="text-[11px] font-medium text-[#808080]">
-                    Avance curricular OA
-                  </span>
-                  <span className="font-display text-2xl font-semibold text-[#0F0F0F] tabular-nums">
-                    {totalCoveredOAs}/{totalLevelOAs}
-                  </span>
-                </div>
-                {/* Signature chunky black rounded progress bar from Image 1 */}
-                <div className="relative h-10 w-full overflow-hidden rounded-2xl bg-[#E3E5E9]">
-                  <motion.div
-                    initial={{ scaleX: 0.25 }}
-                    animate={{ scaleX: 1 }}
-                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                    style={{ width: `${Math.max(overallProgressPct, 18)}%`, transformOrigin: 'left center' }}
-                    className="relative flex h-full items-center justify-end rounded-2xl bg-[#0F0F0F] pr-2.5"
-                  >
-                    <span className="h-4 w-0.5 rounded-full bg-white/80" aria-hidden="true" />
-                  </motion.div>
+              <div className="mt-4 flex items-center gap-4">
+                <OACoverageRing
+                  percentage={overallProgressPct}
+                  size={64}
+                  strokeWidth={6}
+                  className="text-[#0F0F0F]"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-baseline justify-between mb-1.5">
+                    <span className="text-xs font-medium text-[#525252]">
+                      Avance curricular OA
+                    </span>
+                    <span className="font-display text-xl font-bold text-[#0F0F0F] tabular-nums">
+                      {totalCoveredOAs}/{totalLevelOAs}
+                    </span>
+                  </div>
+                  <div className="relative h-3 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
+                    <motion.div
+                      initial={{ scaleX: 0.25 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                      style={{ width: `${Math.max(overallProgressPct, 8)}%`, transformOrigin: 'left center' }}
+                      className="h-full rounded-full bg-[#0F0F0F]"
+                    />
+                  </div>
                 </div>
               </div>
             </section>
@@ -1288,25 +1297,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     >
                       <div>
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="inline-block max-w-[140px] truncate rounded-lg bg-[#5A5E66] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          <span className="inline-block max-w-[140px] truncate rounded-lg bg-[#2E2E2E] px-2 py-0.5 text-[11px] font-semibold text-white">
                             {cName}
                           </span>
-                          <span className="font-mono text-[10px] text-[#808080] tabular-nums">
+                          <span className="font-mono text-[11px] text-[#525252] tabular-nums">
                             {plan.date ? plan.date.slice(5) : 'Sin fecha'}
                           </span>
                         </div>
-                        <p className="mt-2.5 font-display text-sm font-semibold text-[#0F0F0F] line-clamp-2 group-hover:underline decoration-[#0F0F0F]/40">
+                        <p className="mt-2.5 font-display text-sm font-bold text-[#0F0F0F] line-clamp-2 group-hover:underline decoration-[#0F0F0F]/40">
                           {plan.title || 'Planificación sin título'}
                         </p>
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-[#808080] line-clamp-2">
+                        <p className="mt-1.5 text-xs leading-relaxed text-[#525252] line-clamp-2">
                           {plan.objetivoClase || plan.desarrollo || 'Abre para editar el desarrollo de la clase.'}
                         </p>
                       </div>
-                      <div className="mt-3 flex items-center justify-between border-t border-[#F4F4F4] pt-2 text-[10px]">
+                      <div className="mt-3 flex items-center justify-between border-t border-[#F4F4F4] pt-2 text-[11px]">
                         <span className="font-mono font-medium text-[#525252] truncate">
                           {plan.oaCodes.join(', ') || 'Sin OA'}
                         </span>
-                        <span className="font-medium text-[#0F0F0F] shrink-0">
+                        <span className="font-mono font-bold text-[#0F0F0F] shrink-0 tabular-nums">
                           {plan.durationMinutes}m
                         </span>
                       </div>

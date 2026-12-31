@@ -367,7 +367,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
         <section
           aria-label="Plantillas rápidas por deporte y nivel"
           data-testid="starter-templates-strip"
-          className="rounded-[26px] border border-[#E5E0FC] bg-[#FAF9FF] p-4 sm:p-5 space-y-3"
+          className="rounded-[24px] border border-[#E5E5E5] bg-[#F2FFCC]/45 p-4 sm:p-5 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -774,10 +774,10 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 </p>
                               )}
                               <div className="mt-2 flex items-center gap-2.5 max-w-md">
-                                <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[#E5E5E5]">
+                                <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-[#E5E5E5]">
                                   <span
                                     style={{ width: `${(blockTiming.inicio / totalMin) * 100}%` }}
-                                    className="bg-[#56B4E9]"
+                                    className="bg-[#C7FF2E]"
                                   />
                                   <span
                                     style={{ width: `${(blockTiming.desarrollo / totalMin) * 100}%` }}
@@ -785,10 +785,10 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                   />
                                   <span
                                     style={{ width: `${(blockTiming.cierre / totalMin) * 100}%` }}
-                                    className="bg-[#34C77B]"
+                                    className="bg-[#808080]"
                                   />
                                 </div>
-                                <span className="font-mono text-[10px] text-[#808080] tabular-nums shrink-0">
+                                <span className="font-mono text-xs text-[#525252] tabular-nums shrink-0">
                                   {blockTiming.inicio}′ / {blockTiming.desarrollo}′ / {blockTiming.cierre}′
                                 </span>
                               </div>

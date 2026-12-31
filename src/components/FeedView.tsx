@@ -38,6 +38,7 @@ import { publicProfilePath } from '../utils/routingAndOnboarding';
 import { MentionCandidate } from '../utils/mentionsLogic';
 import { FeedPostCard } from './FeedPostCard';
 import { UserAvatar } from './UserAvatar';
+import { TacticalBoardIllustration } from './TacticalIllustrations';
 
 interface FeedViewProps {
   profile: TeacherProfile;
@@ -958,7 +959,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
               para ver también las publicaciones.
             </div>
           ) : filteredPosts.length === 0 ? (
-            <div className="p-10 text-center space-y-2">
+            <div className="p-10 text-center space-y-3">
+              <div className="flex justify-center">
+                <TacticalBoardIllustration variant="feed" className="w-32 h-22" />
+              </div>
               <p className="font-display text-base font-bold text-[#0F0F0F]">
                 {posts.length === 0
                   ? 'Aún no hay publicaciones en la comunidad'
@@ -968,7 +972,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   ? 'Aún no hay publicaciones de personas que sigues'
                   : 'No encontramos publicaciones con esa búsqueda'}
               </p>
-              <p className="text-xs text-[#808080] max-w-md mx-auto">
+              <p className="text-xs text-[#525252] max-w-md mx-auto leading-relaxed">
                 {posts.length === 0
                   ? 'Sé el primero en compartir una reflexión, tip de cancha o planificación.'
                   : 'Prueba limpiar el buscador o explorar otro tópico de Educación Física.'}
@@ -982,7 +986,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     setFilter('all');
                     setSearchScope('all');
                   }}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
+                  className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
                 >
                   Ver todo el feed
                 </button>

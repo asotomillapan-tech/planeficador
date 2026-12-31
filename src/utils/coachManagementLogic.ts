@@ -50,7 +50,7 @@ export function calculateBMI(
   const bmi = Math.round(raw * 10) / 10;
 
   if (bmi < 18.5) {
-    return { bmi, category: 'Bajo peso', toneClass: 'text-[#0369A1]' };
+    return { bmi, category: 'Bajo peso', toneClass: 'text-[#2E2E2E]' };
   }
   if (bmi < 25) {
     return { bmi, category: 'Normal', toneClass: 'text-[#3B5200]' };
