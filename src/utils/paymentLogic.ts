@@ -133,6 +133,8 @@ export function validateCheckoutTarget(
   return { valid: true, targetTier: rawTarget };
 }
 
+export const MAX_MERCADOPAGO_REASON_LENGTH = 60;
+
 export function buildMercadoPagoPreapprovalPayload(params: {
   targetTier: PaidSubscriptionTier;
   externalReference: string;
@@ -149,15 +151,17 @@ export function buildMercadoPagoPreapprovalPayload(params: {
       : params.targetTier === 'coach'
       ? 'ENTRENADOR'
       : 'PLUS';
-  const cycleLabel = isQuarterly3m
-    ? 'Pack especial 3 meses'
-    : 'Suscripción mensual Beta';
+  const cycleLabel = isQuarterly3m ? 'Pack 3 meses' : 'Mensual';
   const discountSuffix =
     params.promoDiscountPercent && params.promoDiscountPercent > 0
       ? ` (-${params.promoDiscountPercent}%)`
-      : ' (Descuento Beta)';
+      : ' Beta';
+  // Mercado Pago /preapproval strictly rejects reason > 60 characters with HTTP 400
+  const reason = `PlanEFIcador ${planLabel} - ${cycleLabel}${discountSuffix}`
+    .trim()
+    .slice(0, MAX_MERCADOPAGO_REASON_LENGTH);
   return {
-    reason: `PlanEFIcador ${planLabel} · ${cycleLabel}${discountSuffix}`,
+    reason,
     external_reference: params.externalReference.trim(),
     payer_email: params.payerEmail.trim().toLowerCase(),
     auto_recurring: {
@@ -237,6 +241,9 @@ export function formatMercadoPagoApiError(status: number, rawBody: string): stri
 
   if (status === 401 || status === 403) {
     return 'Las credenciales de Mercado Pago (MERCADOPAGO_ACCESS_TOKEN) fueron rechazadas o expiraron. Verifica el Access Token de producción en el servidor.';
+  }
+  if (status === 429 || lowered.includes('rate_limited') || lowered.includes('too many requests')) {
+    return 'Mercado Pago limitó temporalmente los intentos seguidos. Espera unos segundos e intenta nuevamente.';
   }
   if (lowered.includes('same user') || lowered.includes('cannot operate between')) {
     return 'No puedes suscribirte usando el mismo correo que la cuenta vendedora de Mercado Pago. Ingresa otro correo de Mercado Pago para continuar.';

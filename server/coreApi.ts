@@ -4051,7 +4051,7 @@ export async function handleApiRequest(
           {
             error: formatMercadoPagoApiError(mpRes.status, mpErrText),
           },
-          mpRes.status >= 400 && mpRes.status < 500 ? 400 : 502
+          mpRes.status === 429 ? 429 : mpRes.status >= 400 && mpRes.status < 500 ? 400 : 502
         );
       }
 

@@ -226,4 +226,38 @@ test('Mercado Pago checkout URL, HTTPS back_url, return URL parsing, and API err
     formatMercadoPagoApiError(401, JSON.stringify({ message: 'invalid_token' }))
       .includes('MERCADOPAGO_ACCESS_TOKEN')
   );
+  assert.ok(
+    formatMercadoPagoApiError(429, JSON.stringify({ message: 'local_rate_limited', status: 429 }))
+      .includes('limitó temporalmente')
+  );
+});
+
+test('buildMercadoPagoPreapprovalPayload always keeps reason within Mercado Pago 60-character and 60-byte limit', () => {
+  const tiers = ['plus', 'coach', 'pro'] as const;
+  const cycles = ['monthly', 'quarterly_3m'] as const;
+  const promos = [undefined, 0, 20, 95] as const;
+
+  for (const targetTier of tiers) {
+    for (const billingCycle of cycles) {
+      for (const promoDiscountPercent of promos) {
+        const payload = buildMercadoPagoPreapprovalPayload({
+          targetTier,
+          billingCycle,
+          externalReference: `SUB-${targetTier.toUpperCase()}-TEST`,
+          payerEmail: 'profe@planeficador.cl',
+          monthlyAmountCLP: 2990,
+          backUrl: 'https://planeficador.planeficador.workers.dev/app/planes?subscription_return=1&order_id=ord_test',
+          promoDiscountPercent,
+        });
+        assert.ok(
+          payload.reason.length > 0 && payload.reason.length <= 60,
+          `reason "${payload.reason}" exceeded 60 chars (${payload.reason.length})`
+        );
+        assert.ok(
+          Buffer.byteLength(payload.reason, 'utf8') <= 60,
+          `reason "${payload.reason}" exceeded 60 UTF-8 bytes (${Buffer.byteLength(payload.reason, 'utf8')})`
+        );
+      }
+    }
+  }
 });
