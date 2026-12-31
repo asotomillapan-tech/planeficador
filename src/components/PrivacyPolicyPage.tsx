@@ -34,7 +34,7 @@ const SECTIONS = [
   {
     num: '05',
     title: 'Suscripciones mensuales Beta y Packs de 3 meses',
-    text: 'Los pagos mensuales o packs especiales de 3 meses (Plus, Entrenador o Pro) mediante tarjeta o débito se procesan en plataformas certificadas como Mercado Pago, o por transferencia bancaria verificada. PlanEFIcador nunca almacena números de tarjeta ni códigos de seguridad.',
+    text: 'Los pagos mensuales o packs especiales de 3 meses (Plus, Entrenador o Pro) mediante tarjeta de crédito, débito o cuenta Mercado Pago se procesan en la plataforma certificada de Mercado Pago Chile. PlanEFIcador nunca almacena números de tarjeta ni códigos de seguridad.',
   },
   {
     num: '06',

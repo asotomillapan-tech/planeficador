@@ -68,7 +68,7 @@ export const TermsOfServicePage: React.FC = () => {
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base">5. Planes Gratis, Plus, Entrenador y Pro (Mensual Beta y Pack 3 meses)</h2>
             <p className="text-sm text-[#2E2E2E] leading-relaxed">
-              Los planes de pago (<strong>Plus</strong>, <strong>Entrenador</strong> y <strong>Pro</strong>) se ofrecen con cobro <strong>mensual con descuento Beta</strong> o mediante <strong>Pack especial de 3 meses</strong> a través de Mercado Pago, transferencia bancaria verificada o códigos promocionales temporales. Puedes cancelar la renovación automática en cualquier momento desde la sección Planes y conservarás el acceso hasta el término del período ya pagado. El programa de referidos otorga 1 mes adicional de Plan Plus cada vez que 3 colegas invitados se registran y guardan su primera planificación.
+              Los planes de pago (<strong>Plus</strong>, <strong>Entrenador</strong> y <strong>Pro</strong>) se ofrecen con cobro <strong>mensual con descuento Beta</strong> o mediante <strong>Pack especial de 3 meses</strong> a través de suscripciones en Mercado Pago o códigos promocionales temporales. Puedes cancelar la renovación automática en cualquier momento desde la sección Planes y conservarás el acceso hasta el término del período ya pagado. El programa de referidos otorga 1 mes adicional de Plan Plus cada vez que 3 colegas invitados se registran y guardan su primera planificación.
             </p>
           </section>
 

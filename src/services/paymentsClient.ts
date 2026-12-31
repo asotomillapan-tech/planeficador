@@ -38,13 +38,18 @@ export async function fetchMyPaymentOrders(): Promise<PaymentOrderSummary[]> {
 
 export async function createOnlineCheckout(
   targetTier: PaidSubscriptionTier,
-  billingCycle: PaymentBillingCycle = 'monthly'
+  billingCycle: PaymentBillingCycle = 'monthly',
+  payerEmail?: string
 ): Promise<{ order: PaymentOrderSummary; checkoutUrl: string }> {
   const res = await fetch('/api/payments/checkout', {
     method: 'POST',
     headers: getAuthHeaders(),
     credentials: 'include',
-    body: JSON.stringify({ targetTier, billingCycle }),
+    body: JSON.stringify({
+      targetTier,
+      billingCycle,
+      ...(payerEmail?.trim() ? { payerEmail: payerEmail.trim() } : {}),
+    }),
   });
   return parseJson<{ order: PaymentOrderSummary; checkoutUrl: string }>(res);
 }
@@ -77,20 +82,6 @@ export async function cancelMonthlySubscription(): Promise<{
   return parseJson<{ ok: boolean; user: AuthUser; message: string }>(res);
 }
 
-export async function createBankTransferRequest(params: {
-  targetTier: PaidSubscriptionTier;
-  billingCycle?: PaymentBillingCycle;
-  referenceNote?: string;
-}): Promise<{ order: PaymentOrderSummary; message: string }> {
-  const res = await fetch('/api/payments/transfer-request', {
-    method: 'POST',
-    headers: getAuthHeaders(),
-    credentials: 'include',
-    body: JSON.stringify(params),
-  });
-  return parseJson<{ order: PaymentOrderSummary; message: string }>(res);
-}
-
 export async function fetchAdminPaymentOrders(): Promise<{
   orders: PaymentOrderSummary[];
   mercadopagoEnabled: boolean;
@@ -103,15 +94,14 @@ export async function fetchAdminPaymentOrders(): Promise<{
   return parseJson(res);
 }
 
-export async function resolveAdminPaymentOrder(
-  orderId: string,
-  action: 'approve' | 'reject'
+export async function syncAdminPaymentOrder(
+  orderId: string
 ): Promise<{ ok: boolean; order: PaymentOrderSummary; message: string }> {
   const res = await fetch(`/api/admin/payments/${encodeURIComponent(orderId)}`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
     credentials: 'include',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action: 'sync' }),
   });
   return parseJson(res);
 }

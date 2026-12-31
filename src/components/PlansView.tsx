@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowRight,
-  Building2,
   Check,
-  Clock,
   CreditCard,
   Dumbbell,
+  ExternalLink,
   GraduationCap,
   KeyRound,
   Loader2,
@@ -40,11 +39,11 @@ import {
   computeCheckoutQuote,
   formatExactCLP,
   formatShortDateEs,
+  parseMercadoPagoReturnParams,
 } from '../utils/paymentLogic';
 import { fetchMyRedeemedBenefits, redeemPromoCode } from '../services/codesClient';
 import {
   cancelMonthlySubscription,
-  createBankTransferRequest,
   createOnlineCheckout,
   fetchMyPaymentOrders,
   fetchPaymentConfig,
@@ -236,13 +235,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const [redeemError, setRedeemError] = useState<string | null>(null);
   const [benefits, setBenefits] = useState<UserRedeemedBenefit[]>([]);
 
-  // Payment config, orders, billing cycle and checkout modal state
+  // Payment config, orders, billing cycle and Mercado Pago checkout modal state
   const [billingCycle, setBillingCycle] = useState<PaymentBillingCycle>('monthly');
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfigResponse | null>(null);
   const [orders, setOrders] = useState<PaymentOrderSummary[]>([]);
   const [checkoutTier, setCheckoutTier] = useState<PaidSubscriptionTier | null>(null);
-  const [checkoutMethod, setCheckoutMethod] = useState<'mercadopago' | 'bank_transfer'>('mercadopago');
-  const [transferNote, setTransferNote] = useState('');
+  const [mpPayerEmail, setMpPayerEmail] = useState<string>(currentUser?.email ?? '');
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentBanner, setPaymentBanner] = useState<{
@@ -261,9 +259,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
       ]);
       setPaymentConfig(cfg);
       setOrders(myOrders);
-      if (!cfg.mercadopagoEnabled) {
-        setCheckoutMethod('bank_transfer');
-      }
     } catch {
       // Non-blocking if initial load fails
     }
@@ -284,15 +279,16 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
   // Verify returning Mercado Pago recurring subscription redirects automatically
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const orderId = params.get('order_id');
-    const preapprovalId = params.get('preapproval_id') || undefined;
-    const paymentId = params.get('payment_id') || params.get('collection_id') || undefined;
-    if (!orderId) return;
+    const parsedReturn = parseMercadoPagoReturnParams(window.location.search);
+    if (!parsedReturn.hasReturnSignal) return;
 
     let cancelled = false;
-    setVerifyingOrderId(orderId);
-    verifyPaymentOrder({ orderId, preapprovalId, paymentId })
+    setVerifyingOrderId(parsedReturn.orderId || parsedReturn.preapprovalId || 'returning');
+    verifyPaymentOrder({
+      orderId: parsedReturn.orderId,
+      preapprovalId: parsedReturn.preapprovalId,
+      paymentId: parsedReturn.paymentId,
+    })
       .then((res) => {
         if (cancelled) return;
         setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
@@ -333,48 +329,24 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
   const openCheckoutForTier = (tier: PaidSubscriptionTier) => {
     setPaymentError(null);
-    setTransferNote('');
-    setCheckoutMethod(paymentConfig?.mercadopagoEnabled ? 'mercadopago' : 'bank_transfer');
+    setMpPayerEmail(currentUser?.email ?? '');
     setCheckoutTier(tier);
   };
 
-  const handleOnlineCheckout = async () => {
+  const handleOnlineCheckout = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!checkoutTier) return;
     setSubmittingPayment(true);
     setPaymentError(null);
     try {
-      const res = await createOnlineCheckout(checkoutTier, billingCycle);
+      const res = await createOnlineCheckout(checkoutTier, billingCycle, mpPayerEmail);
       setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
       if (res.checkoutUrl && res.checkoutUrl.startsWith('https://')) {
         window.location.assign(res.checkoutUrl);
       }
     } catch (err) {
       setPaymentError(
-        err instanceof Error ? err.message : 'No se pudo iniciar el pago online.'
-      );
-    } finally {
-      setSubmittingPayment(false);
-    }
-  };
-
-  const handleBankTransferSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!checkoutTier) return;
-    setSubmittingPayment(true);
-    setPaymentError(null);
-    try {
-      const res = await createBankTransferRequest({
-        targetTier: checkoutTier,
-        billingCycle,
-        referenceNote: transferNote,
-      });
-      setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)]);
-      setPaymentBanner({ kind: 'success', text: res.message });
-      setCheckoutTier(null);
-      setTransferNote('');
-    } catch (err) {
-      setPaymentError(
-        err instanceof Error ? err.message : 'No se pudo registrar la solicitud de transferencia.'
+        err instanceof Error ? err.message : 'No se pudo iniciar la suscripción en Mercado Pago.'
       );
     } finally {
       setSubmittingPayment(false);
@@ -739,9 +711,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 promoDiscountCode: activeDiscount?.code ?? null,
               })
             : null;
-          const openTransferOrder = paidTier
-            ? orders.find((o) => o.targetTier === paidTier && o.status === 'awaiting_review')
-            : undefined;
           const isPersonalizedHighlight =
             card.tier === 'coach' &&
             currentUser?.personalizedOffer === 'coach_3m_2990' &&
@@ -892,40 +861,25 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <span>Plan {info.label} activo</span>
                 </div>
               ) : paidTier && canUpgrade ? (
-                openTransferOrder ? (
-                  <div
-                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold ${
-                      card.tier === 'pro'
-                        ? 'bg-white/15 text-[#C7FF2E]'
-                        : isYellowCard
-                        ? 'bg-[#0F0F0F]/15 text-[#0F0F0F]'
-                        : 'bg-white/20 text-white'
-                    }`}
-                  >
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Transferencia en revisión ({openTransferOrder.externalReference})</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid={`checkout-plan-${paidTier}`}
-                    onClick={() => openCheckoutForTier(paidTier)}
-                    className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                      card.tier === 'pro'
-                        ? 'bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D]'
-                        : isYellowCard
-                        ? 'bg-[#0F0F0F] text-[#C7FF2E] hover:bg-[#2E2E2E]'
-                        : 'bg-white text-[#0F0F0F] hover:bg-[#F4F4F4]'
-                    }`}
-                  >
-                    <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      Suscribirme · {formatExactCLP(quote?.finalAmountCLP ?? info.monthlyPriceAmountCLP)}{' '}
-                      {isQuarterly3m ? '/ 3 meses' : '/ mes'}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )
+                <button
+                  type="button"
+                  data-testid={`checkout-plan-${paidTier}`}
+                  onClick={() => openCheckoutForTier(paidTier)}
+                  className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                    card.tier === 'pro'
+                      ? 'bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D]'
+                      : isYellowCard
+                      ? 'bg-[#0F0F0F] text-[#C7FF2E] hover:bg-[#2E2E2E]'
+                      : 'bg-white text-[#0F0F0F] hover:bg-[#F4F4F4]'
+                  }`}
+                >
+                  <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    Suscribirme · {formatExactCLP(quote?.finalAmountCLP ?? info.monthlyPriceAmountCLP)}{' '}
+                    {isQuarterly3m ? '/ 3 meses' : '/ mes'}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               ) : paidTier ? (
                 <div
                   className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold ${
@@ -1062,16 +1016,16 @@ export const PlansView: React.FC<PlansViewProps> = ({
       {/* User's Payment Orders History */}
       {orders.length > 0 && (
         <section
-          aria-label="Historial de pagos y solicitudes"
+          aria-label="Historial de suscripciones y pagos"
           data-testid="my-payment-orders"
           className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4F4F4] px-6 py-4">
             <h3 className="font-display text-base font-bold text-[#0F0F0F]">
-              Mis pagos y solicitudes ({orders.length})
+              Mis suscripciones y pagos ({orders.length})
             </h3>
-            <span className="text-xs text-[#808080]">
-              Registro sincronizado en tu cuenta
+            <span className="text-xs text-[#525252]">
+              Sincronizado con Mercado Pago Chile
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -1080,7 +1034,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <tr className="bg-[#F4F4F4] text-[#525252]">
                   <th className="py-3 pl-6 pr-4 font-semibold">Referencia</th>
                   <th className="py-3 px-4 font-semibold">Plan</th>
-                  <th className="py-3 px-4 font-semibold">Medio</th>
+                  <th className="py-3 px-4 font-semibold">Modalidad</th>
                   <th className="py-3 px-4 font-semibold text-right">Monto</th>
                   <th className="py-3 px-4 font-semibold">Estado</th>
                   <th className="py-3 pl-4 pr-6 font-semibold text-right">Acción</th>
@@ -1109,11 +1063,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                             : order.billingMonths >= 12
                             ? 'Mercado Pago · Anual'
                             : 'Mercado Pago · Mensual'
-                          : order.billingMonths === 3
-                          ? 'Transferencia · Pack 3 meses'
-                          : order.billingMonths >= 12
-                          ? 'Transferencia · Anual'
-                          : 'Transferencia · Mensual'}
+                          : 'Registro histórico'}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-[#0F0F0F] tabular-nums">
                         {formatExactCLP(order.finalAmountCLP)}{' '}
@@ -1128,19 +1078,30 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </td>
                       <td className="py-3.5 pl-4 pr-6 text-right">
                         {order.provider === 'mercadopago' && order.status === 'pending' ? (
-                          <button
-                            type="button"
-                            disabled={verifyingOrderId === order.id}
-                            onClick={() => void handleVerifyOrder(order.id)}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
-                          >
-                            {verifyingOrderId === order.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                            ) : (
-                              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {order.checkoutUrl && order.checkoutUrl.startsWith('https://') && (
+                              <a
+                                href={order.checkoutUrl}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1.5 text-[11px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] whitespace-nowrap"
+                              >
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                <span>Retomar pago</span>
+                              </a>
                             )}
-                            <span>Verificar</span>
-                          </button>
+                            <button
+                              type="button"
+                              disabled={verifyingOrderId === order.id}
+                              onClick={() => void handleVerifyOrder(order.id)}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
+                            >
+                              {verifyingOrderId === order.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                              )}
+                              <span>Verificar</span>
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[11px] text-[#808080]">
                             {order.nextPaymentDate
@@ -1247,7 +1208,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </div>
       </section>
 
-      {/* Checkout Modal (Mercado Pago + Transferencia Bancaria) */}
+      {/* Checkout Modal (Mercado Pago Chile) */}
       {checkoutTier && activeModalQuote && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F0F0F]/55 p-4 backdrop-blur-sm"
@@ -1379,42 +1340,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
               </div>
 
-              {/* Payment Method Segmented Selector */}
-              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F4F4] p-1">
-                <button
-                  type="button"
-                  data-testid="payment-method-mercadopago"
-                  onClick={() => {
-                    setCheckoutMethod('mercadopago');
-                    setPaymentError(null);
-                  }}
-                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    checkoutMethod === 'mercadopago'
-                      ? 'bg-[#0F0F0F] text-white'
-                      : 'text-[#525252] hover:text-[#0F0F0F]'
-                  }`}
-                >
-                  <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isQuarterly3m ? 'Mercado Pago 3m' : 'Mercado Pago'}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="payment-method-transfer"
-                  onClick={() => {
-                    setCheckoutMethod('bank_transfer');
-                    setPaymentError(null);
-                  }}
-                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    checkoutMethod === 'bank_transfer'
-                      ? 'bg-[#0F0F0F] text-white'
-                      : 'text-[#525252] hover:text-[#0F0F0F]'
-                  }`}
-                >
-                  <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isQuarterly3m ? 'Transferencia (3m)' : 'Transferencia (1m)'}</span>
-                </button>
-              </div>
-
               {paymentError && (
                 <div
                   role="alert"
@@ -1424,115 +1349,67 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
               )}
 
-              {checkoutMethod === 'mercadopago' ? (
-                <div className="space-y-4">
-                  <p className="text-xs leading-relaxed text-[#525252]">
-                    Autoriza el cobro {isQuarterly3m ? 'cada 3 meses' : 'mensual automático'} de{' '}
-                    <strong className="text-[#0F0F0F]">
-                      {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP {isQuarterly3m ? '/ 3 meses' : '/ mes'}
-                    </strong>{' '}
-                    en Mercado Pago Chile. Al aprobarse, tu plan se activa de inmediato y podrás cancelar la renovación en cualquier momento desde esta pantalla.
-                  </p>
+              <form onSubmit={(e) => void handleOnlineCheckout(e)} className="space-y-4">
+                <p className="text-xs leading-relaxed text-[#525252]">
+                  Autoriza el cobro {isQuarterly3m ? 'cada 3 meses' : 'mensual automático'} de{' '}
+                  <strong className="text-[#0F0F0F]">
+                    {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP {isQuarterly3m ? '/ 3 meses' : '/ mes'}
+                  </strong>{' '}
+                  en Mercado Pago Chile (tarjeta de crédito, débito o saldo). Al aprobarse, tu plan se activa de inmediato y puedes cancelar la renovación en cualquier momento desde esta pantalla.
+                </p>
 
-                  {paymentConfig && !paymentConfig.mercadopagoEnabled ? (
-                    <div className="rounded-2xl bg-[#F4F4F4] p-4 space-y-2 text-xs text-[#525252]">
-                      <p className="font-semibold text-[#0F0F0F]">
-                        Suscripción automática pendiente de conectar credenciales
-                      </p>
-                      <p className="leading-relaxed">
-                        {isAdmin
-                          ? 'Para activar las suscripciones en Mercado Pago Chile, agrega MERCADOPAGO_ACCESS_TOKEN en los secretos del servidor y activa los eventos de Planes y suscripciones en Webhooks.'
-                          : 'El cobro automático con tarjeta estará disponible muy pronto. Mientras tanto, puedes usar la pestaña Transferencia o canjear una Key.'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setCheckoutMethod('bank_transfer')}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
-                      >
-                        <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Cambiar a Transferencia</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={submittingPayment}
-                      data-testid="mercadopago-pay-submit"
-                      onClick={() => void handleOnlineCheckout()}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-60"
-                    >
-                      {submittingPayment ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <CreditCard className="h-4 w-4" aria-hidden="true" />
-                      )}
-                      <span>
-                        Suscribirme · {formatExactCLP(activeModalQuote.finalAmountCLP)}{' '}
-                        {isQuarterly3m ? '/ 3 meses' : '/ mes'} en Mercado Pago
-                      </span>
-                    </button>
-                  )}
+                <div>
+                  <label
+                    htmlFor="mp-payer-email-input"
+                    className="mb-1.5 block text-xs font-semibold text-[#0F0F0F]"
+                  >
+                    Correo de tu cuenta Mercado Pago
+                  </label>
+                  <input
+                    id="mp-payer-email-input"
+                    data-testid="mp-payer-email-input"
+                    type="email"
+                    required
+                    value={mpPayerEmail}
+                    onChange={(e) => setMpPayerEmail(e.target.value)}
+                    placeholder="tu-correo@ejemplo.cl"
+                    className="min-h-[44px] w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2 text-xs text-[#0F0F0F] placeholder:text-[#808080] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-[#525252]">
+                    Usa el correo asociado a tu cuenta de Mercado Pago (puede ser distinto a tu correo institucional).
+                  </p>
                 </div>
-              ) : (
-                <form onSubmit={(e) => void handleBankTransferSubmit(e)} className="space-y-4">
+
+                {paymentConfig && !paymentConfig.mercadopagoEnabled ? (
                   <div className="rounded-2xl bg-[#F4F4F4] p-4 space-y-1.5 text-xs text-[#525252]">
                     <p className="font-semibold text-[#0F0F0F]">
-                      {isQuarterly3m
-                        ? 'Activación Pack Especial (3 meses) mediante transferencia bancaria'
-                        : 'Activación mensual (30 días) mediante transferencia bancaria'}
+                      Suscripción automática pendiente de conectar credenciales
                     </p>
-                    {paymentConfig?.bankInstructions ? (
-                      <p className="whitespace-pre-line leading-relaxed text-[#0F0F0F]">
-                        {paymentConfig.bankInstructions}
-                      </p>
-                    ) : (
-                      <p className="leading-relaxed">
-                        Registra tu transferencia {isQuarterly3m ? 'por 3 meses' : 'mensual'} por{' '}
-                        <strong className="text-[#0F0F0F]">
-                          {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP
-                        </strong>
-                        . Administración validará el comprobante y activará tu plan por{' '}
-                        {isQuarterly3m ? '3 meses completos' : '1 mes completo'}.
-                      </p>
-                    )}
+                    <p className="leading-relaxed">
+                      {isAdmin
+                        ? 'Para activar las suscripciones en Mercado Pago Chile, agrega MERCADOPAGO_ACCESS_TOKEN en los secretos del servidor y activa los eventos de Planes y suscripciones en Webhooks.'
+                        : 'El cobro automático con Mercado Pago estará disponible muy pronto. Si cuentas con una Key promocional, puedes canjearla más abajo.'}
+                    </p>
                   </div>
-
-                  <div>
-                    <label
-                      htmlFor="transfer-reference-input"
-                      className="mb-1.5 block text-xs font-semibold text-[#0F0F0F]"
-                    >
-                      Número de comprobante, banco o nota (opcional)
-                    </label>
-                    <input
-                      id="transfer-reference-input"
-                      data-testid="transfer-reference-input"
-                      type="text"
-                      value={transferNote}
-                      onChange={(e) => setTransferNote(e.target.value)}
-                      placeholder="Ej. BancoEstado · Folio #48210"
-                      maxLength={180}
-                      className="min-h-[42px] w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2 text-xs text-[#0F0F0F] placeholder:text-[#808080] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-
+                ) : (
                   <button
                     type="submit"
                     disabled={submittingPayment}
-                    data-testid="transfer-submit-btn"
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#2E2E2E] disabled:opacity-60"
+                    data-testid="mercadopago-pay-submit"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-60 transition-colors"
                   >
                     {submittingPayment ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Check className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
+                      <CreditCard className="h-4 w-4" aria-hidden="true" />
                     )}
                     <span>
-                      Registrar solicitud {isQuarterly3m ? '3 meses' : 'mensual'} ({formatExactCLP(activeModalQuote.finalAmountCLP)} CLP)
+                      Suscribirme · {formatExactCLP(activeModalQuote.finalAmountCLP)}{' '}
+                      {isQuarterly3m ? '/ 3 meses' : '/ mes'} en Mercado Pago
                     </span>
                   </button>
-                </form>
-              )}
+                )}
+              </form>
             </div>
           </div>
         </div>

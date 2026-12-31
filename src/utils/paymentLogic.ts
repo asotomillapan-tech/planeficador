@@ -158,17 +158,102 @@ export function buildMercadoPagoPreapprovalPayload(params: {
       : ' (Descuento Beta)';
   return {
     reason: `PlanEFIcador ${planLabel} · ${cycleLabel}${discountSuffix}`,
-    external_reference: params.externalReference,
-    payer_email: params.payerEmail,
+    external_reference: params.externalReference.trim(),
+    payer_email: params.payerEmail.trim().toLowerCase(),
     auto_recurring: {
       frequency: isQuarterly3m ? 3 : 1,
       frequency_type: 'months',
       transaction_amount: Math.max(MIN_CHECKOUT_AMOUNT_CLP, Math.round(params.monthlyAmountCLP)),
       currency_id: 'CLP',
     },
-    back_url: params.backUrl,
+    back_url: params.backUrl.trim(),
     status: 'pending',
   };
+}
+
+export function resolveMercadoPagoCheckoutUrl(
+  mpData: { init_point?: string; sandbox_init_point?: string },
+  accessToken: string
+): string {
+  const isSandboxToken = accessToken.trim().toUpperCase().startsWith('TEST-');
+  const primary = isSandboxToken ? mpData.sandbox_init_point : mpData.init_point;
+  const fallback = isSandboxToken ? mpData.init_point : mpData.sandbox_init_point;
+  const candidate = String(primary || fallback || '').trim();
+  return candidate.startsWith('https://') ? candidate : '';
+}
+
+export function normalizeMercadoPagoBackUrl(
+  origin: string,
+  orderId: string,
+  fallbackHttpsOrigin = 'https://planeficador.planeficador.workers.dev'
+): string {
+  const cleanOrigin = origin.trim().replace(/\/+$/, '');
+  const safeOrigin = /^https:\/\//i.test(cleanOrigin)
+    ? cleanOrigin
+    : fallbackHttpsOrigin.replace(/\/+$/, '');
+  return `${safeOrigin}/app/planes?subscription_return=1&order_id=${encodeURIComponent(orderId)}`;
+}
+
+export function parseMercadoPagoReturnParams(search: string): {
+  orderId?: string;
+  preapprovalId?: string;
+  paymentId?: string;
+  hasReturnSignal: boolean;
+} {
+  const raw = search.startsWith('?') ? search.slice(1) : search;
+  // Mercado Pago occasionally appends "?preapproval_id=..." onto an existing query string
+  const normalized = raw.replace(/\?/g, '&');
+  const params = new URLSearchParams(normalized);
+
+  const rawOrderId = (params.get('order_id') || '').trim();
+  const orderId = rawOrderId ? rawOrderId.split('?')[0].trim() : undefined;
+  const preapprovalId = (params.get('preapproval_id') || '').trim() || undefined;
+  const paymentId =
+    (params.get('payment_id') || params.get('collection_id') || '').trim() || undefined;
+  const hasReturnSignal = Boolean(
+    orderId || preapprovalId || paymentId || params.get('subscription_return') === '1'
+  );
+
+  return { orderId, preapprovalId, paymentId, hasReturnSignal };
+}
+
+export function formatMercadoPagoApiError(status: number, rawBody: string): string {
+  let detail = '';
+  let code = '';
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      message?: string;
+      error?: string;
+      cause?: Array<{ code?: string | number; description?: string }>;
+    };
+    const causeDesc = parsed.cause?.[0]?.description || '';
+    const causeCode = parsed.cause?.[0]?.code ? String(parsed.cause[0].code) : '';
+    detail = [parsed.message, causeDesc].filter(Boolean).join(' — ');
+    code = `${parsed.error || ''} ${causeCode}`.trim().toLowerCase();
+  } catch {
+    detail = rawBody.slice(0, 180);
+  }
+  const lowered = `${code} ${detail}`.toLowerCase();
+
+  if (status === 401 || status === 403) {
+    return 'Las credenciales de Mercado Pago (MERCADOPAGO_ACCESS_TOKEN) fueron rechazadas o expiraron. Verifica el Access Token de producción en el servidor.';
+  }
+  if (lowered.includes('same user') || lowered.includes('cannot operate between')) {
+    return 'No puedes suscribirte usando el mismo correo que la cuenta vendedora de Mercado Pago. Ingresa otro correo de Mercado Pago para continuar.';
+  }
+  if (lowered.includes('payer_email') || lowered.includes('invalid email')) {
+    return 'Mercado Pago rechazó el correo ingresado. Verifica que sea un correo electrónico válido para tu cuenta de Mercado Pago.';
+  }
+  if (lowered.includes('rejected_by_regulations') || lowered.includes('collector_non_compliant')) {
+    return 'La cuenta vendedora de Mercado Pago Chile requiere completar su verificación de identidad para activar suscripciones automáticas.';
+  }
+  if (lowered.includes('back_url')) {
+    return 'Mercado Pago rechazó la URL de retorno (back_url). Verifica que APP_URL comience con https://.';
+  }
+  if (detail) {
+    return `Mercado Pago no pudo iniciar la suscripción: ${detail.slice(0, 160)}`;
+  }
+  return 'No se pudo iniciar la suscripción en Mercado Pago en este momento. Intenta nuevamente en unos segundos.';
 }
 
 export function mapMercadoPagoStatus(mpStatus: string | null | undefined): PaymentOrderStatus {

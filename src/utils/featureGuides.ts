@@ -285,8 +285,8 @@ const BASE_GUIDES: Record<AppTab, FeatureGuideContent> = {
         description: 'Elige el plan exacto para tu perfil: aula escolar con IA, entrenamiento de clientes/academias o suite completa.',
       },
       {
-        title: 'Paga tu plan o solicita transferencia',
-        description: 'Activa Plus, Entrenador o Pro mediante pago online (Mercado Pago / tarjetas) o transferencia bancaria.',
+        title: 'Suscríbete con Mercado Pago Chile',
+        description: 'Activa Plus, Entrenador o Pro con suscripción mensual o Pack 3 meses mediante Mercado Pago (crédito, débito o saldo) con activación inmediata.',
       },
       {
         title: 'Canjea un código o Key',
