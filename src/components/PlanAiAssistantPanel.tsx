@@ -261,7 +261,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
       {appliedToast && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-2xl bg-[#D7F5E3] px-3 py-2 text-xs font-semibold text-[#14532D]"
+          className="flex items-center gap-2 rounded-2xl bg-[#F2FFCC] px-3 py-2 text-xs font-semibold text-[#3B5200]"
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{appliedToast}</span>
@@ -272,19 +272,19 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
       <section
         aria-label="Diagnóstico curricular instantáneo"
         data-testid="collab-local-ai-engine"
-        className="rounded-2xl border border-[#E6E8EE] bg-white p-4 space-y-3"
+        className="rounded-2xl border border-[#E5E5E5] bg-white p-4 space-y-3"
       >
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0057FF] text-white">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#C7FF2E] text-[#0F0F0F]">
                 <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
-              <h4 className="font-display text-xs font-bold text-[#111214]">
+              <h4 className="font-display text-xs font-bold text-[#0F0F0F]">
                 Diagnóstico Curricular
               </h4>
             </div>
-            <p className="mt-1 text-[11px] text-[#525866]">
+            <p className="mt-1 text-[11px] text-[#525252]">
               Revisión instantánea de tiempos, DUA, seguridad en cancha, evaluación y Bases MINEDUC.
             </p>
           </div>
@@ -292,9 +292,9 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
             data-testid="collab-local-score"
             className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-xs font-bold tabular-nums ${
               localAnalysis.overallScore >= 80
-                ? 'bg-[#D7F5E3] text-[#14532D]'
+                ? 'bg-[#F2FFCC] text-[#3B5200]'
                 : localAnalysis.overallScore >= 55
-                ? 'bg-[#F4F1D6] text-[#5C4D0F]'
+                ? 'bg-[#F2FFCC] text-[#3B5200]'
                 : 'bg-[#FCEEEC] text-[#B84A47]'
             }`}
           >
@@ -304,29 +304,29 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
 
         {/* Detected Minutes & Context Bar */}
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F7F9] px-3 py-2 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
-              <Clock className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
+              <Clock className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
               {localAnalysis.detectedMinutes.fromExplicitBlocks
                 ? 'Tiempos por bloque'
                 : 'Tiempos detectados'}
             </span>
-            <span className="font-mono text-[11px] font-semibold text-[#4B5563] tabular-nums">
+            <span className="font-mono text-[11px] font-semibold text-[#525252] tabular-nums">
               {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
             </span>
           </div>
 
-          <div className="rounded-xl bg-[#F8F9FB] border border-[#ECEEF2] px-3 py-2 text-[11px] space-y-1">
+          <div className="rounded-xl bg-[#FAFAFA] border border-[#E5E5E5] px-3 py-2 text-[11px] space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 font-semibold text-[#111214]">
-                <Users className="h-3 w-3 text-[#503BB0]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 font-semibold text-[#0F0F0F]">
+                <Users className="h-3 w-3 text-[#3B5200]" aria-hidden="true" />
                 {localAnalysis.groupContext.stageLabel}
               </span>
-              <span className="font-mono text-[10px] font-bold text-[#503BB0] tabular-nums">
+              <span className="font-mono text-[10px] font-bold text-[#3B5200] tabular-nums">
                 {plan.studentCount ? `${plan.studentCount} est.` : 'Sin n° alumnos'}
               </span>
             </div>
-            <p className="text-[10px] text-[#525866] leading-snug">
+            <p className="text-[10px] text-[#525252] leading-snug">
               {localAnalysis.groupContext.organizationHint}
             </p>
           </div>
@@ -339,8 +339,8 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
             onClick={() => setLocalCategoryFilter('all')}
             className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition-colors ${
               localCategoryFilter === 'all'
-                ? 'bg-[#111214] text-white'
-                : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
+                ? 'bg-[#0F0F0F] text-white'
+                : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
             }`}
           >
             Todos ({localAnalysis.suggestions.length})
@@ -355,8 +355,8 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                 onClick={() => setLocalCategoryFilter(active ? 'all' : cat.category)}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                   active
-                    ? 'bg-[#111214] text-[#38BDF8]'
-                    : 'bg-[#F6F7F9] text-[#111214] hover:bg-[#ECEEF2]'
+                    ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                    : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
                 }`}
               >
                 <span
@@ -377,7 +377,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
 
         {/* Actionable Local Suggestions */}
         {visibleLocalSuggestions.length === 0 ? (
-          <div className="flex items-center gap-2 rounded-xl bg-[#D7F5E3]/70 p-2.5 text-[11px] font-medium text-[#14532D]">
+          <div className="flex items-center gap-2 rounded-xl bg-[#F2FFCC]/70 p-2.5 text-[11px] font-medium text-[#3B5200]">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Sin pendientes en esta dimensión. La clase colaborativa cumple los criterios clave.</span>
           </div>
@@ -386,7 +386,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
             {visibleLocalSuggestions.map((sug) => (
               <div
                 key={sug.id}
-                className="rounded-xl border border-[#ECEEF2] bg-[#FAFBFD] p-3 space-y-1.5"
+                className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-3 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -395,13 +395,13 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                         sug.priority === 'alta'
                           ? 'bg-[#FCEEEC] text-[#B84A47]'
                           : sug.priority === 'media'
-                          ? 'bg-[#F4F1D6] text-[#5C4D0F]'
-                          : 'bg-[#EEF0F3] text-[#4B5563]'
+                          ? 'bg-[#F2FFCC] text-[#3B5200]'
+                          : 'bg-[#F4F4F4] text-[#525252]'
                       }`}
                     >
                       {sug.priority}
                     </span>
-                    <span className="truncate text-[11px] font-bold text-[#111214]">
+                    <span className="truncate text-[11px] font-bold text-[#0F0F0F]">
                       {sug.categoryLabel} · {sug.fieldLabel}
                     </span>
                   </div>
@@ -409,13 +409,13 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                     type="button"
                     data-testid={`collab-apply-local-${sug.id}`}
                     onClick={() => handleApplyLocalSuggestion(sug)}
-                    className="shrink-0 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors"
+                    className="shrink-0 rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
                   >
                     Aplicar
                   </button>
                 </div>
-                <p className="text-[11px] font-medium text-[#4B5563]">{sug.issue}</p>
-                <p className="text-[11px] text-[#111214] leading-snug">{sug.recommendation}</p>
+                <p className="text-[11px] font-medium text-[#525252]">{sug.issue}</p>
+                <p className="text-[11px] text-[#0F0F0F] leading-snug">{sug.recommendation}</p>
               </div>
             ))}
           </div>
@@ -426,27 +426,27 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
       {!caps.canUseBasicGemini ? (
         <section
           aria-label="Asistente Pedagógico IA disponible en Plus y Pro"
-          className="rounded-2xl border border-[#E6E8EE] bg-white p-4 space-y-3"
+          className="rounded-2xl border border-[#E5E5E5] bg-white p-4 space-y-3"
         >
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#111214] text-white">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#0F0F0F] text-white">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div>
-              <h4 className="font-display text-xs font-bold text-[#111214]">
+              <h4 className="font-display text-xs font-bold text-[#0F0F0F]">
                 Asistente Pedagógico IA
               </h4>
-              <p className="font-mono text-[10px] text-[#6B7280]">Disponible en Plus y Pro</p>
+              <p className="font-mono text-[10px] text-[#808080]">Disponible en Plus y Pro</p>
             </div>
           </div>
-          <p className="text-[11px] text-[#525866] leading-relaxed">
+          <p className="text-[11px] text-[#525252] leading-relaxed">
             Activa Plus o Pro para sumar revisión curricular profunda, sugerencias didácticas avanzadas y corrección de redacción en tus salas colaborativas.
           </p>
           {onOpenPricing && (
             <button
               type="button"
               onClick={onOpenPricing}
-              className="inline-flex min-h-[36px] w-full items-center justify-center rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#26282E]"
+              className="inline-flex min-h-[36px] w-full items-center justify-center rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#2E2E2E]"
             >
               Ver planes →
             </button>
@@ -456,17 +456,17 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         <section
           aria-label="Asistente pedagógico IA en sala colaborativa"
           data-testid="collab-gemini-section"
-          className="rounded-2xl border border-[#E6E8EE] bg-white p-4 space-y-3"
+          className="rounded-2xl border border-[#E5E5E5] bg-white p-4 space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h4 className="flex items-center gap-1.5 font-display text-xs font-bold text-[#111214]">
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#9884F4] text-white">
+              <h4 className="flex items-center gap-1.5 font-display text-xs font-bold text-[#0F0F0F]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#2E2E2E] text-white">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
                 Asistente Pedagógico IA
               </h4>
-              <p className="mt-1 text-[11px] text-[#6B7280]">
+              <p className="mt-1 text-[11px] text-[#808080]">
                 Analiza, enriquece y pule esta planificación compartida manteniendo el estilo del equipo.
               </p>
             </div>
@@ -475,27 +475,27 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           {aiTokenUsage && (
             <div
               data-testid="collab-ai-token-ledger"
-              className="rounded-xl bg-[#F6F7F9] p-3 space-y-1.5 text-[11px]"
+              className="rounded-xl bg-[#F4F4F4] p-3 space-y-1.5 text-[11px]"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[#111214]">
+                <span className="font-semibold text-[#0F0F0F]">
                   Cuota IA ({aiTokenUsage.monthKey})
                 </span>
-                <span className="font-mono text-[10px] font-bold text-[#503BB0] tabular-nums">
+                <span className="font-mono text-[10px] font-bold text-[#3B5200] tabular-nums">
                   {aiTokenUsage.isUnlimited
                     ? 'Ilimitado'
                     : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
                 </span>
               </div>
               {!aiTokenUsage.isUnlimited && (
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
                   <div
                     className={`h-full rounded-full ${
                       aiTokenUsage.usagePct >= 90
                         ? 'bg-[#B84A47]'
                         : aiTokenUsage.usagePct >= 70
                         ? 'bg-amber-500'
-                        : 'bg-[#7C5DF9]'
+                        : 'bg-[#3B5200]'
                     }`}
                     style={{ width: `${Math.min(100, aiTokenUsage.usagePct)}%` }}
                   />
@@ -505,7 +505,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           )}
 
           {/* Explicit Authorization */}
-          <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#F6F7F9] p-2.5 text-[11px] text-[#4B5563]">
+          <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#F4F4F4] p-2.5 text-[11px] text-[#525252]">
             <input
               type="checkbox"
               data-testid="collab-gemini-authorize"
@@ -514,26 +514,26 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                 setGeminiAuthorized(e.target.checked);
                 if (e.target.checked) setGeminiError('');
               }}
-              className="mt-0.5 h-3.5 w-3.5 rounded accent-[#111214]"
+              className="mt-0.5 h-3.5 w-3.5 rounded accent-[#0F0F0F]"
             />
             <span>
-              <strong className="text-[#111214]">Autorizo el análisis IA</strong> sobre esta planificación colaborativa cuando lo solicite.
+              <strong className="text-[#0F0F0F]">Autorizo el análisis IA</strong> sobre esta planificación colaborativa cuando lo solicite.
             </span>
           </label>
 
           {/* PRO On-Demand Quick Pulse */}
           {caps.canUseRealtimeGemini && (
-            <div className="rounded-xl bg-[#111214] p-3 text-white space-y-2">
+            <div className="rounded-xl bg-[#0F0F0F] p-3 text-white space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
-                  <Radio className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                  <Radio className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
                   Pulso IA Rápido (PRO)
                 </span>
                 <button
                   type="button"
                   disabled={!geminiAuthorized || realtimeLoading || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
                   onClick={() => void triggerRealtimePulse()}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#0057FF] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#0046D1] disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#C7FF2E] px-2.5 py-1 text-[10px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:opacity-40"
                 >
                   {realtimeLoading ? (
                     <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -554,11 +554,11 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                   {realtimeResult.liveTips.map((tip) => (
                     <div key={tip.id} className="rounded-lg bg-white/10 p-2.5 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold text-[#38BDF8]">{tip.fieldLabel}</span>
+                        <span className="text-[10px] font-bold text-[#C7FF2E]">{tip.fieldLabel}</span>
                         <button
                           type="button"
                           onClick={() => applyRealtimeTip(tip)}
-                          className="rounded-full bg-[#0057FF] px-2 py-0.5 text-[10px] font-bold text-white"
+                          className="rounded-full bg-[#C7FF2E] px-2 py-0.5 text-[10px] font-bold text-[#0F0F0F]"
                         >
                           Aplicar
                         </button>
@@ -578,7 +578,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
               data-testid="collab-gemini-review-btn"
               disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
               onClick={() => void handleGeminiAction('review')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#111214] px-3 py-2 text-xs font-semibold text-white hover:bg-[#26282E] disabled:bg-[#E5E7EB] disabled:text-[#9CA3AF] transition-colors"
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#0F0F0F] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
             >
               {geminiLoading === 'review' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -592,7 +592,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
               data-testid="collab-gemini-suggest-btn"
               disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
               onClick={() => void handleGeminiAction('suggest')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2 text-xs font-semibold text-[#111214] hover:bg-[#ECEEF2] disabled:opacity-50 transition-colors"
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] disabled:opacity-50 transition-colors"
             >
               {geminiLoading === 'suggest' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -606,7 +606,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
               data-testid="collab-gemini-correct-btn"
               disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
               onClick={() => void handleGeminiAction('correct')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#0057FF] px-3 py-2 text-xs font-bold text-white hover:bg-[#0046D1] disabled:bg-[#E5E7EB] disabled:text-[#9CA3AF] transition-colors"
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#C7FF2E] px-3 py-2 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
             >
               {geminiLoading === 'correct' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -618,7 +618,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           </div>
 
           {lastGeminiCostNote && (
-            <p className="rounded-xl bg-[#F6F7F9] px-3 py-1.5 font-mono text-[10px] text-[#525866]">
+            <p className="rounded-xl bg-[#F4F4F4] px-3 py-1.5 font-mono text-[10px] text-[#525252]">
               {lastGeminiCostNote}
             </p>
           )}
@@ -631,14 +631,14 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
 
           {/* Results Area */}
           {(reviewResult || suggestionsResult || correctionResult) && (
-            <div className="border-t border-[#ECEEF2] pt-3 space-y-3">
-              <div className="flex items-center gap-1 rounded-xl bg-[#F4F5F7] p-1">
+            <div className="border-t border-[#E5E5E5] pt-3 space-y-3">
+              <div className="flex items-center gap-1 rounded-xl bg-[#F4F4F4] p-1">
                 {reviewResult && (
                   <button
                     type="button"
                     onClick={() => setActiveAIPanel('review')}
                     className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
-                      activeAIPanel === 'review' ? 'bg-[#111214] text-white' : 'text-[#6B7280]'
+                      activeAIPanel === 'review' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
                     }`}
                   >
                     Revisión
@@ -649,7 +649,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                     type="button"
                     onClick={() => setActiveAIPanel('suggest')}
                     className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
-                      activeAIPanel === 'suggest' ? 'bg-[#111214] text-white' : 'text-[#6B7280]'
+                      activeAIPanel === 'suggest' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
                     }`}
                   >
                     Sugerencias
@@ -660,7 +660,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                     type="button"
                     onClick={() => setActiveAIPanel('correct')}
                     className={`flex-1 rounded-lg py-1 text-[11px] font-semibold ${
-                      activeAIPanel === 'correct' ? 'bg-[#111214] text-white' : 'text-[#6B7280]'
+                      activeAIPanel === 'correct' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
                     }`}
                   >
                     Corrección
@@ -673,10 +673,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                   <div
                     className={`flex items-center gap-2 rounded-xl p-2.5 font-semibold ${
                       reviewResult.verdict === 'cumple'
-                        ? 'bg-[#D7F5E3] text-[#14532D]'
+                        ? 'bg-[#F2FFCC] text-[#3B5200]'
                         : reviewResult.verdict === 'no_corresponde'
                         ? 'bg-[#FCEEEC] text-[#B84A47]'
-                        : 'bg-[#F4F1D6] text-[#5C4D0F]'
+                        : 'bg-[#F2FFCC] text-[#3B5200]'
                     }`}
                   >
                     {reviewResult.verdict === 'cumple' ? (
@@ -688,11 +688,11 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                     )}
                     <span>Dictamen: {reviewResult.verdictLabel}</span>
                   </div>
-                  <p className="text-[#111214] leading-relaxed">{reviewResult.summary}</p>
+                  <p className="text-[#0F0F0F] leading-relaxed">{reviewResult.summary}</p>
                   {reviewResult.gaps.length > 0 && (
-                    <div className="rounded-xl bg-[#F8F9FB] p-2.5">
-                      <p className="font-semibold text-[#111214]">Aspectos por mejorar</p>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#4B5563]">
+                    <div className="rounded-xl bg-[#FAFAFA] p-2.5">
+                      <p className="font-semibold text-[#0F0F0F]">Aspectos por mejorar</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#525252]">
                         {reviewResult.gaps.map((g, i) => (
                           <li key={i}>{g}</li>
                         ))}
@@ -708,7 +708,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                           'General'
                         )
                       }
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
                     >
                       <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
                       Compartir dictamen en el chat del equipo
@@ -719,16 +719,16 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
 
               {activeAIPanel === 'suggest' && suggestionsResult && (
                 <div className="space-y-2 text-[11px]">
-                  <p className="text-[#111214] leading-relaxed">{suggestionsResult.overview}</p>
+                  <p className="text-[#0F0F0F] leading-relaxed">{suggestionsResult.overview}</p>
                   {suggestionsResult.suggestions.map((sug, i) => (
-                    <div key={i} className="rounded-xl bg-[#F8F9FB] p-2.5 space-y-1">
+                    <div key={i} className="rounded-xl bg-[#FAFAFA] p-2.5 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#111214]">{sug.section}</span>
-                        <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#525866]">
+                        <span className="font-bold text-[#0F0F0F]">{sug.section}</span>
+                        <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#525252]">
                           {sug.priority}
                         </span>
                       </div>
-                      <p className="text-[#4B5563]">{sug.recommendation}</p>
+                      <p className="text-[#525252]">{sug.recommendation}</p>
                     </div>
                   ))}
                   {onShareInsightToChat && (
@@ -740,7 +740,7 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                           'General'
                         )
                       }
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
                     >
                       <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
                       Compartir sugerencias en el chat
@@ -751,11 +751,11 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
 
               {activeAIPanel === 'correct' && correctionResult && (
                 <div className="space-y-2.5 text-[11px]">
-                  <p className="text-[#111214] leading-relaxed">{correctionResult.rationale}</p>
+                  <p className="text-[#0F0F0F] leading-relaxed">{correctionResult.rationale}</p>
                   <button
                     type="button"
                     onClick={applyAllCorrections}
-                    className="w-full rounded-full bg-[#111214] px-3 py-2 text-xs font-semibold text-[#38BDF8] hover:bg-[#24262C]"
+                    className="w-full rounded-full bg-[#0F0F0F] px-3 py-2 text-xs font-semibold text-[#C7FF2E] hover:bg-[#2E2E2E]"
                   >
                     Aplicar corrección completa a la sala
                   </button>
@@ -772,18 +772,18 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
                     const proposed = correctionResult.correctedFields[key];
                     if (!proposed) return null;
                     return (
-                      <div key={key} className="rounded-xl bg-[#F8F9FB] p-2.5 space-y-1">
+                      <div key={key} className="rounded-xl bg-[#FAFAFA] p-2.5 space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#111214]">{label}</span>
+                          <span className="font-bold text-[#0F0F0F]">{label}</span>
                           <button
                             type="button"
                             onClick={() => applySingleCorrection(key, proposed, label)}
-                            className="rounded-full bg-[#111214] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#26282E]"
+                            className="rounded-full bg-[#0F0F0F] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#2E2E2E]"
                           >
                             Aplicar
                           </button>
                         </div>
-                        <p className="whitespace-pre-line text-[#4B5563] line-clamp-3">
+                        <p className="whitespace-pre-line text-[#525252] line-clamp-3">
                           {proposed}
                         </p>
                       </div>

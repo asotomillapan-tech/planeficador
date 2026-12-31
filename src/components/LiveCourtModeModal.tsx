@@ -217,12 +217,12 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
       aria-modal="true"
       aria-label="Modo Clase en Cancha"
       data-testid="live-court-mode-modal"
-      className="fixed inset-0 z-50 flex flex-col bg-[#0D0F12] text-white overflow-y-auto"
+      className="fixed inset-0 z-50 flex flex-col bg-[#0F0F0F] text-white overflow-y-auto"
     >
       {/* Top Bar */}
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-white/10 bg-[#0D0F12]/95 px-4 py-3.5 sm:px-6 backdrop-blur-md">
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-white/10 bg-[#0F0F0F]/95 px-4 py-3.5 sm:px-6 backdrop-blur-md">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[11px] font-mono text-[#38BDF8]">
+          <div className="flex items-center gap-2 text-[11px] font-mono text-[#C7FF2E]">
             <span>MODO CLASE EN CANCHA</span>
             <span aria-hidden="true">·</span>
             <span className="text-white/70">{plan.level}</span>
@@ -254,7 +254,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
             }`}
           >
             {soundEnabled ? (
-              <Volume2 className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
+              <Volume2 className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
             ) : (
               <VolumeX className="h-4 w-4" aria-hidden="true" />
             )}
@@ -264,7 +264,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white text-[#0D0F12] px-4 text-xs font-bold hover:bg-[#0057FF] hover:text-white transition-colors whitespace-nowrap"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white text-[#0F0F0F] px-4 text-xs font-bold hover:bg-[#C7FF2E] hover:text-[#0F0F0F] transition-colors whitespace-nowrap"
           >
             <X className="h-4 w-4" aria-hidden="true" />
             <span>Salir</span>
@@ -287,7 +287,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   onClick={() => selectBlock(idx)}
                   className={`rounded-xl px-3 py-2.5 text-left transition-colors ${
                     active
-                      ? 'bg-[#0057FF] text-white'
+                      ? 'bg-[#C7FF2E] text-[#0F0F0F]'
                       : 'text-white/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -307,9 +307,9 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
           </div>
 
           {/* Master Clock Card */}
-          <div className="rounded-[28px] border border-white/10 bg-[#15181E] p-5 sm:p-7">
+          <div className="rounded-[28px] border border-white/10 bg-[#1B1B1B] p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#38BDF8]">{activeBlock.label}</span>
+              <span className="text-xs font-semibold text-[#C7FF2E]">{activeBlock.label}</span>
               <span className="font-mono text-xs text-white/60 tabular-nums">
                 Bloque {activeBlockIdx + 1} de {blocks.length} · {blockProgressPct}% transcurrido
               </span>
@@ -322,7 +322,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   blockSecondsLeft === 0
                     ? 'text-[#F26666]'
                     : blockSecondsLeft <= 60
-                    ? 'text-[#38BDF8]'
+                    ? 'text-[#C7FF2E]'
                     : 'text-white'
                 }`}
               >
@@ -336,7 +336,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                     if (!blockRunning && soundEnabled) playWhistleTone('short');
                     setBlockRunning((r) => !r);
                   }}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#0057FF] px-6 py-3 text-sm font-bold text-white hover:bg-[#0046D1] transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#C7FF2E] px-6 py-3 text-sm font-bold text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors whitespace-nowrap"
                 >
                   {blockRunning ? (
                     <>
@@ -388,7 +388,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
 
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full rounded-full bg-[#0057FF] transition-all duration-300"
+                className="h-full rounded-full bg-[#C7FF2E] transition-all duration-300"
                 style={{ width: `${blockProgressPct}%` }}
               />
             </div>
@@ -406,13 +406,13 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-3 border-t border-white/10">
                 <div className="rounded-2xl bg-white/[0.04] p-3.5">
-                  <p className="text-[11px] font-semibold text-[#7CD4FA]">Recursos y materiales</p>
+                  <p className="text-[11px] font-semibold text-white/80">Recursos y materiales</p>
                   <p className="mt-1 text-xs leading-relaxed text-white/80">
                     {plan.recursos?.trim() || 'Conos, cronómetro y silbato.'}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-white/[0.04] p-3.5">
-                  <p className="text-[11px] font-semibold text-[#85E8A8]">Adaptaciones DUA / Seguridad</p>
+                  <p className="text-[11px] font-semibold text-[#C7FF2E]">Adaptaciones DUA / Seguridad</p>
                   <p className="mt-1 text-xs leading-relaxed text-white/80">
                     {plan.adaptacionesDUA?.trim() || 'Ajustar distancias y pausas de hidratación según el grupo.'}
                   </p>
@@ -430,7 +430,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
               onClick={() => setSideTool('intervals')}
               className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 sideTool === 'intervals'
-                  ? 'bg-white text-[#0D0F12]'
+                  ? 'bg-white text-[#0F0F0F]'
                   : 'text-white/75 hover:text-white'
               }`}
             >
@@ -442,7 +442,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
               onClick={() => setSideTool('attendance')}
               className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 sideTool === 'attendance'
-                  ? 'bg-white text-[#0D0F12]'
+                  ? 'bg-white text-[#0F0F0F]'
                   : 'text-white/75 hover:text-white'
               }`}
             >
@@ -452,7 +452,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
           </div>
 
           {sideTool === 'intervals' ? (
-            <div className="rounded-[28px] border border-white/10 bg-[#15181E] p-5 sm:p-6 space-y-5">
+            <div className="rounded-[28px] border border-white/10 bg-[#1B1B1B] p-5 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-sm font-bold text-white">
@@ -465,8 +465,8 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                 <span
                   className={`rounded-full px-3 py-1 font-mono text-xs font-bold ${
                     intervalPhase === 'work'
-                      ? 'bg-[#0057FF] text-white'
-                      : 'bg-[#7CD4FA] text-[#0D0F12]'
+                      ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                      : 'bg-[#E5E5E5] text-[#0F0F0F]'
                   }`}
                 >
                   {intervalPhase === 'work' ? 'TRABAJO' : 'DESCANSO'}
@@ -492,14 +492,14 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
               </div>
 
               {/* Interval Big Display */}
-              <div className="rounded-2xl bg-[#0D0F12] p-5 text-center border border-white/10">
+              <div className="rounded-2xl bg-[#0F0F0F] p-5 text-center border border-white/10">
                 <p className="font-mono text-xs text-white/60 tabular-nums">
                   Ronda {currentRound} de {totalRounds}
                 </p>
                 <p
                   data-testid="court-interval-clock"
                   className={`mt-1 font-mono text-6xl font-bold tabular-nums ${
-                    intervalPhase === 'work' ? 'text-[#38BDF8]' : 'text-[#7CD4FA]'
+                    intervalPhase === 'work' ? 'text-[#C7FF2E]' : 'text-white/80'
                   }`}
                 >
                   {formatClockMMSS(intervalSecondsLeft)}
@@ -511,7 +511,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                       if (!intervalRunning && soundEnabled) playWhistleTone('short');
                       setIntervalRunning((v) => !v);
                     }}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#0D0F12] hover:bg-[#0057FF] hover:text-white transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#0F0F0F] hover:bg-[#C7FF2E] hover:text-[#0F0F0F] transition-colors whitespace-nowrap"
                   >
                     {intervalRunning ? (
                       <>
@@ -584,7 +584,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="rounded-[28px] border border-white/10 bg-[#15181E] p-5 sm:p-6 space-y-4">
+            <div className="rounded-[28px] border border-white/10 bg-[#1B1B1B] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-sm font-bold text-white">
@@ -598,7 +598,7 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   <select
                     value={selectedCourse?.id ?? ''}
                     onChange={(e) => setSelectedCourseId(e.target.value)}
-                    className="rounded-xl border border-white/15 bg-[#0D0F12] px-3 py-1.5 text-xs text-white"
+                    className="rounded-xl border border-white/15 bg-[#0F0F0F] px-3 py-1.5 text-xs text-white"
                   >
                     {courses.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -617,13 +617,13 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                 <>
                   <div className="flex items-center justify-between text-xs font-mono tabular-nums text-white/75">
                     <span>
-                      Presentes: <strong className="text-[#38BDF8]">{presentIds.length}</strong> /{' '}
+                      Presentes: <strong className="text-[#C7FF2E]">{presentIds.length}</strong> /{' '}
                       {selectedCourse.students.length}
                     </span>
                     <button
                       type="button"
                       onClick={() => setPresentIds(selectedCourse.students.map((s) => s.id))}
-                      className="text-[11px] text-[#7CD4FA] hover:underline"
+                      className="text-[11px] text-white/80 hover:underline"
                     >
                       Marcar todos presentes
                     </button>
@@ -646,13 +646,13 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold">{st.name}</p>
                             {st.notes && (
-                              <p className="truncate text-[10px] text-[#38BDF8]/85">{st.notes}</p>
+                              <p className="truncate text-[10px] text-[#C7FF2E]/85">{st.notes}</p>
                             )}
                           </div>
                           <span
                             className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${
                               isPresent
-                                ? 'bg-[#85E8A8] text-[#0D0F12]'
+                                ? 'bg-[#C7FF2E] text-[#0F0F0F]'
                                 : 'bg-white/10 text-white/70'
                             }`}
                           >
@@ -667,14 +667,14 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveAttendance}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0057FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0046D1] transition-colors"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#C7FF2E] px-5 py-2.5 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     Guardar asistencia de hoy
                   </button>
 
                   {attendanceSavedToast && (
-                    <p className="text-center text-xs font-semibold text-[#85E8A8]">
+                    <p className="text-center text-xs font-semibold text-[#C7FF2E]">
                       Asistencia guardada y porcentaje actualizado en el libro del curso.
                     </p>
                   )}

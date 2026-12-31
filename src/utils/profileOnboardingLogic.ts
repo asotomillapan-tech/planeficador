@@ -27,8 +27,8 @@ export const PROFILE_ROLE_DESCRIPTIONS: ProfileRoleDescription[] = [
       'Buscador de OA oficial y ejemplos estructurados',
       'Exportación PDF horizontal MINEDUC y Excel',
     ],
-    accentBg: 'bg-[#0057FF]',
-    accentText: 'text-[#111214]',
+    accentBg: 'bg-[#C7FF2E]',
+    accentText: 'text-[#0F0F0F]',
   },
   {
     id: 'docente',
@@ -41,7 +41,7 @@ export const PROFILE_ROLE_DESCRIPTIONS: ProfileRoleDescription[] = [
       'Libro de notas 1,0–7,0, asistencia e informes PDF',
       'Salas colaborativas y Asistente Pedagógico IA',
     ],
-    accentBg: 'bg-[#9884F4]',
+    accentBg: 'bg-[#2E2E2E]',
     accentText: 'text-white',
   },
   {
@@ -55,8 +55,8 @@ export const PROFILE_ROLE_DESCRIPTIONS: ProfileRoleDescription[] = [
       'Modo Clase en Cancha con cronómetro y Tabata',
       'Batería de Pruebas Físicas y evolución de rendimiento',
     ],
-    accentBg: 'bg-[#111214]',
-    accentText: 'text-[#38BDF8]',
+    accentBg: 'bg-[#0F0F0F]',
+    accentText: 'text-[#C7FF2E]',
   },
 ];
 

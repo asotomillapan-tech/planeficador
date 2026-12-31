@@ -10,49 +10,49 @@ export interface CourseBentoTheme {
 
 export const COURSE_BENTO_THEMES: CourseBentoTheme[] = [
   {
-    bg: 'bg-[#0057FF]',
+    bg: 'bg-[#0F0F0F]',
     text: 'text-white',
-    subtext: 'text-white/85',
-    accentBar: 'bg-[#0057FF]',
-    softBg: 'bg-[#E8F0FF]',
-    softText: 'text-[#003EB8]',
-    decorColor: '#0046D1',
+    subtext: 'text-white/75',
+    accentBar: 'bg-[#C7FF2E]',
+    softBg: 'bg-[#F2FFCC]',
+    softText: 'text-[#3B5200]',
+    decorColor: '#2E2E2E',
   },
   {
-    bg: 'bg-[#06B6D4]',
-    text: 'text-white',
-    subtext: 'text-white/85',
-    accentBar: 'bg-[#0891B2]',
-    softBg: 'bg-[#E0F7FA]',
-    softText: 'text-[#0E7490]',
-    decorColor: '#0891B2',
+    bg: 'bg-[#C7FF2E]',
+    text: 'text-[#0F0F0F]',
+    subtext: 'text-[#2E2E2E]/80',
+    accentBar: 'bg-[#0F0F0F]',
+    softBg: 'bg-[#F2FFCC]',
+    softText: 'text-[#0F0F0F]',
+    decorColor: '#B8F01D',
   },
   {
-    bg: 'bg-[#0F172A]',
+    bg: 'bg-[#2E2E2E]',
+    text: 'text-white',
+    subtext: 'text-white/75',
+    accentBar: 'bg-[#C7FF2E]',
+    softBg: 'bg-[#F4F4F4]',
+    softText: 'text-[#2E2E2E]',
+    decorColor: '#454545',
+  },
+  {
+    bg: 'bg-[#F4F4F4]',
+    text: 'text-[#0F0F0F]',
+    subtext: 'text-[#525252]',
+    accentBar: 'bg-[#2E2E2E]',
+    softBg: 'bg-white',
+    softText: 'text-[#2E2E2E]',
+    decorColor: '#E5E5E5',
+  },
+  {
+    bg: 'bg-[#454545]',
     text: 'text-white',
     subtext: 'text-white/80',
-    accentBar: 'bg-[#3B82F6]',
-    softBg: 'bg-[#EDF1F7]',
-    softText: 'text-[#1E293B]',
-    decorColor: '#1E293B',
-  },
-  {
-    bg: 'bg-[#4F46E5]',
-    text: 'text-white',
-    subtext: 'text-white/85',
-    accentBar: 'bg-[#4F46E5]',
-    softBg: 'bg-[#EEF2FF]',
-    softText: 'text-[#3730A3]',
-    decorColor: '#4338CA',
-  },
-  {
-    bg: 'bg-[#10B981]',
-    text: 'text-white',
-    subtext: 'text-white/85',
-    accentBar: 'bg-[#059669]',
-    softBg: 'bg-[#E6F9F1]',
-    softText: 'text-[#065F46]',
-    decorColor: '#059669',
+    accentBar: 'bg-[#C7FF2E]',
+    softBg: 'bg-[#F2FFCC]',
+    softText: 'text-[#3B5200]',
+    decorColor: '#2E2E2E',
   },
 ];
 
@@ -61,20 +61,20 @@ export function getCourseTheme(index: number): CourseBentoTheme {
 }
 
 /**
- * Color-coded grade chip styling matching Reference Images 1 & 4,
+ * Color-coded grade chip styling aligned to the official #0F0F0F / #C7FF2E / #2E2E2E / #808080 palette,
  * mapped to the Chilean 1.0 - 7.0 grading scale.
  */
 export function getGradeChipClasses(score: number): string {
   if (score >= 5.8) {
-    return 'bg-[#D7F5E3] text-[#14532D]';
+    return 'bg-[#C7FF2E] text-[#0F0F0F]';
   }
   if (score >= 5.0) {
-    return 'bg-[#F4F1D6] text-[#5C4D0F]';
+    return 'bg-[#F2FFCC] text-[#3B5200]';
   }
   if (score >= 4.0) {
-    return 'bg-[#EEF0F3] text-[#272A30]';
+    return 'bg-[#F4F4F4] text-[#2E2E2E]';
   }
-  return 'bg-[#FADBD8] text-[#991B1B]';
+  return 'bg-[#FCEEEC] text-[#B84A47]';
 }
 
 export function formatChileanGrade(score: number): string {

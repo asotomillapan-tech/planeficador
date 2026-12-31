@@ -90,7 +90,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
       aria-modal="true"
       aria-label="Importar nómina de curso desde Excel o CSV"
       data-testid="roster-import-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111214]/45 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F0F0F]/45 backdrop-blur-[2px] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -98,10 +98,10 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
       <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-white p-6 shadow-[0_24px_64px_rgba(17,18,20,0.22)] space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-display text-lg font-bold text-[#111214]">
+            <h3 className="font-display text-lg font-bold text-[#0F0F0F]">
               Importar nómina masiva · {courseName}
             </h3>
-            <p className="mt-0.5 text-xs text-[#6B7280]">
+            <p className="mt-0.5 text-xs text-[#808080]">
               Sube un archivo Excel (.xlsx) o CSV del colegio, o pega directamente las columnas desde tu planilla.
             </p>
           </div>
@@ -109,13 +109,13 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
             type="button"
             aria-label="Cerrar importador"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F4F5F7]"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#808080] hover:bg-[#F4F4F4]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex items-start gap-2.5 rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] px-3.5 py-2.5 text-[11px] text-[#166534]">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[#D9F59E] bg-[#F2FFCC] px-3.5 py-2.5 text-[11px] text-[#3B5200]">
           <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <p className="leading-relaxed">
             <strong>Minimización de datos (Ley 21.719):</strong> evita subir RUTs o diagnósticos médicos en la planilla masiva. Cada estudiante recibirá automáticamente un <strong>Código Personal</strong> para exportar listas públicas sin exponer nombres.
@@ -123,9 +123,9 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
         </div>
 
         {/* Option 1: Upload File + Template */}
-        <div className="rounded-2xl border border-dashed border-[#D1D5DB] bg-[#FAFBFD] p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="rounded-2xl border border-dashed border-[#D4D4D4] bg-[#FAFAFA] p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F0F0F] text-[#C7FF2E]">
               {loadingFile ? (
                 <Loader2 className="h-4.5 w-4.5 animate-spin" aria-hidden="true" />
               ) : (
@@ -133,10 +133,10 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
               )}
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#111214]">
+              <p className="text-xs font-bold text-[#0F0F0F]">
                 {fileMeta ? `Archivo cargado: ${fileMeta.name}` : 'Subir archivo Excel (.xlsx) o CSV'}
               </p>
-              <p className="text-[11px] text-[#6B7280]">
+              <p className="text-[11px] text-[#808080]">
                 Columnas sugeridas: Nombre Completo · Código Interno / N° Lista · Obs. pedagógicas · Asistencia %
               </p>
             </div>
@@ -153,7 +153,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
             <button
               type="button"
               onClick={() => void downloadRosterExcelTemplate(courseName)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4] whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Plantilla Excel
@@ -161,7 +161,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#111214] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F0F0F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] whitespace-nowrap"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               Elegir archivo
@@ -171,7 +171,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
 
         {/* Option 2: Paste directly from Excel / Sheets */}
         <div>
-          <label htmlFor="roster-paste-area" className="block text-xs font-semibold text-[#111214]">
+          <label htmlFor="roster-paste-area" className="block text-xs font-semibold text-[#0F0F0F]">
             O pega aquí tus filas desde Excel / Google Sheets
           </label>
           <textarea
@@ -186,7 +186,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
               }
             }}
             placeholder={'Sofía Morales; ALU-01; Apoyo visual DUA\nMartín Soto; ALU-02; Sin observaciones'}
-            className="mt-1.5 w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] p-3 font-mono text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+            className="mt-1.5 w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-3 font-mono text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
           />
         </div>
 
@@ -200,35 +200,35 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
         {activeStudents.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#166534]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#3B5200]">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 {activeStudents.length} estudiantes listos para importar
               </span>
               {skippedDuplicates > 0 && (
-                <span className="text-[11px] text-[#6B7280]">
+                <span className="text-[11px] text-[#808080]">
                   {skippedDuplicates} duplicado(s) omitidos
                 </span>
               )}
             </div>
-            <div className="max-h-40 overflow-y-auto rounded-2xl border border-[#ECEEF2] divide-y divide-[#F3F4F6] text-xs">
+            <div className="max-h-40 overflow-y-auto rounded-2xl border border-[#E5E5E5] divide-y divide-[#F4F4F4] text-xs">
               {activeStudents.slice(0, 12).map((st) => (
                 <div key={st.id} className="flex items-center justify-between gap-2 px-3 py-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-medium text-[#111214] truncate">{st.name}</span>
+                    <span className="font-medium text-[#0F0F0F] truncate">{st.name}</span>
                     {st.publicCode && (
-                      <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#166534] shrink-0">
+                      <span className="rounded bg-[#F2FFCC] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#3B5200] shrink-0">
                         {st.publicCode}
                       </span>
                     )}
                   </div>
-                  <span className="font-mono text-[11px] text-[#6B7280] shrink-0">
+                  <span className="font-mono text-[11px] text-[#808080] shrink-0">
                     {st.identifier}
                     {st.notes ? ` · ${st.notes.slice(0, 28)}` : ''}
                   </span>
                 </div>
               ))}
               {activeStudents.length > 12 && (
-                <div className="px-3 py-2 text-[11px] text-[#6B7280]">
+                <div className="px-3 py-2 text-[11px] text-[#808080]">
                   …y {activeStudents.length - 12} estudiante(s) más.
                 </div>
               )}
@@ -236,11 +236,11 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#ECEEF2]">
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E5E5]">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-2xl bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#4B5563] hover:bg-[#E8EAEE]"
+            className="rounded-2xl bg-[#F4F4F4] px-4 py-2 text-xs font-semibold text-[#525252] hover:bg-[#E5E5E5]"
           >
             Cancelar
           </button>
@@ -249,7 +249,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
             data-testid="confirm-import-roster-btn"
             disabled={activeStudents.length === 0}
             onClick={handleConfirmImport}
-            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-40 whitespace-nowrap"
           >
             Importar {activeStudents.length > 0 ? `${activeStudents.length} estudiantes` : ''}
           </button>

@@ -234,8 +234,8 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
 
   const containerSurface =
     surfaceVariant === 'soft'
-      ? 'border border-transparent bg-[#F6F7F9] focus-within:border-[#111214] focus-within:bg-white'
-      : 'border border-[#ECEEF2] bg-white focus-within:border-[#111214]';
+      ? 'border border-transparent bg-[#F4F4F4] focus-within:border-[#0F0F0F] focus-within:bg-white'
+      : 'border border-[#E5E5E5] bg-white focus-within:border-[#0F0F0F]';
 
   return (
     <div
@@ -255,7 +255,7 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
             {showOverlay && (
               <span
                 data-testid={`ghost-text-${fieldName}`}
-                className="text-[#8E929B] transition-opacity duration-150"
+                className="text-[#808080] transition-opacity duration-150"
               >
                 {ghostText}
               </span>
@@ -275,7 +275,7 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
             onFocus={handleFocus}
             onBlur={handleBlur}
             placeholder={placeholder}
-            className="col-start-1 row-start-1 relative z-10 block w-full resize-none overflow-hidden bg-transparent px-4 py-3.5 text-sm leading-[1.7] text-[#111214] placeholder:text-[#9CA3AF] focus:outline-none"
+            className="col-start-1 row-start-1 relative z-10 block w-full resize-none overflow-hidden bg-transparent px-4 py-3.5 text-sm leading-[1.7] text-[#0F0F0F] placeholder:text-[#808080] focus:outline-none"
           />
         </div>
       </div>
@@ -283,24 +283,24 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
       {showFooterBar && (
         <div
           data-testid={`autocomplete-bar-${fieldName}`}
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F2F5] bg-[#FAFBFD] px-3.5 py-1.5 text-[11px]"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F4F4F4] bg-[#FAFAFA] px-3.5 py-1.5 text-[11px]"
         >
           {isLoading ? (
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#6B7280]">
-              <Loader2 className="h-3 w-3 animate-spin text-[#7C5DF9]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#808080]">
+              <Loader2 className="h-3 w-3 animate-spin text-[#3B5200]" aria-hidden="true" />
               Preparando sugerencia...
             </span>
           ) : (
             <>
-              <span className="inline-flex items-center gap-1.5 text-[#525866]">
-                <Sparkles className="h-3 w-3 shrink-0 text-[#7C5DF9]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 text-[#525252]">
+                <Sparkles className="h-3 w-3 shrink-0 text-[#3B5200]" aria-hidden="true" />
                 <span>{modeLabel}</span>
                 <span className="hidden sm:inline">·</span>
-                <kbd className="hidden sm:inline-block rounded bg-[#ECEEF2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#111214]">
+                <kbd className="hidden sm:inline-block rounded bg-[#E5E5E5] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0F0F0F]">
                   Tab
                 </kbd>
                 <span className="hidden sm:inline">o</span>
-                <kbd className="hidden sm:inline-block rounded bg-[#ECEEF2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#111214]">
+                <kbd className="hidden sm:inline-block rounded bg-[#E5E5E5] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0F0F0F]">
                   →
                 </kbd>
               </span>
@@ -310,7 +310,7 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={acceptSuggestion}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-2.5 py-0.5 text-[10px] font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#0F0F0F] px-2.5 py-0.5 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
                 >
                   <Check className="h-3 w-3" aria-hidden="true" />
                   Aceptar
@@ -320,7 +320,7 @@ export const SmartAutocompleteTextarea: React.FC<SmartAutocompleteTextareaProps>
                   aria-label="Descartar sugerencia de autocompletado"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={dismissSuggestion}
-                  className="inline-flex items-center gap-0.5 rounded-full bg-[#ECEEF2] px-2 py-0.5 text-[10px] font-semibold text-[#525866] hover:bg-[#E2E5EC] hover:text-[#111214] transition-colors"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-[#E5E5E5] px-2 py-0.5 text-[10px] font-semibold text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F] transition-colors"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                   Esc

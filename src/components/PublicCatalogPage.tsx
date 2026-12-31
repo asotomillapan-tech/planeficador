@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BrandLogo } from './BrandLogo';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -120,24 +121,22 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFBFD] text-[#111214]">
+    <div className="min-h-screen bg-[#FAFAFA] text-[#0F0F0F]">
       {/* Header */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#E8EAF0]">
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#E5E5E5]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#111214] text-[#38BDF8] font-display font-extrabold text-sm flex items-center justify-center">
-              PE
-            </div>
+            <BrandLogo size="md" />
             <div>
               <div className="font-display font-extrabold text-base leading-none">PlanEFIcador</div>
-              <div className="text-[11px] text-[#6B7280] font-medium">Catálogo público docente</div>
+              <div className="text-[11px] text-[#808080] font-medium">Catálogo público docente</div>
             </div>
           </Link>
 
           <div className="flex items-center gap-2.5">
             <Link
               to="/app"
-              className="px-4 py-2 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold hover:opacity-90"
+              className="px-4 py-2 rounded-full bg-[#0F0F0F] text-[#C7FF2E] text-xs font-bold hover:opacity-90"
             >
               {isAuthenticated ? 'Ir a mi espacio' : 'Crear cuenta gratis'}
             </Link>
@@ -148,17 +147,17 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
         {planId ? (
           loading ? (
-            <div className="py-20 flex flex-col items-center justify-center text-[#6B7280] gap-3">
+            <div className="py-20 flex flex-col items-center justify-center text-[#808080] gap-3">
               <Loader2 className="w-6 h-6 animate-spin" />
               <span className="text-sm font-medium">Cargando planificación pública...</span>
             </div>
           ) : error || !selectedItem ? (
-            <div className="bg-white rounded-[28px] border border-[#E8EAF0] p-10 text-center space-y-4">
+            <div className="bg-white rounded-[28px] border border-[#E5E5E5] p-10 text-center space-y-4">
               <h1 className="font-display text-2xl font-bold">Planificación no encontrada</h1>
-              <p className="text-sm text-[#6B7280]">{error || 'Puede haber sido marcada como privada.'}</p>
+              <p className="text-sm text-[#808080]">{error || 'Puede haber sido marcada como privada.'}</p>
               <Link
                 to="/catalogo"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#111214] text-white text-xs font-bold"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0F0F0F] text-white text-xs font-bold"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Volver al catálogo
@@ -168,28 +167,28 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
             <article className="space-y-6">
               <Link
                 to="/catalogo"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6B7280] hover:text-[#111214]"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#808080] hover:text-[#0F0F0F]"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Volver al catálogo público
               </Link>
 
-              <div className="bg-[#0057FF] text-white rounded-[28px] p-6 sm:p-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div className="bg-[#C7FF2E] text-[#0F0F0F] rounded-[28px] p-6 sm:p-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#111214] text-[#38BDF8]">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#0F0F0F] text-[#C7FF2E]">
                       {selectedItem.plan.level}
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-white/90 text-[#111214]">
+                    <span className="px-2.5 py-1 rounded-lg bg-white/90 text-[#0F0F0F]">
                       {selectedItem.plan.durationMinutes} min
                     </span>
                     {selectedItem.plan.oaCodes.map((oa) => (
-                      <span key={oa} className="px-2.5 py-1 rounded-lg bg-white/90 text-[#111214]">
+                      <span key={oa} className="px-2.5 py-1 rounded-lg bg-white/90 text-[#0F0F0F]">
                         {oa}
                       </span>
                     ))}
                   </div>
-                  <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+                  <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#0F0F0F] tracking-tight">
                     {selectedItem.plan.title}
                   </h1>
                   <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -204,11 +203,11 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                       <div className="text-xs">
                         <Link
                           to={`/u/${encodeURIComponent(selectedItem.authorHandle.replace(/^@/, ''))}`}
-                          className="font-bold text-white hover:underline"
+                          className="font-bold text-[#0F0F0F] hover:underline"
                         >
                           {selectedItem.authorName}
                         </Link>
-                        <div className="text-white/80">{selectedItem.authorInstitution}</div>
+                        <div className="text-[#2E2E2E]">{selectedItem.authorInstitution}</div>
                       </div>
                     </div>
                     {isAuthenticated &&
@@ -220,8 +219,8 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                           onClick={() => void onToggleFollow(selectedItem.authorId)}
                           className={`rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-colors ${
                             followingIds.includes(selectedItem.authorId)
-                              ? 'bg-[#111214] text-[#38BDF8]'
-                              : 'bg-white/90 text-[#111214] hover:bg-white'
+                              ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                              : 'bg-white/90 text-[#0F0F0F] hover:bg-white'
                           }`}
                         >
                           {followingIds.includes(selectedItem.authorId)
@@ -236,7 +235,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                   <button
                     type="button"
                     onClick={() => exportPlanToPDF(selectedItem.plan)}
-                    className="px-4 py-2.5 rounded-full bg-white text-[#111214] text-xs font-bold hover:bg-[#F6F7F9] flex items-center gap-1.5"
+                    className="px-4 py-2.5 rounded-full bg-white text-[#0F0F0F] text-xs font-bold hover:bg-[#F4F4F4] flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4" />
                     Descargar PDF
@@ -244,7 +243,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                   <button
                     type="button"
                     onClick={() => handleClone(selectedItem.plan)}
-                    className="px-5 py-2.5 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold hover:opacity-90 flex items-center gap-1.5"
+                    className="px-5 py-2.5 rounded-full bg-[#0F0F0F] text-[#C7FF2E] text-xs font-bold hover:opacity-90 flex items-center gap-1.5"
                   >
                     <Copy className="w-4 h-4" />
                     {isAuthenticated ? 'Clonar en mi biblioteca' : 'Usar en PlanEFIcador'}
@@ -267,10 +266,10 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                   .map(([label, value]) => (
                     <section
                       key={label}
-                      className="bg-white rounded-2xl border border-[#E8EAF0] p-5 space-y-2"
+                      className="bg-white rounded-2xl border border-[#E5E5E5] p-5 space-y-2"
                     >
-                      <h2 className="font-display font-bold text-sm text-[#111214]">{label}</h2>
-                      <p className="text-sm text-[#374151] whitespace-pre-line leading-relaxed">
+                      <h2 className="font-display font-bold text-sm text-[#0F0F0F]">{label}</h2>
+                      <p className="text-sm text-[#2E2E2E] whitespace-pre-line leading-relaxed">
                         {value}
                       </p>
                     </section>
@@ -281,16 +280,16 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         ) : (
           <div className="space-y-6">
             {/* Hero */}
-            <div className="bg-white rounded-[28px] border border-[#E8EAF0] p-6 sm:p-8 space-y-5">
+            <div className="bg-white rounded-[28px] border border-[#E5E5E5] p-6 sm:p-8 space-y-5">
               <div className="max-w-2xl">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#6B7280]">
-                  <BookOpen className="w-4 h-4 text-[#111214]" />
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#808080]">
+                  <BookOpen className="w-4 h-4 text-[#0F0F0F]" />
                   Biblioteca abierta para Educación Física
                 </div>
-                <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#111214] tracking-tight mt-1">
+                <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#0F0F0F] tracking-tight mt-1">
                   Catálogo Público de Planificaciones
                 </h1>
-                <p className="text-sm sm:text-base text-[#6B7280] mt-2">
+                <p className="text-sm sm:text-base text-[#808080] mt-2">
                   Descubre sesiones escolares MINEDUC y entrenamientos compartidos abiertamente por la comunidad docente. Descarga en PDF o clona cualquier clase en tu biblioteca.
                 </p>
               </div>
@@ -298,13 +297,13 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
               {/* Filters */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-6 relative">
-                  <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#808080] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Buscar por OA, deporte, tema, nivel o docente..."
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E8EAF0] text-sm focus:outline-none focus:border-[#111214]"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E5E5] text-sm focus:outline-none focus:border-[#0F0F0F]"
                   />
                 </div>
                 <div className="sm:col-span-3">
@@ -312,7 +311,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                     value={levelFilter}
                     onChange={(e) => setLevelFilter(e.target.value)}
                     aria-label="Filtrar por nivel"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8EAF0] text-sm bg-white"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E5E5] text-sm bg-white"
                   >
                     <option value="Todos">Todos los niveles</option>
                     {EDUCATION_LEVELS.map((lvl) => (
@@ -329,7 +328,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                       setContextFilter(e.target.value as 'todos' | 'escolar' | 'academia')
                     }
                     aria-label="Filtrar por contexto"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8EAF0] text-sm bg-white"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E5E5] text-sm bg-white"
                   >
                     <option value="todos">Escolar y Academia</option>
                     <option value="escolar">Escolar MINEDUC</option>
@@ -340,7 +339,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
             </div>
 
             {loading ? (
-              <div className="py-16 flex flex-col items-center justify-center text-[#6B7280] gap-3">
+              <div className="py-16 flex flex-col items-center justify-center text-[#808080] gap-3">
                 <Loader2 className="w-6 h-6 animate-spin" />
                 <span className="text-sm font-medium">Buscando planificaciones públicas...</span>
               </div>
@@ -349,12 +348,12 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                 {error}
               </div>
             ) : items.length === 0 ? (
-              <div className="bg-white rounded-[28px] border border-[#E8EAF0] p-10 text-center space-y-3">
-                <Sparkles className="w-8 h-8 mx-auto text-[#111214]" />
+              <div className="bg-white rounded-[28px] border border-[#E5E5E5] p-10 text-center space-y-3">
+                <Sparkles className="w-8 h-8 mx-auto text-[#0F0F0F]" />
                 <h2 className="font-display text-lg font-bold">
                   Aún no hay planificaciones públicas que coincidan
                 </h2>
-                <p className="text-sm text-[#6B7280] max-w-md mx-auto">
+                <p className="text-sm text-[#808080] max-w-md mx-auto">
                   Cuando los docentes marcan una planificación como pública o la comparten en la comunidad, aparece aquí lista para indexarse y ayudar a otros colegas.
                 </p>
               </div>
@@ -363,26 +362,26 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                 {items.map((item) => (
                   <article
                     key={item.id}
-                    className="bg-white rounded-[24px] border border-[#E8EAF0] p-5 flex flex-col justify-between gap-4 hover:border-[#111214] transition-colors"
+                    className="bg-white rounded-[24px] border border-[#E5E5E5] p-5 flex flex-col justify-between gap-4 hover:border-[#0F0F0F] transition-colors"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                        <span className="px-2.5 py-1 rounded-lg bg-[#E8F0FF] text-[#003EB8]">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#F2FFCC] text-[#3B5200]">
                           {item.plan.level}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-[#6B7280]">
+                        <span className="inline-flex items-center gap-1 text-[#808080]">
                           <Clock className="w-3.5 h-3.5" />
                           {item.plan.durationMinutes} min
                         </span>
                       </div>
 
                       <Link to={`/catalogo/${encodeURIComponent(item.id)}`}>
-                        <h2 className="font-display font-bold text-lg text-[#111214] leading-snug hover:underline">
+                        <h2 className="font-display font-bold text-lg text-[#0F0F0F] leading-snug hover:underline">
                           {item.plan.title}
                         </h2>
                       </Link>
 
-                      <p className="text-xs text-[#6B7280] line-clamp-3 leading-relaxed">
+                      <p className="text-xs text-[#808080] line-clamp-3 leading-relaxed">
                         {item.plan.objetivoClase || item.plan.desarrollo || 'Planificación lista para usar en cancha o gimnasio.'}
                       </p>
 
@@ -391,7 +390,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                           {item.plan.oaCodes.slice(0, 4).map((oa) => (
                             <span
                               key={oa}
-                              className="px-2 py-0.5 rounded-md bg-[#F6F7F9] text-[11px] font-bold text-[#374151]"
+                              className="px-2 py-0.5 rounded-md bg-[#F4F4F4] text-[11px] font-bold text-[#2E2E2E]"
                             >
                               {oa}
                             </span>
@@ -400,7 +399,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                       )}
                     </div>
 
-                    <div className="pt-3 border-t border-[#F0F2F5] flex items-center justify-between gap-2">
+                    <div className="pt-3 border-t border-[#F4F4F4] flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <UserAvatar
                           name={item.authorName}
@@ -409,13 +408,13 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                           avatarUrl={item.authorAvatarUrl}
                           size="xs"
                         />
-                        <span className="text-xs font-semibold text-[#374151] truncate">
+                        <span className="text-xs font-semibold text-[#2E2E2E] truncate">
                           {item.authorName}
                         </span>
                       </div>
                       <Link
                         to={`/catalogo/${encodeURIComponent(item.id)}`}
-                        className="text-xs font-bold text-[#111214] hover:underline shrink-0"
+                        className="text-xs font-bold text-[#0F0F0F] hover:underline shrink-0"
                       >
                         Ver clase →
                       </Link>

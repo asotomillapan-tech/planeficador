@@ -129,13 +129,13 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
         aria-label="Notificaciones y solicitudes"
         aria-expanded={open}
         onClick={onToggle}
-        className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#111214] hover:bg-[#F4F5F7] transition-colors"
+        className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#0F0F0F] hover:bg-[#F4F4F4] transition-colors"
       >
         <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
         {totalBadgeCount > 0 && (
           <span
             data-testid="notifications-badge"
-            className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0057FF] px-1 font-mono text-[10px] font-bold text-white tabular-nums shadow-xs"
+            className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C7FF2E] px-1 font-mono text-[10px] font-bold text-[#0F0F0F] tabular-nums shadow-xs"
           >
             {totalBadgeCount > 99 ? '99+' : totalBadgeCount}
           </span>
@@ -150,14 +150,14 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.97 }}
             transition={{ duration: 0.16, ease: POPOVER_EASE }}
-            className="fixed inset-x-3 top-[60px] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-[380px] rounded-3xl border border-[#ECEEF2] bg-white p-4 shadow-[0_18px_48px_rgba(17,18,20,0.14)] z-50"
+            className="fixed inset-x-3 top-[60px] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-[380px] rounded-3xl border border-[#E5E5E5] bg-white p-4 shadow-[0_18px_48px_rgba(17,18,20,0.14)] z-50"
           >
             {/* Header */}
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#F1F2F5]">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#F4F4F4]">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-bold text-[#111214]">Notificaciones</p>
+                <p className="text-sm font-bold text-[#0F0F0F]">Notificaciones</p>
                 {pendingTotal > 0 && (
-                  <span className="rounded-full bg-[#111214] px-2 py-0.5 font-mono text-[10px] font-bold text-[#38BDF8] tabular-nums">
+                  <span className="rounded-full bg-[#0F0F0F] px-2 py-0.5 font-mono text-[10px] font-bold text-[#C7FF2E] tabular-nums">
                     {pendingTotal} {pendingTotal === 1 ? 'pendiente' : 'pendientes'}
                   </span>
                 )}
@@ -166,7 +166,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                 <button
                   type="button"
                   onClick={() => void onMarkAllRead()}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B7280] hover:text-[#111214] transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#808080] hover:text-[#0F0F0F] transition-colors"
                 >
                   <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   Marcar leídas
@@ -178,7 +178,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
               {/* 1. Incoming Collaboration Invitations */}
               {pendingCollabInvites.length > 0 && (
                 <section aria-label="Solicitudes para colaborar" className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#503BB0]">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#3B5200]">
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Invitaciones a colaborar ({pendingCollabInvites.length})</span>
                   </div>
@@ -189,7 +189,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                         <div
                           key={inv.id}
                           data-testid={`notif-collab-invite-${inv.id}`}
-                          className="rounded-2xl border border-[#DDD5FE] bg-[#F7F5FF] p-3 space-y-2.5"
+                          className="rounded-2xl border border-[#F2FFCC] bg-[#F7F5FF] p-3 space-y-2.5"
                         >
                           <div className="flex items-start gap-2.5">
                             <UserAvatar
@@ -200,14 +200,14 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               size="sm"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-semibold text-[#111214] leading-snug">
+                              <p className="text-xs font-semibold text-[#0F0F0F] leading-snug">
                                 {inv.inviterName}{' '}
-                                <span className="font-normal text-[#525866]">
+                                <span className="font-normal text-[#525252]">
                                   te invitó a colaborar en
                                 </span>{' '}
-                                <span className="font-bold text-[#503BB0]">“{inv.roomTitle}”</span>
+                                <span className="font-bold text-[#3B5200]">“{inv.roomTitle}”</span>
                               </p>
-                              <p className="mt-0.5 font-mono text-[10px] text-[#6B7280]">
+                              <p className="mt-0.5 font-mono text-[10px] text-[#808080]">
                                 {inv.inviterHandle} · {inv.createdAt}
                               </p>
                             </div>
@@ -218,7 +218,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               disabled={isBusy}
                               data-testid={`notif-accept-collab-${inv.id}`}
                               onClick={() => void handleCollabAction(inv.id, 'accept')}
-                              className="inline-flex flex-1 min-h-[36px] items-center justify-center gap-1 rounded-full bg-[#111214] px-3 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-50 transition-colors"
+                              className="inline-flex flex-1 min-h-[36px] items-center justify-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-50 transition-colors"
                             >
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
                               {isBusy ? 'Aceptando...' : 'Aceptar'}
@@ -228,7 +228,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               disabled={isBusy}
                               data-testid={`notif-decline-collab-${inv.id}`}
                               onClick={() => void handleCollabAction(inv.id, 'decline')}
-                              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:bg-[#F4F5F7] disabled:opacity-50 transition-colors"
+                              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#525252] hover:bg-[#F4F4F4] disabled:opacity-50 transition-colors"
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                               Rechazar
@@ -244,7 +244,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
               {/* 2. Incoming Friend Requests */}
               {pendingFriendRequests.length > 0 && (
                 <section aria-label="Solicitudes de amistad" className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111214]">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0F0F0F]">
                     <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Solicitudes de amistad ({pendingFriendRequests.length})</span>
                   </div>
@@ -255,7 +255,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                         <div
                           key={req.id}
                           data-testid={`notif-friend-request-${req.userId}`}
-                          className="rounded-2xl border border-[#ECEEF2] bg-[#F8F9FB] p-3 space-y-2.5"
+                          className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-3 space-y-2.5"
                         >
                           <div className="flex items-start gap-2.5">
                             <UserAvatar
@@ -266,13 +266,13 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               size="sm"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-semibold text-[#111214] truncate">
+                              <p className="text-xs font-semibold text-[#0F0F0F] truncate">
                                 {req.name}
                               </p>
-                              <p className="text-[11px] text-[#525866] truncate">
+                              <p className="text-[11px] text-[#525252] truncate">
                                 {req.institution || req.roleTitle}
                               </p>
-                              <p className="mt-0.5 font-mono text-[10px] text-[#8E929B]">
+                              <p className="mt-0.5 font-mono text-[10px] text-[#808080]">
                                 {req.handle} · {req.createdAt}
                               </p>
                             </div>
@@ -283,7 +283,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               disabled={isBusy}
                               data-testid={`notif-accept-friend-${req.userId}`}
                               onClick={() => void handleFriendAction(req.userId, 'accept')}
-                              className="inline-flex flex-1 min-h-[36px] items-center justify-center gap-1 rounded-full bg-[#111214] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#24262C] disabled:opacity-50 transition-colors"
+                              className="inline-flex flex-1 min-h-[36px] items-center justify-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2E2E2E] disabled:opacity-50 transition-colors"
                             >
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
                               {isBusy ? 'Aceptando...' : 'Aceptar'}
@@ -293,7 +293,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               disabled={isBusy}
                               data-testid={`notif-decline-friend-${req.userId}`}
                               onClick={() => void handleFriendAction(req.userId, 'decline')}
-                              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:bg-[#F4F5F7] disabled:opacity-50 transition-colors"
+                              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#525252] hover:bg-[#F4F4F4] disabled:opacity-50 transition-colors"
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                               Rechazar
@@ -309,7 +309,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
               {/* 3. Recent Social & Collab Activity */}
               {recentActivity.length > 0 && (
                 <section aria-label="Actividad reciente" className="space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#808080]">
                     Actividad reciente
                   </p>
                   <div className="space-y-1.5">
@@ -334,7 +334,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                         <div
                           key={item.id}
                           className={`rounded-2xl p-2.5 transition-colors ${
-                            item.isRead ? 'bg-[#F9FAFB]' : 'bg-[#E8F0FF]/70 border border-[#0057FF]/70'
+                            item.isRead ? 'bg-[#FAFAFA]' : 'bg-[#F2FFCC]/70 border border-[#C7FF2E]/70'
                           }`}
                         >
                           <div className="flex items-start gap-2.5">
@@ -342,22 +342,22 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               <UserAvatar
                                 name={item.actorName}
                                 initials={item.actorInitials || 'PE'}
-                                color={item.actorColor || '#111214'}
+                                color={item.actorColor || '#0F0F0F'}
                                 avatarUrl={item.actorAvatarUrl}
                                 size="sm"
                               />
                             )}
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-semibold text-[#111214] leading-snug">
+                              <p className="text-xs font-semibold text-[#0F0F0F] leading-snug">
                                 {item.title}
                               </p>
                               {item.body && (
-                                <p className="mt-0.5 text-[11px] text-[#525866] leading-snug">
+                                <p className="mt-0.5 text-[11px] text-[#525252] leading-snug">
                                   {item.body}
                                 </p>
                               )}
                               <div className="mt-1 flex items-center justify-between gap-2">
-                                <span className="font-mono text-[10px] text-[#8E929B]">
+                                <span className="font-mono text-[10px] text-[#808080]">
                                   {item.createdAt}
                                 </span>
                                 {canOpenRoom && (
@@ -367,7 +367,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                                       onClose();
                                       onOpenCollaborateRoom(refPrimary, refSection);
                                     }}
-                                    className="text-[11px] font-bold text-[#503BB0] hover:underline"
+                                    className="text-[11px] font-bold text-[#3B5200] hover:underline"
                                   >
                                     {refSection ? `Ir a ${refSection} →` : 'Abrir sala →'}
                                   </button>
@@ -379,7 +379,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                                       onClose();
                                       onOpenFeed?.();
                                     }}
-                                    className="text-[11px] font-bold text-[#111214] hover:underline"
+                                    className="text-[11px] font-bold text-[#0F0F0F] hover:underline"
                                   >
                                     Ver en Feed →
                                   </button>
@@ -391,7 +391,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                                       onClose();
                                       onOpenCollection?.(refPrimary);
                                     }}
-                                    className="text-[11px] font-bold text-[#111214] hover:underline"
+                                    className="text-[11px] font-bold text-[#0F0F0F] hover:underline"
                                   >
                                     Abrir carpeta →
                                   </button>
@@ -409,7 +409,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
               {/* 4. Upcoming Calendar Reminders (Plus/Pro) */}
               {canUseCalendar && upcomingReminders.length > 0 && (
                 <section aria-label="Recordatorios de agenda" className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#808080]">
                     <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Próximas clases y pruebas</span>
                   </div>
@@ -422,10 +422,10 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                           onClose();
                           onOpenCalendar();
                         }}
-                        className="w-full rounded-2xl bg-[#F8F9FB] p-2.5 text-left hover:bg-[#F1F3F6] transition-colors"
+                        className="w-full rounded-2xl bg-[#FAFAFA] p-2.5 text-left hover:bg-[#F4F4F4] transition-colors"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-[#111214] truncate">
+                          <p className="text-xs font-semibold text-[#0F0F0F] truncate">
                             {event.title}
                           </p>
                           <span className="shrink-0 rounded-full bg-[#FCEEEC] px-2 py-0.5 font-mono text-[10px] font-bold text-[#B84A47] tabular-nums">
@@ -436,7 +436,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                               : `en ${daysUntil}d`}
                           </span>
                         </div>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#6B7280]">
+                        <p className="mt-0.5 font-mono text-[10px] text-[#808080]">
                           {event.date} · {event.startTime}
                         </p>
                       </button>
@@ -448,7 +448,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
               {/* 4.5 Client Billing Reminders (Entrenador & Pro) */}
               {billingAlerts.length > 0 && (
                 <section aria-label="Recordatorios de mensualidades" className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#808080]">
                     <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Cobros de clientes ({billingAlerts.length})</span>
                   </div>
@@ -461,10 +461,10 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                           onClose();
                           onOpenCourseBilling?.(item.courseId);
                         }}
-                        className="w-full rounded-2xl bg-[#F8F9FB] p-2.5 text-left hover:bg-[#F1F3F6] transition-colors"
+                        className="w-full rounded-2xl bg-[#FAFAFA] p-2.5 text-left hover:bg-[#F4F4F4] transition-colors"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-[#111214] truncate">
+                          <p className="text-xs font-semibold text-[#0F0F0F] truncate">
                             {item.studentName}
                           </p>
                           <span
@@ -477,7 +477,7 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
                             {item.status === 'vencido' ? 'Vencido' : 'Pendiente'}
                           </span>
                         </div>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#6B7280] tabular-nums">
+                        <p className="mt-0.5 font-mono text-[10px] text-[#808080] tabular-nums">
                           {item.courseName}
                           {item.monthlyFeeCLP > 0 ? ` · ${formatExactCLP(item.monthlyFeeCLP)}` : ''}
                         </p>
@@ -489,13 +489,13 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
 
               {!hasAnything && (
                 <div className="py-6 text-center space-y-1.5">
-                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F5F7] text-[#8E929B]">
+                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F4F4] text-[#808080]">
                     <Bell className="h-4 w-4" aria-hidden="true" />
                   </div>
-                  <p className="text-xs font-semibold text-[#111214]">
+                  <p className="text-xs font-semibold text-[#0F0F0F]">
                     Todo al día
                   </p>
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-[#808080]">
                     Aquí llegarán en tiempo real tus solicitudes de amistad e invitaciones a colaborar.
                   </p>
                 </div>

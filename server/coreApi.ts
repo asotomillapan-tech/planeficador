@@ -174,6 +174,10 @@ const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_ATTEMPTS = 25;
 const ALLOWED_AVATAR_COLORS = new Set([
+  '#0F0F0F',
+  '#2E2E2E',
+  '#808080',
+  '#C7FF2E',
   '#111214',
   '#F26666',
   '#9884F4',
@@ -332,11 +336,11 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
     specialty: String(row.specialty || ''),
     bio: String(row.bio || ''),
     avatarInitials: String(row.avatar_initials || 'PE'),
-    avatarColor: String(row.avatar_color || '#111214'),
+    avatarColor: String(row.avatar_color || '#0F0F0F'),
     avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
     institutionSubtitle: String(row.institution_subtitle || ''),
     institutionLogoUrl: row.institution_logo_url ? String(row.institution_logo_url) : null,
-    institutionAccentColor: String(row.institution_accent_color || '#0057FF'),
+    institutionAccentColor: String(row.institution_accent_color || '#C7FF2E'),
     referralCode: row.referral_code ? String(row.referral_code) : undefined,
     emailVerified: row.email_verified === undefined ? true : Number(row.email_verified) === 1,
     systemRole: (row.system_role === 'admin' ? 'admin' : 'user') as SystemRole,
@@ -575,82 +579,141 @@ export async function ensureDatabaseReady(client: Client, env: ApiEnv): Promise<
         )`,
         `CREATE INDEX IF NOT EXISTS idx_payment_orders_user ON payment_orders(user_id, created_at DESC)`,
         `CREATE INDEX IF NOT EXISTS idx_payment_orders_ext_ref ON payment_orders(external_reference)`,
+        `CREATE TABLE IF NOT EXISTS mp_webhook_events (
+          event_key TEXT PRIMARY KEY,
+          topic TEXT NOT NULL,
+          resource_id TEXT NOT NULL,
+          processed_at TEXT NOT NULL
+        )`,
+        `CREATE TABLE IF NOT EXISTS payment_ledger (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          provider_event_id TEXT,
+          target_tier TEXT NOT NULL,
+          amount_clp INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          recorded_at TEXT NOT NULL
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_payment_ledger_recorded ON payment_ledger(recorded_at DESC)`,
       ],
       'write'
     );
 
-    // Safe idempotent migrations for existing Turso databases
-    const schemaMigrations = [
-      `ALTER TABLE users ADD COLUMN role_title TEXT NOT NULL DEFAULT ''`,
-      `ALTER TABLE users ADD COLUMN institution TEXT NOT NULL DEFAULT ''`,
-      `ALTER TABLE users ADD COLUMN city TEXT NOT NULL DEFAULT ''`,
-      `ALTER TABLE users ADD COLUMN specialty TEXT NOT NULL DEFAULT ''`,
-      `ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''`,
-      `ALTER TABLE users ADD COLUMN subscription_status TEXT NOT NULL DEFAULT 'none'`,
-      `ALTER TABLE users ADD COLUMN subscription_provider TEXT`,
-      `ALTER TABLE users ADD COLUMN subscription_preapproval_id TEXT`,
-      `ALTER TABLE users ADD COLUMN subscription_renews_at TEXT`,
-      `ALTER TABLE users ADD COLUMN subscription_auto_renew INTEGER NOT NULL DEFAULT 0`,
-      `ALTER TABLE payment_orders ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'recurring_monthly'`,
-      `ALTER TABLE payment_orders ADD COLUMN provider_preapproval_id TEXT`,
-      `ALTER TABLE payment_orders ADD COLUMN next_payment_date TEXT`,
-      `ALTER TABLE promo_codes ADD COLUMN duration_months INTEGER`,
-      `ALTER TABLE code_redemptions ADD COLUMN duration_months INTEGER`,
-      `ALTER TABLE users ADD COLUMN profile_completed INTEGER NOT NULL DEFAULT 1`,
-      `ALTER TABLE users ADD COLUMN profile_contexts_json TEXT NOT NULL DEFAULT '[]'`,
-      `ALTER TABLE users ADD COLUMN age INTEGER`,
-      `ALTER TABLE users ADD COLUMN work_context TEXT`,
-      `ALTER TABLE users ADD COLUMN client_volume TEXT`,
-      `ALTER TABLE users ADD COLUMN interests_json TEXT NOT NULL DEFAULT '[]'`,
-      `ALTER TABLE users ADD COLUMN personalized_offer TEXT`,
-      `ALTER TABLE feed_posts ADD COLUMN post_type TEXT NOT NULL DEFAULT 'plan'`,
-      `ALTER TABLE feed_posts ADD COLUMN topics_json TEXT NOT NULL DEFAULT '[]'`,
-      `ALTER TABLE feed_posts ADD COLUMN repost_of_id TEXT`,
-      `CREATE INDEX IF NOT EXISTS idx_payment_orders_preapproval ON payment_orders(provider_preapproval_id)`,
-      `CREATE INDEX IF NOT EXISTS idx_feed_posts_author ON feed_posts(author_id, created_at DESC)`,
-      `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost ON feed_posts(repost_of_id)`,
-      `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost_author ON feed_posts(repost_of_id, author_id)`,
-      `CREATE INDEX IF NOT EXISTS idx_lesson_plans_course ON lesson_plans(user_id, course_id)`,
-      `ALTER TABLE code_redemptions ADD COLUMN consumed_order_id TEXT`,
-      `CREATE TABLE IF NOT EXISTS mp_webhook_events (
-        event_key TEXT PRIMARY KEY,
-        topic TEXT NOT NULL,
-        resource_id TEXT NOT NULL,
-        processed_at TEXT NOT NULL
-      )`,
-      `CREATE TABLE IF NOT EXISTS payment_ledger (
-        id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL,
-        user_id TEXT NOT NULL,
-        provider TEXT NOT NULL,
-        provider_event_id TEXT,
-        target_tier TEXT NOT NULL,
-        amount_clp INTEGER NOT NULL,
-        status TEXT NOT NULL,
-        recorded_at TEXT NOT NULL
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_payment_ledger_recorded ON payment_ledger(recorded_at DESC)`,
+    // Create extension tables in 1 batch BEFORE checking columns across all tables
+    await ensurePlatformExtensionsSchema(client);
+
+    // Single HTTP roundtrip to inspect existing columns across all migrated tables
+    // (avoids exceeding Cloudflare Workers Free Tier's 50-subrequest cap on cold start)
+    const migratedTables = [
+      'users',
+      'payment_orders',
+      'promo_codes',
+      'code_redemptions',
+      'feed_posts',
+      'progress_share_links',
+      'collab_messages',
+    ] as const;
+
+    const existingColsByTable = new Map<string, Set<string>>();
+    const pragmaResults = await client.batch(
+      migratedTables.map((tbl) => `SELECT name FROM pragma_table_info('${tbl}')`),
+      'read'
+    );
+    migratedTables.forEach((tbl, idx) => {
+      const cols = new Set<string>();
+      const rows = pragmaResults[idx]?.rows || [];
+      for (const row of rows) {
+        const name = String((row as Record<string, unknown>).name || '').toLowerCase();
+        if (name) cols.add(name);
+      }
+      existingColsByTable.set(tbl, cols);
+    });
+
+    const columnMigrations: Array<{ table: (typeof migratedTables)[number]; column: string; sql: string }> = [
+      { table: 'users', column: 'role_title', sql: `ALTER TABLE users ADD COLUMN role_title TEXT NOT NULL DEFAULT ''` },
+      { table: 'users', column: 'institution', sql: `ALTER TABLE users ADD COLUMN institution TEXT NOT NULL DEFAULT ''` },
+      { table: 'users', column: 'city', sql: `ALTER TABLE users ADD COLUMN city TEXT NOT NULL DEFAULT ''` },
+      { table: 'users', column: 'specialty', sql: `ALTER TABLE users ADD COLUMN specialty TEXT NOT NULL DEFAULT ''` },
+      { table: 'users', column: 'bio', sql: `ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''` },
+      { table: 'users', column: 'subscription_status', sql: `ALTER TABLE users ADD COLUMN subscription_status TEXT NOT NULL DEFAULT 'none'` },
+      { table: 'users', column: 'subscription_provider', sql: `ALTER TABLE users ADD COLUMN subscription_provider TEXT` },
+      { table: 'users', column: 'subscription_preapproval_id', sql: `ALTER TABLE users ADD COLUMN subscription_preapproval_id TEXT` },
+      { table: 'users', column: 'subscription_renews_at', sql: `ALTER TABLE users ADD COLUMN subscription_renews_at TEXT` },
+      { table: 'users', column: 'subscription_auto_renew', sql: `ALTER TABLE users ADD COLUMN subscription_auto_renew INTEGER NOT NULL DEFAULT 0` },
+      { table: 'users', column: 'profile_completed', sql: `ALTER TABLE users ADD COLUMN profile_completed INTEGER NOT NULL DEFAULT 1` },
+      { table: 'users', column: 'profile_contexts_json', sql: `ALTER TABLE users ADD COLUMN profile_contexts_json TEXT NOT NULL DEFAULT '[]'` },
+      { table: 'users', column: 'age', sql: `ALTER TABLE users ADD COLUMN age INTEGER` },
+      { table: 'users', column: 'work_context', sql: `ALTER TABLE users ADD COLUMN work_context TEXT` },
+      { table: 'users', column: 'client_volume', sql: `ALTER TABLE users ADD COLUMN client_volume TEXT` },
+      { table: 'users', column: 'interests_json', sql: `ALTER TABLE users ADD COLUMN interests_json TEXT NOT NULL DEFAULT '[]'` },
+      { table: 'users', column: 'personalized_offer', sql: `ALTER TABLE users ADD COLUMN personalized_offer TEXT` },
+      { table: 'users', column: 'avatar_url', sql: `ALTER TABLE users ADD COLUMN avatar_url TEXT` },
+      { table: 'users', column: 'institution_subtitle', sql: `ALTER TABLE users ADD COLUMN institution_subtitle TEXT NOT NULL DEFAULT ''` },
+      { table: 'users', column: 'institution_logo_url', sql: `ALTER TABLE users ADD COLUMN institution_logo_url TEXT` },
+      { table: 'users', column: 'institution_accent_color', sql: `ALTER TABLE users ADD COLUMN institution_accent_color TEXT NOT NULL DEFAULT '#C7FF2E'` },
+      { table: 'users', column: 'referral_code', sql: `ALTER TABLE users ADD COLUMN referral_code TEXT` },
+      { table: 'users', column: 'referred_by_user_id', sql: `ALTER TABLE users ADD COLUMN referred_by_user_id TEXT` },
+      { table: 'users', column: 'email_verified', sql: `ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1` },
+      { table: 'payment_orders', column: 'billing_mode', sql: `ALTER TABLE payment_orders ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'recurring_monthly'` },
+      { table: 'payment_orders', column: 'provider_preapproval_id', sql: `ALTER TABLE payment_orders ADD COLUMN provider_preapproval_id TEXT` },
+      { table: 'payment_orders', column: 'next_payment_date', sql: `ALTER TABLE payment_orders ADD COLUMN next_payment_date TEXT` },
+      { table: 'promo_codes', column: 'duration_months', sql: `ALTER TABLE promo_codes ADD COLUMN duration_months INTEGER` },
+      { table: 'code_redemptions', column: 'duration_months', sql: `ALTER TABLE code_redemptions ADD COLUMN duration_months INTEGER` },
+      { table: 'code_redemptions', column: 'consumed_order_id', sql: `ALTER TABLE code_redemptions ADD COLUMN consumed_order_id TEXT` },
+      { table: 'feed_posts', column: 'post_type', sql: `ALTER TABLE feed_posts ADD COLUMN post_type TEXT NOT NULL DEFAULT 'plan'` },
+      { table: 'feed_posts', column: 'topics_json', sql: `ALTER TABLE feed_posts ADD COLUMN topics_json TEXT NOT NULL DEFAULT '[]'` },
+      { table: 'feed_posts', column: 'repost_of_id', sql: `ALTER TABLE feed_posts ADD COLUMN repost_of_id TEXT` },
+      { table: 'progress_share_links', column: 'pin_hash', sql: `ALTER TABLE progress_share_links ADD COLUMN pin_hash TEXT` },
+      { table: 'collab_messages', column: 'reply_to_id', sql: `ALTER TABLE collab_messages ADD COLUMN reply_to_id TEXT` },
+      { table: 'collab_messages', column: 'reply_to_author', sql: `ALTER TABLE collab_messages ADD COLUMN reply_to_author TEXT` },
+      { table: 'collab_messages', column: 'reply_to_snippet', sql: `ALTER TABLE collab_messages ADD COLUMN reply_to_snippet TEXT` },
+      { table: 'collab_messages', column: 'is_pinned', sql: `ALTER TABLE collab_messages ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0` },
+      { table: 'collab_messages', column: 'reactions_json', sql: `ALTER TABLE collab_messages ADD COLUMN reactions_json TEXT NOT NULL DEFAULT '{}'` },
     ];
-    for (const stmt of schemaMigrations) {
+
+    const missingAlterStatements = columnMigrations
+      .filter((m) => !(existingColsByTable.get(m.table)?.has(m.column.toLowerCase())))
+      .map((m) => m.sql);
+
+    if (missingAlterStatements.length > 0) {
       try {
-        await client.execute(stmt);
+        await client.batch(missingAlterStatements, 'write');
       } catch {
-        // Column or index already exists
+        // Fallback if another Worker isolate concurrently added one of the columns
+        for (const stmt of missingAlterStatements) {
+          try {
+            await client.execute(stmt);
+          } catch {
+            // Column already exists
+          }
+        }
       }
     }
 
-    await ensurePlatformExtensionsSchema(client);
-
-    const postExtensionMigrations = [
-      `CREATE INDEX IF NOT EXISTS idx_collab_rooms_owner_updated ON collab_rooms(owner_id, updated_at DESC)`,
-      `CREATE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
-      `ALTER TABLE progress_share_links ADD COLUMN pin_hash TEXT`,
-    ];
-    for (const stmt of postExtensionMigrations) {
+    // Create all post-column indexes in 1 single batch
+    try {
+      await client.batch(
+        [
+          `CREATE INDEX IF NOT EXISTS idx_payment_orders_preapproval ON payment_orders(provider_preapproval_id)`,
+          `CREATE INDEX IF NOT EXISTS idx_feed_posts_author ON feed_posts(author_id, created_at DESC)`,
+          `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost ON feed_posts(repost_of_id)`,
+          `CREATE INDEX IF NOT EXISTS idx_feed_posts_repost_author ON feed_posts(repost_of_id, author_id)`,
+          `CREATE INDEX IF NOT EXISTS idx_lesson_plans_course ON lesson_plans(user_id, course_id)`,
+          `CREATE INDEX IF NOT EXISTS idx_collab_rooms_owner_updated ON collab_rooms(owner_id, updated_at DESC)`,
+          `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
+        ],
+        'write'
+      );
+    } catch {
+      // Non-blocking if unique referral index encounters legacy duplicates
       try {
-        await client.execute(stmt);
+        await client.execute(
+          `CREATE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`
+        );
       } catch {
-        // Column or index already exists
+        // Ignore
       }
     }
 
@@ -1836,7 +1899,7 @@ async function loadFeedPostsHydrated(
       authorName: String(c.author_name),
       authorHandle: String(c.author_handle),
       authorInitials: String(c.author_initials || 'PE'),
-      authorColor: String(c.author_color || '#111214'),
+      authorColor: String(c.author_color || '#0F0F0F'),
       authorAvatarUrl: c.author_avatar_url ? String(c.author_avatar_url) : null,
       text: String(c.text),
       createdAt: formatRelativeTimeEs(String(c.created_at)),
@@ -1858,7 +1921,7 @@ async function loadFeedPostsHydrated(
       authorRole: String(o.author_role_title || defaultRoleTitleForMode(originRoleMode)),
       authorInstitution: String(o.author_institution || 'PlanEFIcador'),
       authorInitials: String(o.author_initials || 'PE'),
-      authorColor: String(o.author_color || '#111214'),
+      authorColor: String(o.author_color || '#0F0F0F'),
       authorAvatarUrl: o.author_avatar_url ? String(o.author_avatar_url) : null,
       createdAt: formatRelativeTimeEs(String(o.created_at)),
       commentary: String(o.commentary || ''),
@@ -1903,7 +1966,7 @@ async function loadFeedPostsHydrated(
       authorRole: String(p.author_role_title || defaultRoleTitleForMode(roleMode)),
       authorInstitution: String(p.author_institution || 'PlanEFIcador'),
       authorInitials: String(p.author_initials || 'PE'),
-      authorColor: String(p.author_color || '#111214'),
+      authorColor: String(p.author_color || '#0F0F0F'),
       authorAvatarUrl: p.author_avatar_url ? String(p.author_avatar_url) : null,
       authorFollowersCount: Number(p.author_followers_count || 0),
       authorIsFollowing: viewerUserId ? Number(p.author_is_following || 0) > 0 : false,
@@ -2009,7 +2072,7 @@ function mapFriendConnectionRow(
     city: String(row.city || ''),
     specialty: String(row.specialty || ''),
     avatarInitials: String(row.avatar_initials || 'PE'),
-    avatarColor: String(row.avatar_color || '#111214'),
+    avatarColor: String(row.avatar_color || '#0F0F0F'),
     avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
     status,
     publicPlansCount: Number(row.public_plans_count || 0),
@@ -2417,7 +2480,7 @@ export async function handleApiRequest(
           specialty: String(u.specialty || ''),
           bio: String(u.bio || ''),
           avatarInitials: String(u.avatar_initials || 'PE'),
-          avatarColor: String(u.avatar_color || '#111214'),
+          avatarColor: String(u.avatar_color || '#0F0F0F'),
           avatarUrl: u.avatar_url ? String(u.avatar_url) : null,
           createdAt: String(u.created_at),
         },
@@ -2433,7 +2496,7 @@ export async function handleApiRequest(
           handle: String(f.handle),
           institution: String(f.institution || ''),
           avatarInitials: String(f.avatar_initials || 'PE'),
-          avatarColor: String(f.avatar_color || '#111214'),
+          avatarColor: String(f.avatar_color || '#0F0F0F'),
           avatarUrl: f.avatar_url ? String(f.avatar_url) : null,
         })),
       };
@@ -3358,8 +3421,8 @@ export async function handleApiRequest(
       const bio = String(body.bio ?? user.bio).trim().slice(0, 320);
       const rawColor = String(body.avatarColor ?? user.avatarColor);
       const avatarColor = ALLOWED_AVATAR_COLORS.has(rawColor) ? rawColor : user.avatarColor;
-      const rawAccent = String(body.institutionAccentColor ?? user.institutionAccentColor ?? '#0057FF').trim();
-      const institutionAccentColor = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#0057FF';
+      const rawAccent = String(body.institutionAccentColor ?? user.institutionAccentColor ?? '#C7FF2E').trim();
+      const institutionAccentColor = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#C7FF2E';
 
       let avatarUrl: string | null = user.avatarUrl ?? null;
       if (body.avatarUrl !== undefined) {
@@ -5056,7 +5119,7 @@ export async function handleApiRequest(
             city: String(row.city || ''),
             specialty: String(row.specialty || ''),
             avatarInitials: String(row.avatar_initials || 'PE'),
-            avatarColor: String(row.avatar_color || '#111214'),
+            avatarColor: String(row.avatar_color || '#0F0F0F'),
             avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
             publicPlansCount: Number(row.public_plans_count || 0),
             followersCount: Number(row.followers_count || 0),
@@ -5384,7 +5447,7 @@ export async function handleApiRequest(
           city: String(row.city || ''),
           specialty: String(row.specialty || ''),
           avatarInitials: String(row.avatar_initials || 'PE'),
-          avatarColor: String(row.avatar_color || '#111214'),
+          avatarColor: String(row.avatar_color || '#0F0F0F'),
           avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
           publicPlansCount: Number(row.public_plans_count || 0),
           followersCount: Number(row.followers_count || 0),
@@ -5983,7 +6046,7 @@ export async function handleApiRequest(
         authorRole: String(rootRow.author_role_title || defaultRoleTitleForMode(originRoleMode)),
         authorInstitution: String(rootRow.author_institution || 'PlanEFIcador'),
         authorInitials: String(rootRow.author_initials || 'PE'),
-        authorColor: String(rootRow.author_color || '#111214'),
+        authorColor: String(rootRow.author_color || '#0F0F0F'),
         authorAvatarUrl: rootRow.author_avatar_url ? String(rootRow.author_avatar_url) : null,
         createdAt: formatRelativeTimeEs(String(rootRow.created_at)),
         commentary: String(rootRow.commentary || ''),

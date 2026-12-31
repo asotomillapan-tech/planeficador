@@ -253,7 +253,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         tagClass:
           ev.type === 'examen'
             ? 'bg-[#FCEEEC] text-[#B84A47]'
-            : 'bg-[#E5F6FE] text-[#0E5B7D]',
+            : 'bg-[#F4F4F4] text-[#2E2E2E]',
         secondTag: ev.planId ? 'Con planif.' : undefined,
         accentBar: ev.type === 'examen' ? 'bg-[#F26666]' : theme.accentBar,
         isPast: isToday && ev.startTime < currentTimeStr,
@@ -394,10 +394,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <section aria-label="Accesos rápidos editables" data-testid="quick-access-section">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="font-display text-sm sm:text-base font-semibold text-[#111214] truncate">
+          <h2 className="font-display text-sm sm:text-base font-semibold text-[#0F0F0F] truncate">
             Accesos rápidos
           </h2>
-          <span className="hidden sm:inline text-xs text-[#8E929B]">
+          <span className="hidden sm:inline text-xs text-[#808080]">
             Personalizables
           </span>
         </div>
@@ -406,7 +406,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             type="button"
             data-testid="edit-quick-access-btn"
             onClick={onOpenQuickAccessEditor}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] transition-colors shrink-0"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3 py-1.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] transition-colors shrink-0"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Editar</span>
@@ -481,20 +481,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <section
         aria-label="Continuar última planificación"
         data-testid="home-continue-last-plan"
-        className="flex flex-col gap-3 rounded-[24px] border border-[#ECEEF2] bg-white p-4 sm:flex-row sm:items-center sm:justify-between shadow-[0_2px_10px_rgba(17,18,20,0.03)]"
+        className="flex flex-col gap-3 rounded-[24px] border border-[#E5E5E5] bg-white p-4 sm:flex-row sm:items-center sm:justify-between shadow-[0_2px_10px_rgba(17,18,20,0.03)]"
       >
         <div className="flex items-start gap-3 min-w-0">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F4F5F7] text-[#111214]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F4F4F4] text-[#0F0F0F]">
             <FilePenLine className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#808080]">
               Continuar donde quedaste
             </p>
-            <p className="mt-0.5 font-display text-sm sm:text-[15px] font-bold text-[#111214] truncate">
+            <p className="mt-0.5 font-display text-sm sm:text-[15px] font-bold text-[#0F0F0F] truncate">
               {lastPlan.title || 'Planificación sin título'}
             </p>
-            <p className="mt-0.5 text-xs text-[#6B7280] truncate tabular-nums">
+            <p className="mt-0.5 text-xs text-[#808080] truncate tabular-nums">
               {courseName || lastPlan.level}
               {lastPlan.oaCodes.length > 0 ? ` · ${lastPlan.oaCodes.slice(0, 2).join(', ')}` : ''}
               {' · '}
@@ -507,7 +507,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => onLaunchLiveCourtMode(lastPlan)}
-              className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#0057FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-95 transition-all whitespace-nowrap"
+              className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#C7FF2E] px-3.5 py-2 text-xs font-bold text-[#0F0F0F] hover:brightness-95 transition-all whitespace-nowrap"
             >
               <Timer className="h-3.5 w-3.5" aria-hidden="true" />
               <span>En Cancha</span>
@@ -516,7 +516,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenPlan(lastPlan.id)}
-            className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] transition-colors whitespace-nowrap"
           >
             <span>Seguir editando</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -531,15 +531,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="space-y-5 sm:space-y-6" data-testid="free-tier-home">
         {/* Clean Base Gratis Focus Banner (Upgrade card moves below plans on mobile for immediate utility) */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="rounded-[26px] sm:rounded-[30px] bg-[#0057FF] p-5 sm:p-7 text-white lg:col-span-7 flex flex-col justify-between">
+          <div className="rounded-[26px] sm:rounded-[30px] bg-[#C7FF2E] p-5 sm:p-7 text-[#0F0F0F] lg:col-span-7 flex flex-col justify-between">
             <div className="space-y-1.5 sm:space-y-2">
-              <p className="font-mono text-[11px] sm:text-xs font-semibold text-[#111214]/70">
+              <p className="font-mono text-[11px] sm:text-xs font-semibold text-[#0F0F0F]/70">
                 Cuenta Base Gratis · {roleMode === 'estudiante' ? 'Estudiante' : 'Profesor'}
               </p>
               <h2 className="font-display text-xl sm:text-3xl font-bold tracking-tight">
                 Tu espacio para planificar y compartir
               </h2>
-              <p className="hidden sm:block text-sm text-[#111214]/80 max-w-lg">
+              <p className="hidden sm:block text-sm text-[#0F0F0F]/80 max-w-lg">
                 Crea planificaciones guardadas en la nube con PDF horizontal MINEDUC y explora clases reales en el Feed público.
               </p>
             </div>
@@ -547,7 +547,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onStartNewPlan()}
-                className="inline-flex min-h-[44px] flex-1 sm:flex-none justify-center items-center gap-2 rounded-full bg-[#111214] px-4 sm:px-5 py-2 text-xs font-bold text-white hover:bg-[#26282E]"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-none justify-center items-center gap-2 rounded-full bg-[#0F0F0F] px-4 sm:px-5 py-2 text-xs font-bold text-white hover:bg-[#2E2E2E]"
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                 Nueva clase
@@ -555,7 +555,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('feed')}
-                className="inline-flex min-h-[44px] flex-1 sm:flex-none justify-center items-center gap-2 rounded-full bg-white px-4 sm:px-5 py-2 text-xs font-bold text-[#111214] hover:bg-[#F4F5F7]"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-none justify-center items-center gap-2 rounded-full bg-white px-4 sm:px-5 py-2 text-xs font-bold text-[#0F0F0F] hover:bg-[#F4F4F4]"
               >
                 Explorar Feed
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -563,9 +563,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="hidden lg:flex rounded-[30px] bg-[#111214] p-6 sm:p-7 text-white lg:col-span-5 flex-col justify-between">
+          <div className="hidden lg:flex rounded-[30px] bg-[#0F0F0F] p-6 sm:p-7 text-white lg:col-span-5 flex-col justify-between">
             <div className="space-y-2">
-              <p className="font-mono text-[11px] font-semibold text-[#38BDF8]">
+              <p className="font-mono text-[11px] font-semibold text-[#C7FF2E]">
                 BETA CERRADA · Plus $2.990 · Entrenador $3.490 · Pro $5.490/mes · Pack 3 meses especial
               </p>
               <h3 className="font-display text-xl font-bold">
@@ -579,7 +579,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="inline-flex min-h-[40px] items-center rounded-full bg-[#0057FF] px-5 py-2 text-xs font-bold text-white hover:bg-[#0046D1]"
+                className="inline-flex min-h-[40px] items-center rounded-full bg-[#C7FF2E] px-5 py-2 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D]"
               >
                 Ver planes mensuales
               </button>
@@ -596,24 +596,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Recent Saved Plans */}
         <section aria-label="Tus planificaciones guardadas">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-display text-base sm:text-lg font-semibold text-[#111214]">
+            <h2 className="font-display text-base sm:text-lg font-semibold text-[#0F0F0F]">
               Planificaciones guardadas ({plans.length})
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('plans')}
-              className="min-h-[36px] inline-flex items-center text-xs font-medium text-[#6B7280] hover:text-[#111214]"
+              className="min-h-[36px] inline-flex items-center text-xs font-medium text-[#808080] hover:text-[#0F0F0F]"
             >
               Ver biblioteca
             </button>
           </div>
           {recentPlans.length === 0 ? (
-            <div className="rounded-[24px] border border-dashed border-[#DCDFE6] bg-[#F9FAFB] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="rounded-[24px] border border-dashed border-[#DCDFE6] bg-[#FAFAFA] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="space-y-1">
-                <p className="font-display text-sm font-bold text-[#111214]">
+                <p className="font-display text-sm font-bold text-[#0F0F0F]">
                   Aún no tienes planificaciones guardadas
                 </p>
-                <p className="text-xs text-[#6B7280]">
+                <p className="text-xs text-[#808080]">
                   Empieza con una plantilla MINEDUC o explora el Buscador de OA para precargar los objetivos del nivel.
                 </p>
               </div>
@@ -621,7 +621,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onStartNewPlan()}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
                 >
                   <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Crear primera clase</span>
@@ -629,7 +629,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('curriculum')}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white border border-[#E5E5E5] px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
                 >
                   <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Explorar OA</span>
@@ -643,17 +643,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   key={plan.id}
                   type="button"
                   onClick={() => onOpenPlan(plan.id)}
-                  className="flex min-h-[104px] sm:min-h-[136px] flex-col justify-between rounded-[22px] border border-[#ECEEF2] bg-white p-4 text-left hover:border-[#111214]/30 transition-colors"
+                  className="flex min-h-[104px] sm:min-h-[136px] flex-col justify-between rounded-[22px] border border-[#E5E5E5] bg-white p-4 text-left hover:border-[#0F0F0F]/30 transition-colors"
                 >
                   <div>
-                    <p className="text-[11px] text-[#6B7280]">{plan.level}</p>
-                    <p className="mt-1 font-display text-sm font-semibold text-[#111214] line-clamp-2">
+                    <p className="text-[11px] text-[#808080]">{plan.level}</p>
+                    <p className="mt-1 font-display text-sm font-semibold text-[#0F0F0F] line-clamp-2">
                       {plan.title || 'Planificación sin título'}
                     </p>
                   </div>
-                  <div className="mt-2.5 flex items-center justify-between border-t border-[#F3F4F6] pt-2 text-[11px] text-[#6B7280]">
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#F4F4F4] pt-2 text-[11px] text-[#808080]">
                     <span className="font-mono truncate">{plan.oaCodes.join(', ') || 'Sin OA'}</span>
-                    <span className="font-mono font-semibold text-[#111214]">{plan.durationMinutes}m</span>
+                    <span className="font-mono font-semibold text-[#0F0F0F]">{plan.durationMinutes}m</span>
                   </div>
                 </button>
               ))}
@@ -662,9 +662,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
 
         {/* Compact Mobile Upgrade Banner at bottom so actions stay above the fold */}
-        <section className="lg:hidden rounded-[24px] bg-[#111214] p-4 text-white flex items-center justify-between gap-3">
+        <section className="lg:hidden rounded-[24px] bg-[#0F0F0F] p-4 text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-mono text-[10px] font-semibold text-[#38BDF8]">
+            <p className="font-mono text-[10px] font-semibold text-[#C7FF2E]">
               BETA · Plus $2.990 · Entrenador $3.490 · Pro $5.490 · Pack 3m
             </p>
             <p className="mt-0.5 font-display text-sm font-bold truncate">
@@ -674,7 +674,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             onClick={onOpenPricing}
-            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-[#0057FF] px-4 py-1.5 text-xs font-bold text-white"
+            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-[#C7FF2E] px-4 py-1.5 text-xs font-bold text-[#0F0F0F]"
           >
             Ver planes
           </button>
@@ -695,7 +695,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div
           role="tablist"
           aria-label="Secciones del inicio"
-          className="grid grid-cols-3 gap-1 rounded-full bg-[#F1F2F6] p-1"
+          className="grid grid-cols-3 gap-1 rounded-full bg-[#F4F4F4] p-1"
         >
           <button
             type="button"
@@ -704,8 +704,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => setMobileSection('hoy')}
             className={`min-h-[40px] rounded-full px-2 text-xs font-semibold transition-colors ${
               mobileSection === 'hoy'
-                ? 'bg-[#111214] text-white shadow-sm'
-                : 'text-[#6B7280] hover:text-[#111214]'
+                ? 'bg-[#0F0F0F] text-white shadow-sm'
+                : 'text-[#808080] hover:text-[#0F0F0F]'
             }`}
           >
             Hoy ({timelineItems.length})
@@ -717,8 +717,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => setMobileSection('cursos')}
             className={`min-h-[40px] rounded-full px-2 text-xs font-semibold transition-colors ${
               mobileSection === 'cursos'
-                ? 'bg-[#111214] text-white shadow-sm'
-                : 'text-[#6B7280] hover:text-[#111214]'
+                ? 'bg-[#0F0F0F] text-white shadow-sm'
+                : 'text-[#808080] hover:text-[#0F0F0F]'
             }`}
           >
             {isCoachMode ? 'Planteles' : 'Cursos'}
@@ -730,8 +730,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => setMobileSection('recientes')}
             className={`min-h-[40px] rounded-full px-2 text-xs font-semibold transition-colors ${
               mobileSection === 'recientes'
-                ? 'bg-[#111214] text-white shadow-sm'
-                : 'text-[#6B7280] hover:text-[#111214]'
+                ? 'bg-[#0F0F0F] text-white shadow-sm'
+                : 'text-[#808080] hover:text-[#0F0F0F]'
             }`}
           >
             Recientes ({plans.length})
@@ -748,10 +748,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h2 className="font-display text-sm font-semibold text-[#111214]">
+              <h2 className="font-display text-sm font-semibold text-[#0F0F0F]">
                 {isCoachMode ? 'Agenda de entrenamientos' : 'Agenda diaria'}
               </h2>
-              <span className="text-xs text-[#8E929B]">
+              <span className="text-xs text-[#808080]">
                 {isCoachMode ? 'Modo Entrenador' : useCalendarDates ? 'Horarios y eventos' : 'Modo flexible'}
               </span>
             </div>
@@ -759,7 +759,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowQuickEvent((prev) => !prev)}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#F4F5F7] px-3 py-1 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] transition-colors"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#F4F4F4] px-3 py-1 text-xs font-medium text-[#0F0F0F] hover:bg-[#E5E5E5] transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Agregar
@@ -767,7 +767,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('calendar')}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-[#6B7280] hover:text-[#111214] transition-colors"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-[#808080] hover:text-[#0F0F0F] transition-colors"
               >
                 Calendario
                 <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -779,10 +779,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {showQuickEvent && (
             <form
               onSubmit={handleCreateQuickEvent}
-              className="mb-4 space-y-3 rounded-3xl border border-[#ECEEF2] bg-[#F6F7F9] p-4"
+              className="mb-4 space-y-3 rounded-3xl border border-[#E5E5E5] bg-[#F4F4F4] p-4"
             >
               <div>
-                <label htmlFor="quick-ev-title" className="block text-xs font-medium text-[#4B5563]">
+                <label htmlFor="quick-ev-title" className="block text-xs font-medium text-[#525252]">
                   Evento, clase o evaluación
                 </label>
                 <input
@@ -791,12 +791,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   value={evTitle}
                   onChange={(e) => setEvTitle(e.target.value)}
                   placeholder="Ej. Test de Navette 5°A"
-                  className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+                  className="mt-1 w-full rounded-2xl border border-[#E5E5E5] bg-white px-3.5 py-2 text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label htmlFor="quick-ev-date" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="quick-ev-date" className="block text-xs font-medium text-[#525252]">
                     Fecha
                   </label>
                   <input
@@ -804,11 +804,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     type="date"
                     value={evDate}
                     onChange={(e) => setEvDate(e.target.value)}
-                    className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-xs text-[#111214]"
+                    className="mt-1 w-full rounded-2xl border border-[#E5E5E5] bg-white px-3 py-2 font-mono text-xs text-[#0F0F0F]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="quick-ev-time" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="quick-ev-time" className="block text-xs font-medium text-[#525252]">
                     Hora
                   </label>
                   <input
@@ -816,20 +816,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     type="time"
                     value={evTime}
                     onChange={(e) => setEvTime(e.target.value)}
-                    className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-xs text-[#111214]"
+                    className="mt-1 w-full rounded-2xl border border-[#E5E5E5] bg-white px-3 py-2 font-mono text-xs text-[#0F0F0F]"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label htmlFor="quick-ev-type" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="quick-ev-type" className="block text-xs font-medium text-[#525252]">
                     Tipo
                   </label>
                   <select
                     id="quick-ev-type"
                     value={evType}
                     onChange={(e) => setEvType(e.target.value as CalendarEventType)}
-                    className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111214]"
+                    className="mt-1 w-full rounded-2xl border border-[#E5E5E5] bg-white px-3 py-2 text-xs text-[#0F0F0F]"
                   >
                     <option value="examen">Evaluación / Examen</option>
                     <option value="clase">Clase</option>
@@ -838,14 +838,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="quick-ev-course" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="quick-ev-course" className="block text-xs font-medium text-[#525252]">
                     Curso
                   </label>
                   <select
                     id="quick-ev-course"
                     value={evCourseId}
                     onChange={(e) => setEvCourseId(e.target.value)}
-                    className="mt-1 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111214]"
+                    className="mt-1 w-full rounded-2xl border border-[#E5E5E5] bg-white px-3 py-2 text-xs text-[#0F0F0F]"
                   >
                     <option value="">Sin curso</option>
                     {courses.map((c) => (
@@ -861,13 +861,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowQuickEvent(false)}
-                  className="rounded-full px-3.5 py-1.5 text-xs font-medium text-[#6B7280] hover:bg-black/5"
+                  className="rounded-full px-3.5 py-1.5 text-xs font-medium text-[#808080] hover:bg-black/5"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#26282E]"
+                  className="rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
                 >
                   Guardar
                 </button>
@@ -882,19 +882,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {/* Jet-black current time indicator line (Image 1) */}
                 {idx === dividerIndex && (
                   <div className="flex items-center gap-2.5 py-1">
-                    <span className="w-11 text-right font-mono text-[11px] font-bold text-[#111214] tabular-nums shrink-0">
+                    <span className="w-11 text-right font-mono text-[11px] font-bold text-[#0F0F0F] tabular-nums shrink-0">
                       {currentTimeStr}
                     </span>
                     <div className="relative flex flex-1 items-center">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#111214] shrink-0" />
-                      <div className="h-[1.5px] flex-1 bg-[#111214]" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#0F0F0F] shrink-0" />
+                      <div className="h-[1.5px] flex-1 bg-[#0F0F0F]" />
                     </div>
                   </div>
                 )}
 
                 <div className="flex items-stretch gap-3">
                   {/* Left Hour Tick */}
-                  <div className="w-11 pt-2.5 text-right font-mono text-[11px] text-[#9CA3AF] tabular-nums shrink-0">
+                  <div className="w-11 pt-2.5 text-right font-mono text-[11px] text-[#808080] tabular-nums shrink-0">
                     {item.startTime}
                   </div>
 
@@ -905,7 +905,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     className={`group relative flex flex-1 items-stretch overflow-hidden rounded-2xl p-3.5 text-left transition-all ${
                       item.isPast
                         ? 'bg-[#F8F9FA] opacity-65 hover:opacity-95'
-                        : 'bg-[#F6F7F9] hover:bg-[#EFEFF3]'
+                        : 'bg-[#F4F4F4] hover:bg-[#F4F4F4]'
                     }`}
                   >
                     {/* Inner slender rounded vertical color bar matching Images 1–3 */}
@@ -914,17 +914,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-[11px] text-[#8E929B] tabular-nums">
+                      <p className="font-mono text-[11px] text-[#808080] tabular-nums">
                         {item.startTime}
                         {item.endTime !== item.startTime ? ` – ${item.endTime}` : ''}
                       </p>
-                      <p className="mt-0.5 font-display text-[15px] font-semibold text-[#111214] truncate">
+                      <p className="mt-0.5 font-display text-[15px] font-semibold text-[#0F0F0F] truncate">
                         {item.title}
                       </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#6B7280]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#808080]">
                         <span className="truncate">{item.subtitle}</span>
                         {item.room && (
-                          <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-[#4B5563]">
+                          <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-[#525252]">
                             {item.room}
                           </span>
                         )}
@@ -936,14 +936,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {item.tagLabel && (
                         <span
                           className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${
-                            item.tagClass ?? 'bg-[#E5F6FE] text-[#0E5B7D]'
+                            item.tagClass ?? 'bg-[#F4F4F4] text-[#2E2E2E]'
                           }`}
                         >
                           {item.tagLabel}
                         </span>
                       )}
                       {item.secondTag && (
-                        <span className="rounded-lg bg-[#D7F5E3] px-2 py-0.5 text-[10px] font-semibold text-[#14532D]">
+                        <span className="rounded-lg bg-[#F2FFCC] px-2 py-0.5 text-[10px] font-semibold text-[#3B5200]">
                           {item.secondTag}
                         </span>
                       )}
@@ -955,18 +955,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Diagonal-hatched Reminder / Prep Slot Card (Hidden on small mobile since Quick Access is at top) */}
             <div className="hidden sm:flex items-stretch gap-3 pt-1">
-              <div className="w-11 pt-2.5 text-right font-mono text-[11px] text-[#9CA3AF] tabular-nums shrink-0">
+              <div className="w-11 pt-2.5 text-right font-mono text-[11px] text-[#808080] tabular-nums shrink-0">
                 17:00
               </div>
               <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-12">
                 <button
                   type="button"
                   onClick={() => onStartNewPlan()}
-                  className="flex flex-col justify-between rounded-2xl bg-[#E8F3FF] p-3.5 text-left hover:bg-[#DCEBFF] transition-colors sm:col-span-7"
+                  className="flex flex-col justify-between rounded-2xl bg-[#F2FFCC] p-3.5 text-left hover:bg-[#DCEBFF] transition-colors sm:col-span-7"
                 >
                   <div>
-                    <p className="font-mono text-[11px] text-[#4B6B8F]">Espacio docente</p>
-                    <p className="mt-0.5 font-display text-sm font-semibold text-[#111214]">
+                    <p className="font-mono text-[11px] text-[#525252]">Espacio docente</p>
+                    <p className="mt-0.5 font-display text-sm font-semibold text-[#0F0F0F]">
                       Preparar próxima clase
                     </p>
                   </div>
@@ -974,7 +974,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <span className="rounded-md bg-white/80 px-2 py-0.5 text-[10px] font-medium text-[#1E3A5F]">
                       Editor + Asistente IA
                     </span>
-                    <span className="rounded-lg bg-[#111214] px-2.5 py-1 text-[10px] font-semibold text-white">
+                    <span className="rounded-lg bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-semibold text-white">
                       Abrir
                     </span>
                   </div>
@@ -983,15 +983,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('curriculum')}
-                  className="bg-hatch-subtle flex flex-col justify-between rounded-2xl border border-[#ECEEF2] p-3.5 text-left hover:border-[#D1D5DB] transition-colors sm:col-span-5"
+                  className="bg-hatch-subtle flex flex-col justify-between rounded-2xl border border-[#E5E5E5] p-3.5 text-left hover:border-[#D4D4D4] transition-colors sm:col-span-5"
                 >
                   <div>
-                    <p className="font-mono text-[10px] text-[#6B7280]">MINEDUC</p>
-                    <p className="mt-0.5 font-display text-sm font-semibold text-[#111214] leading-snug">
+                    <p className="font-mono text-[10px] text-[#808080]">MINEDUC</p>
+                    <p className="mt-0.5 font-display text-sm font-semibold text-[#0F0F0F] leading-snug">
                       Bases y PDFs
                     </p>
                   </div>
-                  <span className="mt-2 inline-flex w-fit rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-[#4B5563]">
+                  <span className="mt-2 inline-flex w-fit rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-[#525252]">
                     {CURRICULUM_OAS.length} OA
                   </span>
                 </button>
@@ -1093,13 +1093,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 whileHover={{ y: -3, scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => onNavigate('plans')}
-                className="group relative flex min-h-[138px] sm:min-h-[148px] flex-col items-center justify-center rounded-[26px] bg-[#EFF1F4] p-4 text-center transition-colors hover:bg-[#E7E9EE] shadow-[0_7px_0_-3px_#E2E5EA,0_13px_0_-6px_#D7DBE2]"
+                className="group relative flex min-h-[138px] sm:min-h-[148px] flex-col items-center justify-center rounded-[26px] bg-[#EFF1F4] p-4 text-center transition-colors hover:bg-[#E5E5E5] shadow-[0_7px_0_-3px_#E2E5EA,0_13px_0_-6px_#E5E5E5]"
               >
-                <Asterisk className="h-7 w-7 text-[#111214] transition-transform group-hover:rotate-45" aria-hidden="true" />
-                <p className="mt-2 font-display text-base font-semibold text-[#111214]">
+                <Asterisk className="h-7 w-7 text-[#0F0F0F] transition-transform group-hover:rotate-45" aria-hidden="true" />
+                <p className="mt-2 font-display text-base font-semibold text-[#0F0F0F]">
                   +{plans.length} planif.
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                <p className="mt-0.5 text-[11px] text-[#808080]">
                   {templates.length} plantillas · Biblioteca
                 </p>
               </motion.button>
@@ -1109,13 +1109,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* 2. Middle Row: Exam / OA Progress Card + Grades Chip Matrix (Image 1 Middle) */}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             {/* Exam & OA Progress Card with Bold Black Rounded Progress Bar */}
-            <section className="flex flex-col justify-between rounded-[26px] bg-[#F6F7F9] p-5">
+            <section className="flex flex-col justify-between rounded-[26px] bg-[#F4F4F4] p-5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-[#111214] truncate">
+                  <h3 className="font-display text-base font-semibold text-[#0F0F0F] truncate">
                     {nextExam ? nextExam.event.title : 'Cobertura OA'}
                   </h3>
-                  <p className="mt-0.5 text-xs text-[#8E929B]">
+                  <p className="mt-0.5 text-xs text-[#808080]">
                     {nextExam
                       ? nextExam.daysUntil === 0
                         ? 'Evaluación hoy'
@@ -1126,7 +1126,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate(nextExam ? 'calendar' : 'courses')}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#26282E] shrink-0"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2E2E2E] shrink-0"
                 >
                   ir
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -1135,10 +1135,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               <div className="mt-5">
                 <div className="flex items-baseline justify-between mb-2">
-                  <span className="text-[11px] font-medium text-[#6B7280]">
+                  <span className="text-[11px] font-medium text-[#808080]">
                     Avance curricular OA
                   </span>
-                  <span className="font-display text-2xl font-semibold text-[#111214] tabular-nums">
+                  <span className="font-display text-2xl font-semibold text-[#0F0F0F] tabular-nums">
                     {totalCoveredOAs}/{totalLevelOAs}
                   </span>
                 </div>
@@ -1149,7 +1149,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     animate={{ scaleX: 1 }}
                     transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                     style={{ width: `${Math.max(overallProgressPct, 18)}%`, transformOrigin: 'left center' }}
-                    className="relative flex h-full items-center justify-end rounded-2xl bg-[#111214] pr-2.5"
+                    className="relative flex h-full items-center justify-end rounded-2xl bg-[#0F0F0F] pr-2.5"
                   >
                     <span className="h-4 w-0.5 rounded-full bg-white/80" aria-hidden="true" />
                   </motion.div>
@@ -1158,27 +1158,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </section>
 
             {/* Grades Matrix Card (Modeled after "Grades 9,23" in Image 1) */}
-            <section className="flex flex-col justify-between rounded-[26px] bg-[#F6F7F9] p-5">
+            <section className="flex flex-col justify-between rounded-[26px] bg-[#F4F4F4] p-5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <h3 className="font-display text-base font-semibold text-[#111214]">
+                  <h3 className="font-display text-base font-semibold text-[#0F0F0F]">
                     {isCoachMode ? 'Indicadores y Tests' : 'Notas e Indicadores'}
                   </h3>
-                  <span className="rounded-lg bg-[#D7F5E3] px-2 py-0.5 font-mono text-xs font-bold text-[#14532D] tabular-nums">
+                  <span className="rounded-lg bg-[#F2FFCC] px-2 py-0.5 font-mono text-xs font-bold text-[#3B5200] tabular-nums">
                     {globalGradeAvg !== null ? formatChileanGrade(globalGradeAvg) : 'S/N'}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate('courses')}
-                  className="text-xs font-medium text-[#6B7280] hover:text-[#111214]"
+                  className="text-xs font-medium text-[#808080] hover:text-[#0F0F0F]"
                 >
                   {isCoachMode ? 'Ver planteles' : 'Ver indicadores'}
                 </button>
               </div>
 
               {allGradeScores.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#6B7280]">
+                <div className="py-6 text-center text-xs text-[#808080]">
                   Registra calificaciones en Mis Cursos para ver el resumen aquí.
                 </div>
               ) : (
@@ -1207,13 +1207,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <section aria-label="Planificaciones recientes">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3">
-                <h2 className="font-display text-lg font-semibold text-[#111214]">
+                <h2 className="font-display text-lg font-semibold text-[#0F0F0F]">
                   Planificaciones recientes
                 </h2>
                 <button
                   type="button"
                   onClick={() => onStartNewPlan()}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#26282E]"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2E2E2E]"
                 >
                   <FilePlus2 className="h-3 w-3" aria-hidden="true" />
                   Nueva
@@ -1222,7 +1222,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onLaunchLiveCourtMode(recentPlans[0])}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#0057FF] px-3 py-1 text-[11px] font-bold text-white hover:brightness-95"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#C7FF2E] px-3 py-1 text-[11px] font-bold text-[#0F0F0F] hover:brightness-95"
                   >
                     <Timer className="h-3 w-3" aria-hidden="true" />
                     Clase en Cancha
@@ -1243,7 +1243,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       key={tpl.id}
                       type="button"
                       onClick={() => onStartNewPlan(tpl.id)}
-                      className="hidden sm:inline-flex items-center rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-medium text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                      className="hidden sm:inline-flex items-center rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[11px] font-medium text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                     >
                       + {shortLabel}
                     </button>
@@ -1252,7 +1252,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('plans')}
-                  className="text-xs font-medium text-[#6B7280] hover:text-[#111214]"
+                  className="text-xs font-medium text-[#808080] hover:text-[#0F0F0F]"
                 >
                   Ver todas
                 </button>
@@ -1260,12 +1260,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             {recentPlans.length === 0 ? (
-              <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-[#F6F7F9] p-6 text-center">
-                <p className="text-sm text-[#6B7280]">No hay planificaciones guardadas aún.</p>
+              <div className="rounded-3xl border border-dashed border-[#E5E5E5] bg-[#F4F4F4] p-6 text-center">
+                <p className="text-sm text-[#808080]">No hay planificaciones guardadas aún.</p>
                 <button
                   type="button"
                   onClick={() => onStartNewPlan()}
-                  className="mt-3 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white"
+                  className="mt-3 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white"
                 >
                   Crear primera planificación
                 </button>
@@ -1284,29 +1284,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       whileHover={{ y: -2 }}
                       whileTap={{ scale: 0.985 }}
                       onClick={() => onOpenPlan(plan.id)}
-                      className="group flex min-h-[144px] flex-col justify-between rounded-[22px] border border-[#ECEEF2] bg-white p-4 text-left shadow-[0_2px_10px_rgba(17,18,20,0.03)] transition-colors hover:border-[#111214]/25 hover:shadow-[0_6px_20px_rgba(17,18,20,0.06)]"
+                      className="group flex min-h-[144px] flex-col justify-between rounded-[22px] border border-[#E5E5E5] bg-white p-4 text-left shadow-[0_2px_10px_rgba(17,18,20,0.03)] transition-colors hover:border-[#0F0F0F]/25 hover:shadow-[0_6px_20px_rgba(17,18,20,0.06)]"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-1.5">
                           <span className="inline-block max-w-[140px] truncate rounded-lg bg-[#5A5E66] px-2 py-0.5 text-[10px] font-semibold text-white">
                             {cName}
                           </span>
-                          <span className="font-mono text-[10px] text-[#8E929B] tabular-nums">
+                          <span className="font-mono text-[10px] text-[#808080] tabular-nums">
                             {plan.date ? plan.date.slice(5) : 'Sin fecha'}
                           </span>
                         </div>
-                        <p className="mt-2.5 font-display text-sm font-semibold text-[#111214] line-clamp-2 group-hover:underline decoration-[#111214]/40">
+                        <p className="mt-2.5 font-display text-sm font-semibold text-[#0F0F0F] line-clamp-2 group-hover:underline decoration-[#0F0F0F]/40">
                           {plan.title || 'Planificación sin título'}
                         </p>
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-[#6B7280] line-clamp-2">
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-[#808080] line-clamp-2">
                           {plan.objetivoClase || plan.desarrollo || 'Abre para editar el desarrollo de la clase.'}
                         </p>
                       </div>
-                      <div className="mt-3 flex items-center justify-between border-t border-[#F3F4F6] pt-2 text-[10px]">
-                        <span className="font-mono font-medium text-[#4B5563] truncate">
+                      <div className="mt-3 flex items-center justify-between border-t border-[#F4F4F4] pt-2 text-[10px]">
+                        <span className="font-mono font-medium text-[#525252] truncate">
                           {plan.oaCodes.join(', ') || 'Sin OA'}
                         </span>
-                        <span className="font-medium text-[#111214] shrink-0">
+                        <span className="font-medium text-[#0F0F0F] shrink-0">
                           {plan.durationMinutes}m
                         </span>
                       </div>
@@ -1319,7 +1319,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           {/* Subtle Student Mode Banner if active */}
           {roleMode === 'estudiante' && (
-            <div className="flex items-center justify-between gap-3 rounded-3xl bg-[#E8F0FF] px-5 py-3.5 text-xs text-[#111214]">
+            <div className="flex items-center justify-between gap-3 rounded-3xl bg-[#F2FFCC] px-5 py-3.5 text-xs text-[#0F0F0F]">
               <div className="flex items-center gap-2.5">
                 <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <p>
@@ -1329,7 +1329,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onStartNewPlan()}
-                className="rounded-full bg-[#111214] px-3 py-1.5 font-semibold text-white shrink-0"
+                className="rounded-full bg-[#0F0F0F] px-3 py-1.5 font-semibold text-white shrink-0"
               >
                 Ir a guía
               </button>

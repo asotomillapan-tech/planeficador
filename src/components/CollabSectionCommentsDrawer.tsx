@@ -91,13 +91,13 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
   return (
     <div
       data-testid={`section-comments-drawer-${sectionKey}`}
-      className="mt-2 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 space-y-2.5"
+      className="mt-2 rounded-2xl border border-[#E5E5E5] bg-[#FAFAFC] p-3 space-y-2.5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEEF2] pb-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111214]">
-          <MessageSquareText className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E5E5] pb-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F0F0F]">
+          <MessageSquareText className="h-3.5 w-3.5 text-[#3B5200]" aria-hidden="true" />
           <span>Notas de revisión · {COLLAB_SECTION_LABELS[sectionKey]}</span>
-          <span className="font-mono text-[11px] font-normal text-[#6B7280] tabular-nums">
+          <span className="font-mono text-[11px] font-normal text-[#808080] tabular-nums">
             ({openComments.length} {openComments.length === 1 ? 'abierta' : 'abiertas'})
           </span>
         </div>
@@ -106,7 +106,7 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
             <button
               type="button"
               onClick={() => setShowResolved((v) => !v)}
-              className="text-[11px] font-medium text-[#6B7280] hover:text-[#111214] whitespace-nowrap"
+              className="text-[11px] font-medium text-[#808080] hover:text-[#0F0F0F] whitespace-nowrap"
             >
               {showResolved
                 ? 'Ocultar resueltas'
@@ -116,7 +116,7 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
           <button
             type="button"
             onClick={onToggleOpen}
-            className="text-[11px] font-medium text-[#6B7280] hover:text-[#111214]"
+            className="text-[11px] font-medium text-[#808080] hover:text-[#0F0F0F]"
           >
             Cerrar
           </button>
@@ -124,8 +124,8 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
       </div>
 
       {visibleComments.length === 0 ? (
-        <p className="text-[11px] text-[#6B7280] py-1">
-          Sin notas pendientes en esta sección. Ideal para observaciones de UTP, jefatura o acuerdos de equipo (puedes mencionar con <span className="font-mono text-[#111214]">@colega</span>).
+        <p className="text-[11px] text-[#808080] py-1">
+          Sin notas pendientes en esta sección. Ideal para observaciones de UTP, jefatura o acuerdos de equipo (puedes mencionar con <span className="font-mono text-[#0F0F0F]">@colega</span>).
         </p>
       ) : (
         <div className="space-y-2 max-h-52 overflow-y-auto pr-0.5">
@@ -137,8 +137,8 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
                 data-testid={`section-comment-item-${cmt.id}`}
                 className={`rounded-xl border p-2.5 text-xs transition-colors ${
                   cmt.resolved
-                    ? 'border-[#ECEEF2] bg-white/70 opacity-75'
-                    : 'border-[#E5E7EB] bg-white'
+                    ? 'border-[#E5E5E5] bg-white/70 opacity-75'
+                    : 'border-[#E5E5E5] bg-white'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -151,8 +151,8 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
                       size="xs"
                     />
                     <div className="min-w-0">
-                      <span className="font-semibold text-[#111214]">{cmt.authorName}</span>
-                      <span className="ml-1.5 font-mono text-[10px] text-[#8E929B]">
+                      <span className="font-semibold text-[#0F0F0F]">{cmt.authorName}</span>
+                      <span className="ml-1.5 font-mono text-[10px] text-[#808080]">
                         {cmt.createdAt}
                       </span>
                     </div>
@@ -164,8 +164,8 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
                       onClick={() => void onToggleResolve(cmt.id, !cmt.resolved)}
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
                         cmt.resolved
-                          ? 'bg-[#F3F4F6] text-[#4B5563] hover:bg-[#E5E7EB]'
-                          : 'bg-[#ECFDF5] text-[#15803D] hover:bg-[#DCFCE7]'
+                          ? 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
+                          : 'bg-[#F2FFCC] text-[#3B5200] hover:bg-[#DCFCE7]'
                       }`}
                     >
                       {cmt.resolved ? (
@@ -185,18 +185,18 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
                         type="button"
                         aria-label="Eliminar nota"
                         onClick={() => void onDeleteComment(cmt.id)}
-                        className="rounded-lg p-1 text-[#9CA3AF] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
+                        className="rounded-lg p-1 text-[#808080] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
                     )}
                   </div>
                 </div>
-                <p className={`mt-1.5 leading-relaxed ${cmt.resolved ? 'line-through text-[#6B7280]' : 'text-[#1F2329]'}`}>
+                <p className={`mt-1.5 leading-relaxed ${cmt.resolved ? 'line-through text-[#808080]' : 'text-[#2E2E2E]'}`}>
                   <MentionText text={cmt.text} />
                 </p>
                 {cmt.resolved && cmt.resolvedByName && (
-                  <p className="mt-1 text-[10px] text-[#15803D]">
+                  <p className="mt-1 text-[10px] text-[#3B5200]">
                     Resuelta por {cmt.resolvedByName}
                   </p>
                 )}
@@ -245,13 +245,13 @@ export const CollabSectionCommentsDrawer: React.FC<CollabSectionCommentsDrawerPr
             }
           }}
           placeholder="Agregar nota UTP o sugerencia (@docente)..."
-          className="flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#111214] focus:border-[#111214] focus:outline-none"
+          className="flex-1 rounded-xl border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
         />
         <button
           type="submit"
           disabled={!draft.trim() || submitting}
           data-testid={`section-comment-submit-${sectionKey}`}
-          className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#111214] px-3 text-xs font-semibold text-white hover:bg-[#26282E] disabled:opacity-40 whitespace-nowrap"
+          className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#0F0F0F] px-3 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:opacity-40 whitespace-nowrap"
         >
           <Send className="h-3 w-3" aria-hidden="true" />
           Guardar

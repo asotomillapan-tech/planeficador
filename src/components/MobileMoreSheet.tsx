@@ -149,16 +149,16 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           >
             {/* Drag Handle */}
             <div className="flex justify-center pt-2.5 pb-1" aria-hidden="true">
-              <span className="h-1.5 w-10 rounded-full bg-[#D7DBE2]" />
+              <span className="h-1.5 w-10 rounded-full bg-[#E5E5E5]" />
             </div>
 
             {/* Sheet Header */}
-            <div className="flex items-center justify-between gap-3 border-b border-[#F1F2F5] px-5 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-[#F4F4F4] px-5 py-3">
               <div className="flex items-center gap-2 min-w-0">
-                <h2 className="font-display text-base font-bold text-[#111214] truncate">
+                <h2 className="font-display text-base font-bold text-[#0F0F0F] truncate">
                   Secciones
                 </h2>
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0] shrink-0">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#3B5200] shrink-0">
                   BETA
                 </span>
                 <button
@@ -166,12 +166,12 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   onClick={() => handleGo('pricing')}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
                     subscriptionTier === 'pro'
-                      ? 'bg-[#111214] text-[#38BDF8]'
+                      ? 'bg-[#0F0F0F] text-[#C7FF2E]'
                       : subscriptionTier === 'coach'
-                      ? 'bg-[#0057FF] text-white'
+                      ? 'bg-[#C7FF2E] text-[#0F0F0F]'
                       : subscriptionTier === 'plus'
-                      ? 'bg-[#9884F4] text-white'
-                      : 'bg-[#F4F5F7] text-[#111214]'
+                      ? 'bg-[#2E2E2E] text-white'
+                      : 'bg-[#F4F4F4] text-[#0F0F0F]'
                   }`}
                 >
                   <Crown className="h-3 w-3" aria-hidden="true" />
@@ -182,7 +182,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 type="button"
                 aria-label="Cerrar menú"
                 onClick={onClose}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:text-[#111214]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -192,15 +192,15 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
               {/* Role Mode Segmented Switcher */}
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-[#525866]">Modo de trabajo</p>
-                <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
+                <p className="text-xs font-semibold text-[#525252]">Modo de trabajo</p>
+                <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F4F4F4] p-1">
                   <button
                     type="button"
                     onClick={() => onSetRoleMode('docente')}
                     className={`min-h-[40px] rounded-xl text-xs font-semibold transition-colors ${
                       roleMode === 'docente'
-                        ? 'bg-[#111214] text-white'
-                        : 'text-[#525866] hover:text-[#111214]'
+                        ? 'bg-[#0F0F0F] text-white'
+                        : 'text-[#525252] hover:text-[#0F0F0F]'
                     }`}
                   >
                     Docente
@@ -210,8 +210,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     onClick={() => onSetRoleMode('estudiante')}
                     className={`min-h-[40px] rounded-xl text-xs font-semibold transition-colors ${
                       roleMode === 'estudiante'
-                        ? 'bg-[#111214] text-white'
-                        : 'text-[#525866] hover:text-[#111214]'
+                        ? 'bg-[#0F0F0F] text-white'
+                        : 'text-[#525252] hover:text-[#0F0F0F]'
                     }`}
                   >
                     Estudiante
@@ -222,10 +222,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     onClick={() => onSetRoleMode('entrenador')}
                     className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors ${
                       roleMode === 'entrenador'
-                        ? 'bg-[#111214] text-[#38BDF8]'
+                        ? 'bg-[#0F0F0F] text-[#C7FF2E]'
                         : !caps.canUseCoachMode
-                        ? 'text-[#9CA3AF]'
-                        : 'text-[#525866] hover:text-[#111214]'
+                        ? 'text-[#808080]'
+                        : 'text-[#525252] hover:text-[#0F0F0F]'
                     }`}
                   >
                     {!caps.canUseCoachMode && <Lock className="h-3 w-3" aria-hidden="true" />}
@@ -246,13 +246,13 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       onClick={() => handleGo(dest.id)}
                       className={`flex min-h-[64px] items-center gap-3 rounded-2xl p-3 text-left transition-colors ${
                         active
-                          ? 'bg-[#111214] text-white'
-                          : 'bg-[#F6F7F9] text-[#111214] hover:bg-[#ECEEF2]'
+                          ? 'bg-[#0F0F0F] text-white'
+                          : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
                       }`}
                     >
                       <span
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                          active ? 'bg-white/15 text-[#38BDF8]' : 'bg-white text-[#111214]'
+                          active ? 'bg-white/15 text-[#C7FF2E]' : 'bg-white text-[#0F0F0F]'
                         }`}
                       >
                         <Icon className="h-4 w-4" aria-hidden="true" />
@@ -264,14 +264,14 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                             <Lock className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
                           )}
                           {dest.badge && (
-                            <span className="rounded-full bg-[#0057FF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                            <span className="rounded-full bg-[#C7FF2E] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0F0F0F] tabular-nums">
                               {dest.badge}
                             </span>
                           )}
                         </p>
                         <p
                           className={`text-[11px] truncate ${
-                            active ? 'text-white/70' : 'text-[#6B7280]'
+                            active ? 'text-white/70' : 'text-[#808080]'
                           }`}
                         >
                           {dest.meta}
@@ -283,16 +283,16 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               </div>
 
               {/* Utility Actions List (48px rows) */}
-              <div className="divide-y divide-[#F1F2F5] rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD]">
+              <div className="divide-y divide-[#F4F4F4] rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA]">
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
                     onOpenQuickAccessEditor();
                   }}
-                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
                 >
-                  <SlidersHorizontal className="h-4 w-4 text-[#503BB0]" aria-hidden="true" />
+                  <SlidersHorizontal className="h-4 w-4 text-[#3B5200]" aria-hidden="true" />
                   <span>Editar accesos rápidos de Inicio</span>
                 </button>
                 <button
@@ -301,9 +301,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     onClose();
                     onOpenSectionGuide();
                   }}
-                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                 >
-                  <HelpCircle className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                  <HelpCircle className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                   <span>Guía de esta sección</span>
                 </button>
                 <button
@@ -312,9 +312,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     onClose();
                     onOpenTutorials();
                   }}
-                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                 >
-                  <Compass className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                  <Compass className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                   <span>Tutoriales de uso</span>
                 </button>
                 <button
@@ -323,26 +323,26 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     onClose();
                     onOpenFeedback();
                   }}
-                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                  className="flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                 >
-                  <MessageSquarePlus className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                  <MessageSquarePlus className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                   <span>Sugerencias o reportar error</span>
                 </button>
                 {isAdmin && (
                   <button
                     type="button"
                     onClick={() => handleGo('admin')}
-                    className="flex min-h-[50px] w-full items-center gap-3 bg-[#E8F0FF] px-4 text-left text-xs font-bold text-[#111214]"
+                    className="flex min-h-[50px] w-full items-center gap-3 bg-[#F2FFCC] px-4 text-left text-xs font-bold text-[#0F0F0F]"
                   >
-                    <ShieldCheck className="h-4 w-4 text-[#111214]" aria-hidden="true" />
+                    <ShieldCheck className="h-4 w-4 text-[#0F0F0F]" aria-hidden="true" />
                     <span>Panel Admin (cuentas y keys)</span>
                   </button>
                 )}
               </div>
 
               {/* PWA Install Box */}
-              <div className="rounded-2xl bg-[#F6F7F9] p-3.5">
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#525866]">
+              <div className="rounded-2xl bg-[#F4F4F4] p-3.5">
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#525252]">
                   <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Instalar como app en Android</span>
                 </div>

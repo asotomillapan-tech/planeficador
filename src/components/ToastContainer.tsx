@@ -20,12 +20,12 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
       {toasts.map((toast) => {
         const toneStyles =
           toast.tone === 'success'
-            ? 'bg-[#111214] text-white border-[#2B2D33]'
+            ? 'bg-[#0F0F0F] text-white border-[#2E2E2E]'
             : toast.tone === 'error'
             ? 'bg-[#FFF1F1] text-[#8F1D1D] border-[#F8C4C4]'
             : toast.tone === 'warning'
             ? 'bg-[#FFF9E6] text-[#7A5200] border-[#F3DA8D]'
-            : 'bg-white text-[#111214] border-[#E8EAF0]';
+            : 'bg-white text-[#0F0F0F] border-[#E5E5E5]';
 
         const Icon =
           toast.tone === 'success'
@@ -38,12 +38,12 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
 
         const iconColor =
           toast.tone === 'success'
-            ? 'text-[#38BDF8]'
+            ? 'text-[#C7FF2E]'
             : toast.tone === 'error'
             ? 'text-[#E54848]'
             : toast.tone === 'warning'
             ? 'text-[#C2820A]'
-            : 'text-[#6B7280]';
+            : 'text-[#808080]';
 
         return (
           <div

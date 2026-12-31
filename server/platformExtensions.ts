@@ -357,7 +357,7 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
         department TEXT NOT NULL DEFAULT 'Educación Física',
         level_scope TEXT NOT NULL DEFAULT '',
         semester TEXT NOT NULL DEFAULT '',
-        color TEXT NOT NULL DEFAULT '#0057FF',
+        color TEXT NOT NULL DEFAULT '#C7FF2E',
         plan_ids_json TEXT NOT NULL DEFAULT '[]',
         room_ids_json TEXT NOT NULL DEFAULT '[]',
         shared_with_ids_json TEXT NOT NULL DEFAULT '[]',
@@ -370,50 +370,23 @@ export async function ensurePlatformExtensionsSchema(client: Client): Promise<vo
     'write'
   );
 
-  const userMigrations = [
-    `ALTER TABLE users ADD COLUMN avatar_url TEXT`,
-    `ALTER TABLE users ADD COLUMN institution_subtitle TEXT NOT NULL DEFAULT ''`,
-    `ALTER TABLE users ADD COLUMN institution_logo_url TEXT`,
-    `ALTER TABLE users ADD COLUMN institution_accent_color TEXT NOT NULL DEFAULT '#0057FF'`,
-    `ALTER TABLE users ADD COLUMN referral_code TEXT`,
-    `ALTER TABLE users ADD COLUMN referred_by_user_id TEXT`,
-    `ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code)`,
-    `ALTER TABLE collab_messages ADD COLUMN reply_to_id TEXT`,
-    `ALTER TABLE collab_messages ADD COLUMN reply_to_author TEXT`,
-    `ALTER TABLE collab_messages ADD COLUMN reply_to_snippet TEXT`,
-    `ALTER TABLE collab_messages ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`,
-    `ALTER TABLE collab_messages ADD COLUMN reactions_json TEXT NOT NULL DEFAULT '{}'`,
-  ];
-
-  for (const stmt of userMigrations) {
-    try {
-      await client.execute(stmt);
-    } catch {
-      // Column or index already exists
-    }
-  }
-
-  // Backfill referral_code for existing accounts
+  // Backfill referral_code for existing accounts in a single batch (max 25 per cold start)
   try {
     const missing = await client.execute({
-      sql: `SELECT id FROM users WHERE referral_code IS NULL OR referral_code = '' LIMIT 100`,
+      sql: `SELECT id FROM users WHERE referral_code IS NULL OR referral_code = '' LIMIT 25`,
       args: [],
     });
-    for (const row of missing.rows) {
-      const uid = String(row.id);
-      const code = generateReferralCode();
-      try {
-        await client.execute({
+    if (missing.rows.length > 0) {
+      await client.batch(
+        missing.rows.map((row) => ({
           sql: `UPDATE users SET referral_code = ? WHERE id = ? AND (referral_code IS NULL OR referral_code = '')`,
-          args: [code, uid],
-        });
-      } catch {
-        // Ignore rare collision
-      }
+          args: [generateReferralCode(), String(row.id)],
+        })),
+        'write'
+      );
     }
   } catch {
-    // Non-blocking backfill
+    // Non-blocking backfill (e.g., before referral_code column exists on very first boot)
   }
 }
 
@@ -445,6 +418,7 @@ export async function sendTransactionalEmail(
         html: params.html,
         text: params.text,
       }),
+      signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(5000) : undefined,
     });
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
@@ -474,15 +448,15 @@ export async function sendTransactionalEmail(
 
 function buildEmailLayout(title: string, bodyHtml: string): string {
   return `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e8eaf0; border-radius: 20px; overflow: hidden;">
-      <div style="background: #0057FF; padding: 24px 28px; color: #ffffff;">
-        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em;">PlanEFIcador</div>
-        <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25;">${escapeHtml(title)}</h1>
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e5e5; border-radius: 20px; overflow: hidden;">
+      <div style="background: #C7FF2E; padding: 24px 28px; color: #0F0F0F;">
+        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: #2E2E2E;">PlanEFIcador</div>
+        <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25; color: #0F0F0F;">${escapeHtml(title)}</h1>
       </div>
-      <div style="padding: 26px 28px; color: #1f2329; font-size: 15px; line-height: 1.6;">
+      <div style="padding: 26px 28px; color: #2E2E2E; font-size: 15px; line-height: 1.6;">
         ${bodyHtml}
       </div>
-      <div style="padding: 16px 28px; background: #f6f7f9; color: #6b7280; font-size: 12px;">
+      <div style="padding: 16px 28px; background: #F4F4F4; color: #808080; font-size: 12px;">
         PlanEFIcador · Planificación docente de Educación Física y entrenamiento deportivo.
       </div>
     </div>
@@ -538,10 +512,10 @@ export async function createAndSendEmailOtp(
           ? 'Usa este código de 6 dígitos para definir una nueva contraseña en PlanEFIcador:'
           : 'Ingresa este código de 6 dígitos para completar tu registro en PlanEFIcador:'
       }</p>
-      <div style="margin: 22px 0; text-align: center; background: #111214; color: #38BDF8; font-size: 32px; font-weight: 800; letter-spacing: 8px; padding: 18px 14px; border-radius: 14px;">
+      <div style="margin: 22px 0; text-align: center; background: #0F0F0F; color: #C7FF2E; font-size: 32px; font-weight: 800; letter-spacing: 8px; padding: 18px 14px; border-radius: 14px;">
         ${rawCode}
       </div>
-      <p style="font-size: 13px; color: #6b7280;">Este código vence en 15 minutos. Si no solicitaste este correo, puedes ignorarlo con seguridad.</p>
+      <p style="font-size: 13px; color: #808080;">Este código vence en 15 minutos. Si no solicitaste este correo, puedes ignorarlo con seguridad.</p>
     `
   );
 
@@ -695,7 +669,7 @@ export async function sendSubscriptionReminderEmailAsync(
             ? `Tu suscripción <strong>${escapeHtml(params.tier.toUpperCase())}</strong> venció el ${escapeHtml(formattedDate)}. Tus planificaciones y cursos siguen guardados y puedes reactivar tu plan cuando quieras.`
             : `Te recordamos que tu suscripción <strong>${escapeHtml(params.tier.toUpperCase())}</strong> vence el <strong>${escapeHtml(formattedDate)}</strong> (en ${params.daysLeft} ${params.daysLeft === 1 ? 'día' : 'días'}).`
         }</p>
-        <p><a href="${escapeHtml(appUrl)}/app/planes" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#0057FF;color:#ffffff;text-decoration:none;font-weight:700;">Gestionar mi plan →</a></p>
+        <p><a href="${escapeHtml(appUrl)}/app/planes" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#C7FF2E;color:#0F0F0F;text-decoration:none;font-weight:700;">Gestionar mi plan →</a></p>
       `
     ),
     text: `Hola ${params.name}, ${heading}. Gestiona tu plan en ${appUrl}/app/planes`,
@@ -1117,7 +1091,7 @@ export async function handlePublicCatalogRequest(
           authorHandle: String(row.author_handle || '@docente'),
           authorInstitution: String(row.author_institution || 'PlanEFIcador'),
           authorInitials: String(row.author_initials || 'PE'),
-          authorColor: String(row.author_color || '#111214'),
+          authorColor: String(row.author_color || '#0F0F0F'),
           authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,
           updatedAt: plan.updatedAt,
         });
@@ -1159,7 +1133,7 @@ export async function handlePublicCatalogRequest(
       authorHandle: String(row.author_handle || '@docente'),
       authorInstitution: String(row.author_institution || 'PlanEFIcador'),
       authorInitials: String(row.author_initials || 'PE'),
-      authorColor: String(row.author_color || '#111214'),
+      authorColor: String(row.author_color || '#0F0F0F'),
       authorAvatarUrl: row.author_avatar_url ? String(row.author_avatar_url) : null,
       updatedAt: plan.updatedAt,
     };
@@ -1452,7 +1426,7 @@ function sanitizeAnnualUnit(raw: Partial<AnnualUnit>, fallbackId: string): Annua
     linkedPlanIds: Array.isArray(raw.linkedPlanIds)
       ? raw.linkedPlanIds.map((p) => String(p).slice(0, 120)).slice(0, 50)
       : [],
-    color: String(raw.color || '#0057FF').slice(0, 20),
+    color: String(raw.color || '#C7FF2E').slice(0, 20),
     updatedAt: now,
   };
 }
@@ -1684,7 +1658,7 @@ export async function handleWorkspaceCloudRequest(params: {
       senderId: String(m.sender_id),
       senderName: String(m.sender_name || 'Docente'),
       senderInitials: String(m.sender_initials || 'PE'),
-      senderColor: String(m.sender_color || '#111214'),
+      senderColor: String(m.sender_color || '#0F0F0F'),
       senderAvatarUrl: m.sender_avatar_url ? String(m.sender_avatar_url) : null,
       text: String(m.text),
       sectionTag: m.section_tag ? String(m.section_tag) : undefined,
@@ -2663,7 +2637,7 @@ export async function handleWorkspaceCloudRequest(params: {
         authorId: String(r.author_id),
         authorName: String(r.author_name || 'Docente'),
         authorInitials: String(r.avatar_initials || 'EF'),
-        authorColor: String(r.avatar_color || '#111214'),
+        authorColor: String(r.avatar_color || '#0F0F0F'),
         authorAvatarUrl: r.avatar_url ? String(r.avatar_url) : null,
         text: String(r.text || ''),
         resolved: Number(r.resolved || 0) === 1,
@@ -2818,7 +2792,7 @@ export async function handleWorkspaceCloudRequest(params: {
       authorId: String(row.author_id),
       authorName: String(row.author_name || 'Docente'),
       authorInitials: String(row.avatar_initials || 'EF'),
-      authorColor: String(row.avatar_color || '#111214'),
+      authorColor: String(row.avatar_color || '#0F0F0F'),
       authorAvatarUrl: row.avatar_url ? String(row.avatar_url) : null,
       text: String(row.text || ''),
       resolved: nextResolved,
@@ -2895,7 +2869,7 @@ export async function handleWorkspaceCloudRequest(params: {
       department: String(row.department || 'Educación Física'),
       levelScope: String(row.level_scope || ''),
       semester: String(row.semester || ''),
-      color: String(row.color || '#0057FF'),
+      color: String(row.color || '#C7FF2E'),
       planIds,
       roomIds,
       sharedWithIds,
@@ -2938,7 +2912,7 @@ export async function handleWorkspaceCloudRequest(params: {
     const department = String(body.department || 'Educación Física').trim().slice(0, 80) || 'Educación Física';
     const levelScope = String(body.levelScope || '').trim().slice(0, 80);
     const semester = String(body.semester || '').trim().slice(0, 40);
-    const color = /^#[0-9a-fA-F]{6}$/.test(String(body.color || '')) ? String(body.color) : '#0057FF';
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(body.color || '')) ? String(body.color) : '#C7FF2E';
     const planIds = Array.isArray(body.planIds)
       ? Array.from(new Set(body.planIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 100)
       : [];
@@ -3079,7 +3053,7 @@ export async function handleWorkspaceCloudRequest(params: {
     const color =
       typeof body.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.color)
         ? body.color
-        : String(existingRow.color || '#0057FF');
+        : String(existingRow.color || '#C7FF2E');
     const planIds = Array.isArray(body.planIds)
       ? Array.from(new Set(body.planIds.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))).slice(0, 100)
       : (JSON.parse(String(existingRow.plan_ids_json || '[]')) as string[]);
@@ -3436,7 +3410,7 @@ export async function handleWorkspaceCloudRequest(params: {
         institution: String(r.institution || ''),
         roleTitle: String(r.role_title || 'Profesor de Educación Física'),
         avatarInitials: String(r.avatar_initials || 'PE'),
-        avatarColor: String(r.avatar_color || '#111214'),
+        avatarColor: String(r.avatar_color || '#0F0F0F'),
         avatarUrl: r.avatar_avatar_url ? String(r.avatar_avatar_url) : r.avatar_url ? String(r.avatar_url) : null,
         createdAt: formatRelativeTimeEs(iso),
         createdAtIso: iso,
@@ -3453,7 +3427,7 @@ export async function handleWorkspaceCloudRequest(params: {
         inviterName: String(r.inviter_name || 'Docente'),
         inviterHandle: String(r.inviter_handle || ''),
         inviterInitials: String(r.inviter_initials || 'PE'),
-        inviterColor: String(r.inviter_color || '#111214'),
+        inviterColor: String(r.inviter_color || '#0F0F0F'),
         inviterAvatarUrl: r.inviter_avatar_url ? String(r.inviter_avatar_url) : null,
         inviteeId: String(r.invitee_id),
         status: 'pending',

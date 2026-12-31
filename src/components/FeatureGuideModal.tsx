@@ -94,7 +94,7 @@ export const FeatureGuideModal: React.FC<FeatureGuideModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111214]/55 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F0F0F]/55 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="feature-guide-title"
@@ -149,14 +149,14 @@ export const FeatureGuideModal: React.FC<FeatureGuideModalProps> = ({
               <ol className="space-y-3">
                 {guide.steps.map((step, index) => (
                   <li key={step.title} className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F4F5F7] font-mono text-[11px] font-bold text-[#111214] tabular-nums">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F4F4F4] font-mono text-[11px] font-bold text-[#0F0F0F] tabular-nums">
                       {index + 1}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-[13px] font-semibold text-[#111214]">
+                      <p className="text-xs sm:text-[13px] font-semibold text-[#0F0F0F]">
                         {step.title}
                       </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[#525866]">
+                      <p className="mt-0.5 text-xs leading-relaxed text-[#525252]">
                         {step.description}
                       </p>
                     </div>
@@ -165,25 +165,25 @@ export const FeatureGuideModal: React.FC<FeatureGuideModalProps> = ({
               </ol>
 
               {/* Compact Tip Callout */}
-              <div className="flex items-start gap-2.5 rounded-2xl bg-[#F6F7F9] px-3.5 py-3 text-xs text-[#4B5563]">
-                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#7A63E6]" aria-hidden="true" />
+              <div className="flex items-start gap-2.5 rounded-2xl bg-[#F4F4F4] px-3.5 py-3 text-xs text-[#525252]">
+                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#2E2E2E]" aria-hidden="true" />
                 <p className="leading-relaxed">{guide.tip}</p>
               </div>
             </div>
 
             {/* Action Footer */}
-            <div className="flex items-center justify-between gap-3 border-t border-[#F1F2F5] bg-[#FAFAFB] px-6 py-4">
+            <div className="flex items-center justify-between gap-3 border-t border-[#F4F4F4] bg-[#FAFAFA] px-6 py-4">
               {onBackToHub ? (
                 <button
                   type="button"
                   onClick={onBackToHub}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#525866] hover:bg-black/5 hover:text-[#111214] transition-colors"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#525252] hover:bg-black/5 hover:text-[#0F0F0F] transition-colors"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Tutoriales</span>
                 </button>
               ) : (
-                <p className="text-[11px] text-[#6B7280]">
+                <p className="text-[11px] text-[#808080]">
                   {isFirstVisit
                     ? 'Solo aparece la primera vez.'
                     : 'Disponible en Tutoriales de uso o ?'}
@@ -192,7 +192,7 @@ export const FeatureGuideModal: React.FC<FeatureGuideModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] transition-colors whitespace-nowrap"
               >
                 <span>{guide.ctaLabel}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

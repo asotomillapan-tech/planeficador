@@ -53,7 +53,7 @@ export function calculateBMI(
     return { bmi, category: 'Bajo peso', toneClass: 'text-[#0369A1]' };
   }
   if (bmi < 25) {
-    return { bmi, category: 'Normal', toneClass: 'text-[#166534]' };
+    return { bmi, category: 'Normal', toneClass: 'text-[#3B5200]' };
   }
   if (bmi < 30) {
     return { bmi, category: 'Sobrepeso', toneClass: 'text-[#9A6700]' };
