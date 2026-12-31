@@ -275,7 +275,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
       {/* Top Toolbar */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="flex max-w-full w-fit flex-nowrap items-center overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F5F7] p-1">
+          <div className="flex max-w-full w-fit flex-nowrap items-center overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F4F4] p-1">
             {(
               [
                 ['todas', `Todas (${totalLibraryCount})`],
@@ -291,9 +291,9 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                   sourceFilter === src
                     ? src === 'colaborativas'
-                      ? 'bg-[#9884F4] text-white shadow-xs'
-                      : 'bg-[#111214] text-white shadow-xs'
-                    : 'text-[#6B7280] hover:text-[#111214]'
+                      ? 'bg-[#2E2E2E] text-white shadow-xs'
+                      : 'bg-[#0F0F0F] text-white shadow-xs'
+                    : 'text-[#808080] hover:text-[#0F0F0F]'
                 }`}
               >
                 {label}
@@ -301,7 +301,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
             ))}
           </div>
 
-          <div className="flex max-w-full w-fit flex-nowrap items-center overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F5F7] p-1">
+          <div className="flex max-w-full w-fit flex-nowrap items-center overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F4F4] p-1">
             {(
               [
                 ['none', 'Lista'],
@@ -315,8 +315,8 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 onClick={() => setGroupBy(mode)}
                 className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                   groupBy === mode
-                    ? 'bg-[#111214] text-white shadow-xs'
-                    : 'text-[#6B7280] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white shadow-xs'
+                    : 'text-[#808080] hover:text-[#0F0F0F]'
                 }`}
               >
                 {label}
@@ -330,7 +330,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
             type="button"
             data-testid="toggle-starter-templates-btn"
             onClick={() => setShowStarterTemplates((v) => !v)}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F1FE] px-3.5 py-2 text-xs font-semibold text-[#503BB0] hover:bg-[#EAE3FD] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F2FFCC] px-3.5 py-2 text-xs font-semibold text-[#3B5200] hover:bg-[#F2FFCC] whitespace-nowrap"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Plantillas rápidas ({STARTER_LESSON_TEMPLATES.length})</span>
@@ -346,15 +346,15 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
             onClick={() =>
               void exportPlansToExcel(filteredPlansForExport, courses, 'biblioteca-planificaciones')
             }
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-medium text-[#0F0F0F] hover:bg-[#E5E5E5] disabled:opacity-50 whitespace-nowrap"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
             Exportar Excel ({filteredPlansForExport.length})
           </button>
           <button
             type="button"
             onClick={onStartNewPlan}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] whitespace-nowrap"
           >
             <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
             Nueva Planificación
@@ -371,17 +371,17 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="font-mono text-[11px] font-semibold text-[#503BB0]">
+              <p className="font-mono text-[11px] font-semibold text-[#3B5200]">
                 PLANTILLAS RÁPIDAS · INCLUIDAS EN TODOS LOS PLANES
               </p>
-              <h3 className="font-display text-sm sm:text-base font-bold text-[#111214]">
+              <h3 className="font-display text-sm sm:text-base font-bold text-[#0F0F0F]">
                 Comienza en 1 clic con una clase completa lista para editar
               </h3>
             </div>
             <button
               type="button"
               onClick={() => setShowStarterTemplates(false)}
-              className="text-xs font-semibold text-[#6B7280] hover:text-[#111214]"
+              className="text-xs font-semibold text-[#808080] hover:text-[#0F0F0F]"
             >
               Ocultar
             </button>
@@ -390,17 +390,17 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
             {STARTER_LESSON_TEMPLATES.map((tpl) => (
               <article
                 key={tpl.id}
-                className="flex flex-col justify-between rounded-2xl border border-[#ECEEF2] bg-white p-4 hover:border-[#9884F4] transition-colors"
+                className="flex flex-col justify-between rounded-2xl border border-[#E5E5E5] bg-white p-4 hover:border-[#2E2E2E] transition-colors"
               >
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#6B7280]">
-                    <span className="font-semibold text-[#503BB0]">{tpl.tag}</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#808080]">
+                    <span className="font-semibold text-[#3B5200]">{tpl.tag}</span>
                     <span className="tabular-nums">{tpl.durationMinutes} min</span>
                   </div>
-                  <h4 className="font-display text-sm font-bold text-[#111214] leading-snug">
+                  <h4 className="font-display text-sm font-bold text-[#0F0F0F] leading-snug">
                     {tpl.title}
                   </h4>
-                  <p className="text-xs text-[#525866] line-clamp-2">{tpl.objetivoClase}</p>
+                  <p className="text-xs text-[#525252] line-clamp-2">{tpl.objetivoClase}</p>
                 </div>
                 <button
                   type="button"
@@ -413,7 +413,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                       onStartNewPlan();
                     }
                   }}
-                  className="mt-3.5 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
+                  className="mt-3.5 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
                 >
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Clonar en mi biblioteca</span>
@@ -442,34 +442,34 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
       )}
 
       {/* Filters Panel */}
-      <section className="rounded-[26px] bg-[#F6F7F9] p-5">
+      <section className="rounded-[26px] bg-[#F4F4F4] p-5">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="md:col-span-4">
-            <label htmlFor="lib-search" className="block text-[11px] font-medium text-[#6B7280]">
+            <label htmlFor="lib-search" className="block text-[11px] font-medium text-[#808080]">
               Buscar por título, unidad o contenido
             </label>
             <div className="relative mt-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#808080]" aria-hidden="true" />
               <input
                 id="lib-search"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar planificación..."
-                className="w-full rounded-2xl bg-white py-2.5 pl-10 pr-3 text-sm text-[#111214] focus:outline-2 focus:outline-[#111214]"
+                className="w-full rounded-2xl bg-white py-2.5 pl-10 pr-3 text-sm text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
               />
             </div>
           </div>
 
           <div className="md:col-span-2">
-            <label htmlFor="lib-level" className="block text-[11px] font-medium text-[#6B7280]">
+            <label htmlFor="lib-level" className="block text-[11px] font-medium text-[#808080]">
               Nivel
             </label>
             <select
               id="lib-level"
               value={level}
               onChange={(e) => handleLevelFilterChange(e.target.value as EducationLevel | 'todos')}
-              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#0F0F0F]"
             >
               <option value="todos">Todos</option>
               {EDUCATION_LEVELS.map((lvl) => (
@@ -481,14 +481,14 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </div>
 
           <div className="md:col-span-2">
-            <label htmlFor="lib-unit" className="block text-[11px] font-medium text-[#6B7280]">
+            <label htmlFor="lib-unit" className="block text-[11px] font-medium text-[#808080]">
               {level === 'todos' ? 'Unidad' : `Unidades de ${level}`}
             </label>
             <select
               id="lib-unit"
               value={unidadFilter}
               onChange={(e) => setUnidadFilter(e.target.value)}
-              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#0F0F0F]"
             >
               <option value="">Todas las unidades</option>
               {visibleUnits.map((u) => (
@@ -500,14 +500,14 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </div>
 
           <div className="md:col-span-2">
-            <label htmlFor="lib-course" className="block text-[11px] font-medium text-[#6B7280]">
+            <label htmlFor="lib-course" className="block text-[11px] font-medium text-[#808080]">
               Curso
             </label>
             <select
               id="lib-course"
               value={courseId}
               onChange={(e) => setCourseId(e.target.value)}
-              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#0F0F0F]"
             >
               <option value="todos">Todos los cursos</option>
               {visibleCourses.map((c) => (
@@ -519,7 +519,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </div>
 
           <div className="md:col-span-2">
-            <label htmlFor="lib-oa" className="block text-[11px] font-medium text-[#6B7280]">
+            <label htmlFor="lib-oa" className="block text-[11px] font-medium text-[#808080]">
               Código OA
             </label>
             <input
@@ -528,19 +528,19 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
               value={oaCode}
               onChange={(e) => setOaCode(e.target.value)}
               placeholder="Ej. EF05 OA 01"
-              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 font-mono text-xs text-[#111214]"
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 font-mono text-xs text-[#0F0F0F]"
             />
           </div>
 
           <div className="md:col-span-2">
-            <label htmlFor="lib-date-mode" className="block text-[11px] font-medium text-[#6B7280]">
+            <label htmlFor="lib-date-mode" className="block text-[11px] font-medium text-[#808080]">
               Fecha
             </label>
             <select
               id="lib-date-mode"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value as 'todas' | 'con_fecha' | 'sin_fecha')}
-              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#111214]"
+              className="mt-1 w-full rounded-2xl bg-white px-3 py-2.5 text-xs text-[#0F0F0F]"
             >
               <option value="todas">Todas</option>
               <option value="con_fecha">Con fecha</option>
@@ -549,17 +549,17 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </div>
         </div>
 
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#ECEEF2] pt-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B7280] tabular-nums">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E5E5E5] pt-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#808080] tabular-nums">
             <span>
-              Mostrando <strong className="text-[#111214]">{filteredEntries.length}</strong> de{' '}
+              Mostrando <strong className="text-[#0F0F0F]">{filteredEntries.length}</strong> de{' '}
               {totalLibraryCount} ({plans.length} personales · {collabRooms.length} colaborativas)
             </span>
             {activeFilterCount > 0 && (
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="inline-flex items-center gap-1 rounded-full bg-white border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:border-[#111214]"
+                className="inline-flex items-center gap-1 rounded-full bg-white border border-[#E5E5E5] px-2.5 py-1 text-[11px] font-semibold text-[#0F0F0F] hover:border-[#0F0F0F]"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
                 <span>Limpiar filtros ({activeFilterCount})</span>
@@ -568,8 +568,8 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#525866] border border-[#E5E7EB]">
-              <ArrowUpDown className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+            <label className="inline-flex items-center gap-1.5 rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#525252] border border-[#E5E5E5]">
+              <ArrowUpDown className="h-3.5 w-3.5 text-[#808080]" aria-hidden="true" />
               <span className="sr-only">Ordenar planificaciones</span>
               <select
                 value={sortBy}
@@ -577,7 +577,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                   setSortBy(e.target.value as 'recent' | 'title' | 'duration' | 'level')
                 }
                 aria-label="Ordenar planificaciones"
-                className="bg-transparent text-xs font-semibold text-[#111214] focus:outline-none"
+                className="bg-transparent text-xs font-semibold text-[#0F0F0F] focus:outline-none"
               >
                 <option value="recent">Más recientes</option>
                 <option value="title">Título A–Z</option>
@@ -589,7 +589,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
             <div
               role="group"
               aria-label="Densidad de vista"
-              className="inline-flex items-center rounded-xl bg-white p-0.5 border border-[#E5E7EB]"
+              className="inline-flex items-center rounded-xl bg-white p-0.5 border border-[#E5E5E5]"
             >
               <button
                 type="button"
@@ -598,8 +598,8 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 aria-label="Vista detallada"
                 className={`flex h-7 w-8 items-center justify-center rounded-lg transition-colors ${
                   viewDensity === 'detailed'
-                    ? 'bg-[#111214] text-white'
-                    : 'text-[#6B7280] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'text-[#808080] hover:text-[#0F0F0F]'
                 }`}
               >
                 <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
@@ -611,8 +611,8 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 aria-label="Vista compacta"
                 className={`flex h-7 w-8 items-center justify-center rounded-lg transition-colors ${
                   viewDensity === 'compact'
-                    ? 'bg-[#111214] text-white'
-                    : 'text-[#6B7280] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'text-[#808080] hover:text-[#0F0F0F]'
                 }`}
               >
                 <List className="h-3.5 w-3.5" aria-hidden="true" />
@@ -624,13 +624,13 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
 
       {/* Plans List */}
       {filteredEntries.length === 0 ? (
-        <div className="rounded-[28px] border border-dashed border-[#E5E7EB] bg-[#F6F7F9] p-10 text-center">
+        <div className="rounded-[28px] border border-dashed border-[#E5E5E5] bg-[#F4F4F4] p-10 text-center">
           {selectedCollection && selectedCollection.ownerId !== currentUserId ? (
             <>
-              <p className="text-sm font-semibold text-[#111214]">
+              <p className="text-sm font-semibold text-[#0F0F0F]">
                 Carpeta compartida por {selectedCollection.ownerName}
               </p>
-              <p className="mt-1 text-xs text-[#6B7280]">
+              <p className="mt-1 text-xs text-[#808080]">
                 Contiene {selectedCollection.planIds.length + selectedCollection.roomIds.length}{' '}
                 planificaciones listas para importar a tu biblioteca personal.
               </p>
@@ -639,7 +639,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void onCloneCollection(selectedCollection.id)}
-                    className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                    className="rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
                   >
                     Clonar paquete a mi biblioteca
                   </button>
@@ -647,7 +647,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectCollection(null)}
-                  className="rounded-full bg-white border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#4B5563]"
+                  className="rounded-full bg-white border border-[#E5E5E5] px-4 py-2 text-xs font-semibold text-[#525252]"
                 >
                   Ver todas las planificaciones
                 </button>
@@ -655,7 +655,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
             </>
           ) : (
             <>
-              <p className="text-sm font-semibold text-[#111214]">
+              <p className="text-sm font-semibold text-[#0F0F0F]">
                 No hay planificaciones que coincidan con estos filtros.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -663,7 +663,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={resetAllFilters}
-                    className="rounded-full bg-white border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#111214] hover:border-[#111214]"
+                    className="rounded-full bg-white border border-[#E5E5E5] px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:border-[#0F0F0F]"
                   >
                     Limpiar filtros
                   </button>
@@ -671,7 +671,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={onStartNewPlan}
-                  className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white"
+                  className="rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-semibold text-white"
                 >
                   Crear nueva planificación
                 </button>
@@ -684,9 +684,9 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
           {grouped.map((group) => (
             <section key={group.label} className="space-y-3">
               {groupBy !== 'none' && (
-                <h2 className="font-display text-sm font-semibold text-[#111214] px-1">
+                <h2 className="font-display text-sm font-semibold text-[#0F0F0F] px-1">
                   {group.label}{' '}
-                  <span className="font-mono text-xs font-normal text-[#8E929B]">
+                  <span className="font-mono text-xs font-normal text-[#808080]">
                     ({group.items.length})
                   </span>
                 </h2>
@@ -708,14 +708,14 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                         viewDensity === 'compact' ? 'p-3' : 'p-4'
                       } ${
                         isCollab
-                          ? 'border-[#DDD5FE] hover:border-[#9884F4]'
-                          : 'border-[#ECEEF2] hover:border-[#111214]/25'
+                          ? 'border-[#F2FFCC] hover:border-[#2E2E2E]'
+                          : 'border-[#E5E5E5] hover:border-[#0F0F0F]/25'
                       }`}
                     >
                       <div className="flex items-stretch gap-3.5 min-w-0 flex-1">
                         <span
                           className={`w-1 shrink-0 rounded-full ${
-                            isCollab ? 'bg-[#9884F4]' : theme.accentBar
+                            isCollab ? 'bg-[#2E2E2E]' : theme.accentBar
                           }`}
                           aria-hidden="true"
                         />
@@ -724,7 +724,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                             {isCollab && (
                               <span
                                 data-testid="library-collab-badge"
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#F3F0FF] px-2 py-0.5 text-[10px] font-bold text-[#503BB0]"
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#F2FFCC] px-2 py-0.5 text-[10px] font-bold text-[#3B5200]"
                               >
                                 <Users className="h-3 w-3" aria-hidden="true" />
                                 Colaborativa · {entry.collaboratorsCount ?? 1}{' '}
@@ -736,17 +736,17 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                             >
                               {courseNameMap.get(plan.courseId) || plan.level}
                             </span>
-                            <span className="font-mono text-[11px] font-semibold text-[#111214]">
+                            <span className="font-mono text-[11px] font-semibold text-[#0F0F0F]">
                               {plan.oaCodes.join(', ') || 'Sin OA'}
                             </span>
-                            <span className="font-mono text-[11px] text-[#8E929B] tabular-nums">
+                            <span className="font-mono text-[11px] text-[#808080] tabular-nums">
                               · {plan.date || (isCollab ? entry.lastActivity || 'Activa' : 'Sin fecha')}
                             </span>
-                            <span className="font-mono text-[11px] text-[#6B7280] tabular-nums">
+                            <span className="font-mono text-[11px] text-[#808080] tabular-nums">
                               · {blockTiming.total}m
                             </span>
                             {!isCollab && (
-                              <span className="text-[11px] font-medium capitalize text-[#6B7280]">
+                              <span className="text-[11px] font-medium capitalize text-[#808080]">
                                 · {plan.status}
                               </span>
                             )}
@@ -760,35 +760,35 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 onOpenPlan(plan.id);
                               }
                             }}
-                            className="mt-1 text-left font-display text-[15px] font-semibold text-[#111214] hover:underline"
+                            className="mt-1 text-left font-display text-[15px] font-semibold text-[#0F0F0F] hover:underline"
                           >
                             {plan.title || entry.roomTitle || 'Planificación sin título'}
                           </button>
                           {viewDensity === 'detailed' && (
                             <>
                               {(plan.unidad || (isCollab && entry.roomTitle && entry.roomTitle !== plan.title)) && (
-                                <p className="mt-0.5 text-xs text-[#6B7280] truncate">
+                                <p className="mt-0.5 text-xs text-[#808080] truncate">
                                   {isCollab && entry.roomTitle && entry.roomTitle !== plan.title
                                     ? `Sala: ${entry.roomTitle}${plan.unidad ? ` · ${plan.unidad}` : ''}`
                                     : plan.unidad}
                                 </p>
                               )}
                               <div className="mt-2 flex items-center gap-2.5 max-w-md">
-                                <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[#ECEEF2]">
+                                <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[#E5E5E5]">
                                   <span
                                     style={{ width: `${(blockTiming.inicio / totalMin) * 100}%` }}
                                     className="bg-[#56B4E9]"
                                   />
                                   <span
                                     style={{ width: `${(blockTiming.desarrollo / totalMin) * 100}%` }}
-                                    className="bg-[#111214]"
+                                    className="bg-[#0F0F0F]"
                                   />
                                   <span
                                     style={{ width: `${(blockTiming.cierre / totalMin) * 100}%` }}
                                     className="bg-[#34C77B]"
                                   />
                                 </div>
-                                <span className="font-mono text-[10px] text-[#6B7280] tabular-nums shrink-0">
+                                <span className="font-mono text-[10px] text-[#808080] tabular-nums shrink-0">
                                   {blockTiming.inicio}′ / {blockTiming.desarrollo}′ / {blockTiming.cierre}′
                                 </span>
                               </div>
@@ -805,12 +805,12 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 onClick={() => onLaunchLiveCourtMode(plan)}
                                 title="Ejecutar en Modo Clase en Cancha (PRO)"
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#0057FF] px-3 py-1.5 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#C7FF2E] px-3 py-1.5 text-xs font-bold text-[#0F0F0F] hover:brightness-95 whitespace-nowrap"
                               >
                                 <Timer className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>En Cancha</span>
                                 {!canUseLiveCourtMode && (
-                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#38BDF8]">
+                                  <span className="rounded bg-[#0F0F0F] px-1 py-0.5 text-[9px] font-bold text-[#C7FF2E]">
                                     PRO
                                   </span>
                                 )}
@@ -821,7 +821,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 data-testid={`library-open-collab-${entry.roomId}`}
                                 onClick={() => onOpenCollabRoom(entry.roomId!)}
-                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#9884F4] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#826CEB] whitespace-nowrap"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#2E2E2E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0F0F0F] whitespace-nowrap"
                               >
                                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
                                 Abrir sala
@@ -833,7 +833,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                               onClick={() =>
                                 exportPlanToPDF(plan, courseNameMap.get(plan.courseId), institutionalBranding)
                               }
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                               title="Exportar PDF"
                             >
                               <Download className="h-3.5 w-3.5" />
@@ -843,7 +843,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 aria-label={`Guardar copia personal de ${plan.title}`}
                                 onClick={() => onCopyCollabToPersonal(plan)}
-                                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#F4F5F7] px-2.5 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#F4F4F4] px-2.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5]"
                                 title="Guardar copia personal editable"
                               >
                                 <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -858,12 +858,12 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 onClick={() => onLaunchLiveCourtMode(plan)}
                                 title="Ejecutar en Modo Clase en Cancha (PRO)"
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#0057FF] px-3 py-1.5 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#C7FF2E] px-3 py-1.5 text-xs font-bold text-[#0F0F0F] hover:brightness-95 whitespace-nowrap"
                               >
                                 <Timer className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>En Cancha</span>
                                 {!canUseLiveCourtMode && (
-                                  <span className="rounded bg-[#111214] px-1 py-0.5 text-[9px] font-bold text-[#38BDF8]">
+                                  <span className="rounded bg-[#0F0F0F] px-1 py-0.5 text-[9px] font-bold text-[#C7FF2E]">
                                     PRO
                                   </span>
                                 )}
@@ -872,7 +872,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenPlan(plan.id)}
-                              className="min-h-[36px] rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+                              className="min-h-[36px] rounded-full bg-[#0F0F0F] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] whitespace-nowrap"
                             >
                               Editar
                             </button>
@@ -881,7 +881,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 aria-label={`Publicar ${plan.title} en el Feed`}
                                 onClick={() => onPublishPlanToFeed(plan.id)}
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                                 title="Compartir en el Feed comunitario"
                               >
                                 <Share2 className="h-3.5 w-3.5" />
@@ -893,7 +893,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                               onClick={() =>
                                 exportPlanToPDF(plan, courseNameMap.get(plan.courseId), institutionalBranding)
                               }
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                               title="Exportar PDF"
                             >
                               <Download className="h-3.5 w-3.5" />
@@ -902,7 +902,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                               type="button"
                               aria-label={`Duplicar ${plan.title}`}
                               onClick={() => onDuplicatePlan(plan.id)}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                               title="Duplicar"
                             >
                               <Copy className="h-3.5 w-3.5" />
@@ -922,7 +922,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="min-h-[36px] rounded-full px-2.5 py-1.5 text-xs text-[#6B7280]"
+                                  className="min-h-[36px] rounded-full px-2.5 py-1.5 text-xs text-[#808080]"
                                 >
                                   No
                                 </button>
@@ -932,7 +932,7 @@ export const PlansLibraryView: React.FC<PlansLibraryViewProps> = ({
                                 type="button"
                                 aria-label={`Eliminar ${plan.title}`}
                                 onClick={() => setConfirmDeleteId(plan.id)}
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#808080] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
                                 title="Eliminar"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />

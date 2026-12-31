@@ -1152,7 +1152,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (!peers || peers.length === 0) return null;
     const names = peers.map((p) => getDisplayFirstName(p.name)).join(', ');
     return (
-      <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-[#F3F0FF] px-2 py-0.5 text-[10px] font-semibold text-[#503BB0]">
+      <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-[#F2FFCC] px-2 py-0.5 text-[10px] font-semibold text-[#3B5200]">
         {names} {peers.length > 1 ? 'editando' : 'editando'}
       </span>
     );
@@ -1169,8 +1169,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         onClick={() => setOpenCommentSection(isOpen ? null : sectionKey)}
         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
           isOpen || openCount > 0
-            ? 'bg-[#0057FF] text-white'
-            : 'bg-[#F4F5F7] text-[#6B7280] hover:text-[#111214]'
+            ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+            : 'bg-[#F4F4F4] text-[#808080] hover:text-[#0F0F0F]'
         }`}
         title="Notas y comentarios del equipo en este bloque"
       >
@@ -1215,7 +1215,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* Minimal Top Action Strip (Single-line scrollable rows on mobile, wrapped on desktop) */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
-          <div className="inline-flex shrink-0 rounded-2xl bg-[#F4F5F7] p-1">
+          <div className="inline-flex shrink-0 rounded-2xl bg-[#F4F4F4] p-1">
             {(['escolar', 'academia'] as AppContextMode[]).map((ctx) => (
               <button
                 key={ctx}
@@ -1223,8 +1223,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onClick={() => updateField('context', ctx)}
                 className={`min-h-[34px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
                   draft.context === ctx
-                    ? 'bg-[#111214] text-white shadow-xs'
-                    : 'text-[#6B7280] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white shadow-xs'
+                    : 'text-[#808080] hover:text-[#0F0F0F]'
                 }`}
               >
                 {ctx === 'escolar' ? 'Establecimiento' : 'Academia / Deporte'}
@@ -1239,7 +1239,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             id="plan-template-select"
             value={draft.templateId}
             onChange={(e) => handleApplyTemplate(e.target.value)}
-            className="min-h-[40px] max-w-[210px] sm:max-w-[240px] shrink-0 truncate rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] focus:outline-2 focus:outline-[#111214]"
+            className="min-h-[40px] max-w-[210px] sm:max-w-[240px] shrink-0 truncate rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-medium text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
           >
             {templates.map((tpl) => (
               <option key={tpl.id} value={tpl.id}>
@@ -1255,7 +1255,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             id="plan-status-select"
             value={draft.status}
             onChange={(e) => updateField('status', e.target.value as PlanStatus)}
-            className="min-h-[40px] shrink-0 rounded-2xl bg-[#F4F5F7] px-3 py-2 text-xs font-medium text-[#111214]"
+            className="min-h-[40px] shrink-0 rounded-2xl bg-[#F4F4F4] px-3 py-2 text-xs font-medium text-[#0F0F0F]"
           >
             <option value="borrador">Borrador</option>
             <option value="revisada">Revisada</option>
@@ -1270,8 +1270,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             title={isCollaborating ? 'Guardar copia en tu biblioteca personal (Ctrl + S)' : 'Guardar planificación (Ctrl + S)'}
             className={`inline-flex sm:hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               copiedToLibToast
-                ? 'bg-[#85E8A8] text-[#111214]'
-                : 'bg-[#111214] text-white hover:bg-[#26282E]'
+                ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                : 'bg-[#0F0F0F] text-white hover:bg-[#2E2E2E]'
             }`}
           >
             {isCollaborating ? (
@@ -1294,10 +1294,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               }}
               className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 isCollaborating
-                  ? 'bg-[#111214] text-[#38BDF8] hover:bg-[#24262C]'
+                  ? 'bg-[#0F0F0F] text-[#C7FF2E] hover:bg-[#2E2E2E]'
                   : showCollabPanel
-                  ? 'bg-[#0057FF] text-white'
-                  : 'bg-[#F4F1FE] text-[#503BB0] hover:bg-[#EAE3FD]'
+                  ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                  : 'bg-[#F2FFCC] text-[#3B5200] hover:bg-[#F2FFCC]'
               }`}
               title={
                 isCollaborating
@@ -1318,7 +1318,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   : 'Colaborar'}
               </span>
               {!isCollaborating && (collaboration.pendingCollabInvites?.length ?? 0) > 0 && (
-                <span className="rounded-full bg-[#111214] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#38BDF8] tabular-nums">
+                <span className="rounded-full bg-[#0F0F0F] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#C7FF2E] tabular-nums">
                   {collaboration.pendingCollabInvites!.length}
                 </span>
               )}
@@ -1328,7 +1328,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <button
               type="button"
               onClick={() => onCreateNewPlan(draft.templateId)}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-medium text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Nueva
@@ -1337,16 +1337,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <button
             type="button"
             onClick={() => setShowTemplateModal(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-medium text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
           >
-            <BookMarked className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+            <BookMarked className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
             Plantilla
           </button>
           <button
             type="button"
             data-testid="open-exercise-bank-btn"
             onClick={() => setShowExerciseBank(true)}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#ECFDF3] px-3.5 py-2 text-xs font-semibold text-[#166534] hover:bg-[#DCF9E6] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#ECFDF3] px-3.5 py-2 text-xs font-semibold text-[#3B5200] hover:bg-[#F2FFCC] whitespace-nowrap"
           >
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Banco de Juegos</span>
@@ -1358,7 +1358,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               setRubricInitialTab('rubrica');
               setShowRubricModal(true);
             }}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F1FE] px-3.5 py-2 text-xs font-semibold text-[#503BB0] hover:bg-[#EAE3FD] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F2FFCC] px-3.5 py-2 text-xs font-semibold text-[#3B5200] hover:bg-[#F2FFCC] whitespace-nowrap"
           >
             {!caps.canUseRubricGenerator ? (
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1375,12 +1375,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setRubricInitialTab('portafolio');
                 setShowRubricModal(true);
               }}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
             >
               {!caps.canUsePortfolioStudio ? (
-                <Lock className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+                <Lock className="h-3.5 w-3.5 text-[#808080]" aria-hidden="true" />
               ) : (
-                <Award className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+                <Award className="h-3.5 w-3.5 text-[#3B5200]" aria-hidden="true" />
               )}
               <span>Portafolio MBE</span>
             </button>
@@ -1390,7 +1390,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               type="button"
               data-testid="planner-launch-court-mode-btn"
               onClick={() => onLaunchLiveCourtMode(draft)}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#0057FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#C7FF2E] px-3.5 py-2 text-xs font-bold text-[#0F0F0F] hover:brightness-95 whitespace-nowrap"
               title="Ejecutar esta clase en cancha con cronómetro, Tabata y asistencia"
             >
               {!caps.canUseLiveCourtMode ? (
@@ -1416,9 +1416,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               onNotify?.('info', 'PDF generado con tu plantilla institucional.');
               setShowExportFeedbackPulse(true);
             }}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-medium text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
           >
-            <Download className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
             PDF
           </button>
           <button
@@ -1428,9 +1428,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               trackProductEvent('plan_export_excel', { level: draft.level });
               onNotify?.('info', 'Planilla Excel (.xlsx) descargada.');
             }}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-medium text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-medium text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
             Excel
           </button>
           <button
@@ -1439,8 +1439,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             title={isCollaborating ? 'Guardar copia en tu biblioteca personal (Ctrl + S)' : 'Guardar planificación (Ctrl + S)'}
             className={`hidden sm:inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               copiedToLibToast
-                ? 'bg-[#85E8A8] text-[#111214]'
-                : 'bg-[#111214] text-white hover:bg-[#26282E]'
+                ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                : 'bg-[#0F0F0F] text-white hover:bg-[#2E2E2E]'
             }`}
           >
             {isCollaborating ? (
@@ -1460,23 +1460,23 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {isCollaborating && activeCollabRoom && collaboration && (
         <div
           data-testid="planner-active-collab-banner"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[#E2E5EC] bg-[#FAFBFD] px-4 py-3 text-xs"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-3 text-xs"
         >
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#38BDF8]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-bold text-[#C7FF2E]">
               <Users className="h-3 w-3" aria-hidden="true" />
               En vivo
             </span>
             <div className="min-w-0">
-              <p className="font-display text-xs font-bold text-[#111214] truncate">
+              <p className="font-display text-xs font-bold text-[#0F0F0F] truncate">
                 Sala: {activeCollabRoom.title}
               </p>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6B7280]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#808080]">
                 <span>{activeCollabRoom.lastActivity}</span>
                 {remotePeers.length > 0 && (
                   <span
                     data-testid="collab-live-presence"
-                    className="inline-flex items-center gap-1.5 font-semibold text-[#111214]"
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]"
                   >
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex -space-x-1.5">
@@ -1518,7 +1518,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 disabled={undoingVersion}
                 onClick={() => void handleQuickUndoCollabVersion()}
                 title={`Deshacer y volver a "${collaboration.roomVersions![0].label}"`}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-white border border-[#E5E7EB] px-3 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#F4F5F7] disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-white border border-[#E5E5E5] px-3 py-1 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4] disabled:opacity-50 whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{undoingVersion ? 'Deshaciendo...' : 'Deshacer'}</span>
@@ -1528,11 +1528,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               type="button"
               data-testid="planner-open-floating-chat-btn"
               onClick={() => setFloatingChatOpen((prev) => !prev)}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#111214] px-3.5 py-1 text-[11px] font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-3.5 py-1 text-[11px] font-semibold text-white hover:bg-[#2E2E2E] whitespace-nowrap"
             >
-              <MessageSquare className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+              <MessageSquare className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
               <span>{floatingChatOpen ? 'Ocultar chat' : 'Chat equipo'}</span>
-              <span className="font-mono text-[10px] text-[#38BDF8] tabular-nums">
+              <span className="font-mono text-[10px] text-[#C7FF2E] tabular-nums">
                 {activeCollabRoom.messages.length}
               </span>
             </button>
@@ -1545,7 +1545,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   setFloatingChatOpen(false);
                   collaboration.onExitCollabMode?.();
                 }}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866] hover:bg-[#E5E7EB] hover:text-[#111214] whitespace-nowrap"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#F4F4F4] px-3 py-1 text-[11px] font-semibold text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F] whitespace-nowrap"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Volver a mi borrador</span>
@@ -1560,16 +1560,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         <section
           aria-label="Opciones de colaboración en equipo"
           data-testid="planner-collab-panel"
-          className="rounded-[24px] border border-[#E2E5EC] bg-[#F8F9FB] p-4 sm:p-5 space-y-4"
+          className="rounded-[24px] border border-[#E5E5E5] bg-[#FAFAFA] p-4 sm:p-5 space-y-4"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="font-display text-sm font-bold text-[#111214]">
+              <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                 {isCollaborating
                   ? 'Gestionar equipo de esta sala'
                   : 'Invitar colegas a colaborar en esta planificación'}
               </h3>
-              <p className="mt-0.5 text-xs text-[#6B7280]">
+              <p className="mt-0.5 text-xs text-[#808080]">
                 {isCollaborating
                   ? 'Suma o invita colegas de tu red. Todos editan en tiempo real con el Asistente IA y el chat emergente.'
                   : 'Convierte este borrador en una sala compartida para redactar junto a colegas sin perder las herramientas de IA.'}
@@ -1579,7 +1579,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               type="button"
               aria-label="Cerrar panel de colaboración"
               onClick={() => setShowCollabPanel(false)}
-              className="rounded-full p-1.5 text-[#6B7280] hover:bg-black/5 hover:text-[#111214]"
+              className="rounded-full p-1.5 text-[#808080] hover:bg-black/5 hover:text-[#0F0F0F]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -1587,8 +1587,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
           {/* Pending incoming invitations */}
           {(collaboration.pendingCollabInvites?.length ?? 0) > 0 && collaboration.onRespondCollabInvite && (
-            <div className="rounded-2xl border border-[#DDD5FE] bg-[#F6F3FF] p-3.5 space-y-2">
-              <p className="text-[11px] font-bold text-[#503BB0]">
+            <div className="rounded-2xl border border-[#F2FFCC] bg-[#F6F3FF] p-3.5 space-y-2">
+              <p className="text-[11px] font-bold text-[#3B5200]">
                 Invitaciones pendientes ({collaboration.pendingCollabInvites!.length})
               </p>
               <div className="space-y-2">
@@ -1598,8 +1598,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#111214] truncate">{inv.roomTitle}</p>
-                      <p className="text-[11px] text-[#6B7280]">
+                      <p className="font-semibold text-[#0F0F0F] truncate">{inv.roomTitle}</p>
+                      <p className="text-[11px] text-[#808080]">
                         Invitado por {inv.inviterName}
                       </p>
                     </div>
@@ -1612,14 +1612,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           });
                           setShowCollabPanel(false);
                         }}
-                        className="rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#38BDF8]"
+                        className="rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-semibold text-[#C7FF2E]"
                       >
                         Aceptar y abrir
                       </button>
                       <button
                         type="button"
                         onClick={() => void collaboration.onRespondCollabInvite!(inv.id, 'decline')}
-                        className="rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866]"
+                        className="rounded-full bg-[#F4F4F4] px-3 py-1 text-[11px] font-semibold text-[#525252]"
                       >
                         Rechazar
                       </button>
@@ -1633,12 +1633,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           {isCollaborating && activeCollabRoom ? (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-[#525866]">Integrantes:</span>
-                <span className="rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-white">
+                <span className="text-xs font-semibold text-[#525252]">Integrantes:</span>
+                <span className="rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-semibold text-white">
                   Tú ({collaboration.profile.avatarInitials})
                 </span>
                 {connectedFriends.length === 0 ? (
-                  <span className="text-xs text-[#6B7280]">
+                  <span className="text-xs text-[#808080]">
                     Conecta con colegas desde tu perfil para invitarlos a esta sala.
                   </span>
                 ) : (
@@ -1666,10 +1666,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         }}
                         className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                           inRoom
-                            ? 'bg-[#0057FF] text-white'
+                            ? 'bg-[#C7FF2E] text-[#0F0F0F]'
                             : isPending
                             ? 'bg-[#FEF3C7] text-[#92400E] cursor-default'
-                            : 'bg-white text-[#374151] border border-[#E5E7EB] hover:bg-[#111214] hover:text-white'
+                            : 'bg-white text-[#2E2E2E] border border-[#E5E5E5] hover:bg-[#0F0F0F] hover:text-white'
                         }`}
                       >
                         {inRoom
@@ -1682,19 +1682,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   })
                 )}
               </div>
-              <p className="text-[11px] text-[#6B7280]">
+              <p className="text-[11px] text-[#808080]">
                 Al invitar a un colega, le llegará una notificación instantánea para sumarse a la sala.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
               <div>
-                <p className="text-xs font-semibold text-[#4B5563]">
+                <p className="text-xs font-semibold text-[#525252]">
                   Selecciona colegas de tu red (opcional)
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {connectedFriends.length === 0 ? (
-                    <p className="text-xs text-[#6B7280]">
+                    <p className="text-xs text-[#808080]">
                       Aún no tienes colegas conectados. Puedes iniciar la sala ahora e invitar después desde tu red.
                     </p>
                   ) : (
@@ -1711,8 +1711,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           }
                           className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                             picked
-                              ? 'bg-[#111214] text-[#38BDF8]'
-                              : 'bg-white text-[#374151] border border-[#E5E7EB] hover:border-[#111214]'
+                              ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                              : 'bg-white text-[#2E2E2E] border border-[#E5E5E5] hover:border-[#0F0F0F]'
                           }`}
                         >
                           {picked ? `✓ ${getDisplayFirstName(f.name)}` : `+ ${getDisplayFirstName(f.name)}`}
@@ -1733,7 +1733,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     setShowCollabPanel(false);
                     setFloatingChatOpen(true);
                   }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
                 >
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
@@ -1748,8 +1748,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
           {/* Switch to another existing room */}
           {collaboration.rooms.length > 0 && collaboration.onSelectCollabRoom && (
-            <div className="border-t border-[#E6E8EE] pt-3 space-y-2">
-              <p className="text-[11px] font-semibold text-[#525866]">
+            <div className="border-t border-[#E5E5E5] pt-3 space-y-2">
+              <p className="text-[11px] font-semibold text-[#525252]">
                 Tus salas colaborativas ({collaboration.rooms.length})
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -1765,8 +1765,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                         isCurrent
-                          ? 'bg-[#111214] text-white'
-                          : 'bg-white border border-[#E5E7EB] text-[#111214] hover:border-[#111214]'
+                          ? 'bg-[#0F0F0F] text-white'
+                          : 'bg-white border border-[#E5E5E5] text-[#0F0F0F] hover:border-[#0F0F0F]'
                       }`}
                     >
                       <span className="truncate max-w-[180px]">{r.title}</span>
@@ -1785,10 +1785,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {showExportFeedbackPulse && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] px-4 py-2.5 text-xs text-[#525866]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2.5 text-xs text-[#525252]"
         >
           <span>
-            <strong className="text-[#111214]">Beta:</strong> ¿Cómo quedó tu PDF descargado?
+            <strong className="text-[#0F0F0F]">Beta:</strong> ¿Cómo quedó tu PDF descargado?
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -1798,7 +1798,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setShowExportFeedbackPulse(false);
                 onNotify?.('success', '¡Gracias por tu pulso Beta!');
               }}
-              className="min-h-[32px] rounded-full bg-[#DCF9E6] px-3 py-1 text-[11px] font-semibold text-[#166534] hover:brightness-95"
+              className="min-h-[32px] rounded-full bg-[#F2FFCC] px-3 py-1 text-[11px] font-semibold text-[#3B5200] hover:brightness-95"
             >
               Excelente
             </button>
@@ -1809,7 +1809,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setShowExportFeedbackPulse(false);
                 onNotify?.('info', 'Gracias por avisarnos. Puedes dejar el detalle en Sugerencias / Reportes.');
               }}
-              className="min-h-[32px] rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866] hover:text-[#111214]"
+              className="min-h-[32px] rounded-full bg-[#F4F4F4] px-3 py-1 text-[11px] font-semibold text-[#525252] hover:text-[#0F0F0F]"
             >
               Puede mejorar
             </button>
@@ -1817,7 +1817,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               type="button"
               aria-label="Cerrar pulso Beta"
               onClick={() => setShowExportFeedbackPulse(false)}
-              className="p-1 text-[#8E929B] hover:text-[#111214]"
+              className="p-1 text-[#808080] hover:text-[#0F0F0F]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -1838,7 +1838,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {saveMessage && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-2xl bg-[#D7F5E3] px-4 py-2.5 text-xs font-semibold text-[#14532D]"
+          className="flex items-center gap-2 rounded-2xl bg-[#F2FFCC] px-4 py-2.5 text-xs font-semibold text-[#3B5200]"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{saveMessage}</span>
@@ -1849,10 +1849,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {isCoachMode && (
         <div
           data-testid="coach-mode-planner-bar"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#111214] px-4 py-3 text-xs text-white"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0F0F0F] px-4 py-3 text-xs text-white"
         >
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#0057FF] text-white">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#C7FF2E] text-[#0F0F0F]">
               <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div>
@@ -1867,7 +1867,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <button
             type="button"
             onClick={addCoachRpeBlock}
-            className="rounded-full bg-[#0057FF] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#0046D1] whitespace-nowrap"
+            className="rounded-full bg-[#C7FF2E] px-3.5 py-1.5 text-[11px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D] whitespace-nowrap"
           >
             + Bloque RPE / Carga
           </button>
@@ -1878,7 +1878,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       <div
         role="tablist"
         aria-label="Cambiar entre planificación y asistente pedagógico"
-        className="xl:hidden grid grid-cols-2 gap-1 rounded-full bg-[#F1F2F6] p-1"
+        className="xl:hidden grid grid-cols-2 gap-1 rounded-full bg-[#F4F4F4] p-1"
       >
         <button
           type="button"
@@ -1887,8 +1887,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onClick={() => setMobilePlannerPane('editor')}
           className={`min-h-[42px] rounded-full px-3 text-xs font-semibold transition-colors ${
             mobilePlannerPane === 'editor'
-              ? 'bg-[#111214] text-white shadow-sm'
-              : 'text-[#6B7280] hover:text-[#111214]'
+              ? 'bg-[#0F0F0F] text-white shadow-sm'
+              : 'text-[#808080] hover:text-[#0F0F0F]'
           }`}
         >
           Planificación
@@ -1900,16 +1900,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onClick={() => setMobilePlannerPane('asistente')}
           className={`min-h-[42px] rounded-full px-3 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
             mobilePlannerPane === 'asistente'
-              ? 'bg-[#111214] text-white shadow-sm'
-              : 'text-[#6B7280] hover:text-[#111214]'
+              ? 'bg-[#0F0F0F] text-white shadow-sm'
+              : 'text-[#808080] hover:text-[#0F0F0F]'
           }`}
         >
           <span>Diagnóstico e IA</span>
           <span
             className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
               mobilePlannerPane === 'asistente'
-                ? 'bg-[#0057FF] text-white'
-                : 'bg-white text-[#111214]'
+                ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                : 'bg-white text-[#0F0F0F]'
             }`}
           >
             {localAnalysis.overallScore}%
@@ -1921,11 +1921,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
         {/* Clean White Notebook Paper Sheet (Inspired by Image 5 writing canvas) */}
         <div
-          className={`rounded-[24px] sm:rounded-[28px] border border-[#ECEEF2] bg-white p-4 sm:p-7 xl:col-span-8 shadow-[0_2px_16px_rgba(17,18,20,0.03)] ${
+          className={`rounded-[24px] sm:rounded-[28px] border border-[#E5E5E5] bg-white p-4 sm:p-7 xl:col-span-8 shadow-[0_2px_16px_rgba(17,18,20,0.03)] ${
             mobilePlannerPane === 'editor' ? 'block' : 'hidden xl:block'
           }`}
         >
-          <div className="divide-y divide-[#F1F2F5]">
+          <div className="divide-y divide-[#F4F4F4]">
             {/* Title & Core Metadata */}
             <div className="pb-6">
               <label htmlFor="plan-title-input" className="sr-only">
@@ -1937,19 +1937,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 value={draft.title}
                 onChange={(e) => updateField('title', e.target.value)}
                 placeholder="Título de la clase o sesión..."
-                className="w-full border-0 bg-transparent font-display text-xl font-bold text-[#111214] placeholder:text-[#9CA3AF] focus:outline-none sm:text-2xl"
+                className="w-full border-0 bg-transparent font-display text-xl font-bold text-[#0F0F0F] placeholder:text-[#808080] focus:outline-none sm:text-2xl"
               />
 
               <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label htmlFor="plan-level" className="block text-[11px] font-medium text-[#8E929B]">
+                  <label htmlFor="plan-level" className="block text-[11px] font-medium text-[#808080]">
                     {isCoachMode ? 'Categoría deportiva' : 'Nivel / Categoría'}
                   </label>
                   <select
                     id="plan-level"
                     value={draft.level}
                     onChange={(e) => handleLevelChange(e.target.value as EducationLevel)}
-                    className="mt-1 w-full rounded-2xl bg-[#F6F7F9] px-3 py-2.5 text-xs font-medium text-[#111214] focus:outline-2 focus:outline-[#111214]"
+                    className="mt-1 w-full rounded-2xl bg-[#F4F4F4] px-3 py-2.5 text-xs font-medium text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
                   >
                     {EDUCATION_LEVELS.map((lvl) => (
                       <option key={lvl} value={lvl}>
@@ -1960,14 +1960,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="plan-course" className="block text-[11px] font-medium text-[#8E929B]">
+                  <label htmlFor="plan-course" className="block text-[11px] font-medium text-[#808080]">
                     {isCoachMode ? 'Plantel / Equipo' : 'Curso / Grupo'}
                   </label>
                   <select
                     id="plan-course"
                     value={draft.courseId}
                     onChange={(e) => handleSelectCourse(e.target.value)}
-                    className="mt-1 w-full rounded-2xl bg-[#F6F7F9] px-3 py-2.5 text-xs font-medium text-[#111214] focus:outline-2 focus:outline-[#111214]"
+                    className="mt-1 w-full rounded-2xl bg-[#F4F4F4] px-3 py-2.5 text-xs font-medium text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
                   >
                     <option value="">Sin curso asignado</option>
                     {courses.map((c) => (
@@ -1979,7 +1979,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="plan-date" className="block text-[11px] font-medium text-[#8E929B]">
+                  <label htmlFor="plan-date" className="block text-[11px] font-medium text-[#808080]">
                     Fecha (opcional)
                   </label>
                   <div className="mt-1 flex items-center gap-1.5">
@@ -1988,14 +1988,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       type="date"
                       value={draft.date}
                       onChange={(e) => updateField('date', e.target.value)}
-                      className="w-full rounded-2xl bg-[#F6F7F9] px-3 py-2.5 font-mono text-xs text-[#111214] focus:outline-2 focus:outline-[#111214]"
+                      className="w-full rounded-2xl bg-[#F4F4F4] px-3 py-2.5 font-mono text-xs text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
                     />
                     {draft.date && (
                       <button
                         type="button"
                         aria-label="Quitar fecha"
                         onClick={() => updateField('date', '')}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F6F7F9] text-[#6B7280] hover:text-[#111214]"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#808080] hover:text-[#0F0F0F]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -2004,7 +2004,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="plan-duration" className="block text-[11px] font-medium text-[#8E929B]">
+                  <label htmlFor="plan-duration" className="block text-[11px] font-medium text-[#808080]">
                     Duración (minutos)
                   </label>
                   <input
@@ -2015,21 +2015,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     step={5}
                     value={draft.durationMinutes}
                     onChange={(e) => updateField('durationMinutes', Number(e.target.value) || 45)}
-                    className="mt-1 w-full rounded-2xl bg-[#F6F7F9] px-3 py-2.5 font-mono text-xs text-[#111214] tabular-nums focus:outline-2 focus:outline-[#111214]"
+                    className="mt-1 w-full rounded-2xl bg-[#F4F4F4] px-3 py-2.5 font-mono text-xs text-[#0F0F0F] tabular-nums focus:outline-2 focus:outline-[#0F0F0F]"
                   />
                 </div>
               </div>
 
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="plan-subject" className="block text-[11px] font-medium text-[#8E929B]">
+                  <label htmlFor="plan-subject" className="block text-[11px] font-medium text-[#808080]">
                     Asignatura de {draft.level}
                   </label>
                   <select
                     id="plan-subject"
                     value={draft.subject}
                     onChange={(e) => updateField('subject', e.target.value as CurriculumSubject)}
-                    className="mt-1 w-full rounded-2xl bg-[#F6F7F9] px-3 py-2.5 text-xs font-medium text-[#111214] focus:outline-2 focus:outline-[#111214]"
+                    className="mt-1 w-full rounded-2xl bg-[#F4F4F4] px-3 py-2.5 text-xs font-medium text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
                   >
                     {availableSubjectsForLevel.map((sub) => (
                       <option key={sub} value={sub}>
@@ -2041,10 +2041,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="plan-unidad" className="block text-[11px] font-medium text-[#8E929B]">
+                    <label htmlFor="plan-unidad" className="block text-[11px] font-medium text-[#808080]">
                       {isCoachMode ? `Microciclos de ${draft.level}` : `Unidades de ${draft.level}`}
                     </label>
-                    <span className="font-mono text-[10px] text-[#6B7280]">
+                    <span className="font-mono text-[10px] text-[#808080]">
                       {availableUnitsForLevel.length} del nivel
                     </span>
                   </div>
@@ -2061,7 +2061,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         updateField('unidad', val);
                       }
                     }}
-                    className="mt-1 w-full rounded-2xl bg-[#F6F7F9] px-3 py-2.5 text-xs font-medium text-[#111214] focus:outline-2 focus:outline-[#111214]"
+                    className="mt-1 w-full rounded-2xl bg-[#F4F4F4] px-3 py-2.5 text-xs font-medium text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
                   >
                     <option value="">Selecciona una unidad de {draft.level}...</option>
                     {availableUnitsForLevel.map((unitName) => (
@@ -2082,32 +2082,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           ? 'Ej. Microciclo 4 · Transiciones y Velocidad'
                           : `Nombre personalizado para ${draft.level}...`
                       }
-                      className="mt-2 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs text-[#111214] focus:outline-2 focus:outline-[#111214]"
+                      className="mt-2 w-full rounded-2xl border border-[#E5E5E5] bg-white px-3.5 py-2 text-xs text-[#0F0F0F] focus:outline-2 focus:outline-[#0F0F0F]"
                     />
                   )}
                 </div>
 
                 <div>
-                  <label htmlFor="plan-student-count" className="block text-[11px] font-medium text-[#8E929B]">
+                  <label htmlFor="plan-student-count" className="block text-[11px] font-medium text-[#808080]">
                     {isCoachMode ? 'N° de deportistas' : 'N° de estudiantes'}
                   </label>
                   {selectedCourse && selectedCourse.students.length > 0 ? (
                     <div
                       data-testid="plan-course-student-count"
-                      className="mt-1 flex min-h-[38px] items-center justify-between gap-2 rounded-2xl bg-[#EEF8F1] px-3 py-2 text-xs font-semibold text-[#14532D]"
+                      className="mt-1 flex min-h-[38px] items-center justify-between gap-2 rounded-2xl bg-[#EEF8F1] px-3 py-2 text-xs font-semibold text-[#3B5200]"
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>{selectedCourse.students.length} en nómina</span>
                       </span>
-                      <span className="truncate text-[10px] font-medium text-[#1A6B40]">
+                      <span className="truncate text-[10px] font-medium text-[#3B5200]">
                         {selectedCourse.name}
                       </span>
                     </div>
                   ) : (
                     <div className="mt-1 relative">
                       <Users
-                        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]"
+                        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#808080]"
                         aria-hidden="true"
                       />
                       <input
@@ -2129,7 +2129,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           updateField('studentCount', Math.max(1, Math.min(100, parsed)));
                         }}
                         placeholder="Ej. 35 alumnos"
-                        className="w-full rounded-2xl bg-[#F6F7F9] pl-8 pr-3 py-2.5 font-mono text-xs text-[#111214] tabular-nums focus:outline-2 focus:outline-[#111214]"
+                        className="w-full rounded-2xl bg-[#F4F4F4] pl-8 pr-3 py-2.5 font-mono text-xs text-[#0F0F0F] tabular-nums focus:outline-2 focus:outline-[#0F0F0F]"
                       />
                     </div>
                   )}
@@ -2140,7 +2140,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             {/* Section 1: OA & Curriculum Alignment */}
             <div className="py-6 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-semibold text-[#111214]">
+                <h2 className="font-display text-sm font-semibold text-[#0F0F0F]">
                   {isCoachMode
                     ? 'Objetivos Técnicos, Tácticos y Físicos'
                     : 'Objetivos de Aprendizaje (OA) del Nivel'}
@@ -2149,7 +2149,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenCurriculumSearch}
-                    className="rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                    className="rounded-full bg-[#F4F4F4] px-3 py-1 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5]"
                   >
                     Buscador avanzado de OA →
                   </button>
@@ -2167,8 +2167,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         onClick={() => handleToggleOA(oa.code)}
                         className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-all ${
                           selected
-                            ? 'bg-[#111214] text-white'
-                            : 'bg-[#F6F7F9] text-[#4B5563] hover:bg-[#ECEEF2] hover:text-[#111214]'
+                            ? 'bg-[#0F0F0F] text-white'
+                            : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]'
                         }`}
                       >
                         {selected && <Check className="h-3 w-3" aria-hidden="true" />}
@@ -2180,7 +2180,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               )}
 
               <div>
-                <label htmlFor="plan-oa-text" className="block text-[11px] font-medium text-[#8E929B]">
+                <label htmlFor="plan-oa-text" className="block text-[11px] font-medium text-[#808080]">
                   {isCoachMode ? 'Enfoque técnico-físico del microciclo' : 'Descripción de OA seleccionados'}
                 </label>
                 <SmartAutocompleteTextarea
@@ -2205,15 +2205,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onBlurCapture={handleCollabFieldBlur}
                 className={`space-y-2 transition-all ${
                   highlightedFieldId === 'plan-objetivo-clase'
-                    ? 'rounded-2xl ring-2 ring-[#0057FF] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#C7FF2E] p-1.5 -m-1.5'
                     : peersByField.has('objetivoClase')
-                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#F2FFCC] p-1.5 -m-1.5'
                     : ''
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <label htmlFor="plan-objetivo-clase" className="flex items-center text-xs font-semibold text-[#111214]">
+                    <label htmlFor="plan-objetivo-clase" className="flex items-center text-xs font-semibold text-[#0F0F0F]">
                       <span>{isCoachMode ? 'Objetivo de la Sesión' : 'Objetivo de la Clase'}</span>
                       {renderFieldPeerHint('objetivoClase')}
                     </label>
@@ -2223,7 +2223,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     type="button"
                     data-testid="suggest-structured-objective-btn"
                     onClick={handleApplySuggestedObjective}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F1FE] px-3 py-1 text-[11px] font-semibold text-[#503BB0] hover:bg-[#EAE3FD] transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F2FFCC] px-3 py-1 text-[11px] font-semibold text-[#3B5200] hover:bg-[#F2FFCC] transition-colors"
                     title="Genera un objetivo alineado al OA, contenido, contexto motriz y actitud (Evaluación Docente)"
                   >
                     <Wand2 className="h-3 w-3" aria-hidden="true" />
@@ -2254,7 +2254,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   data-testid="objective-pillars-bar"
                   className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]"
                 >
-                  <span className="font-semibold text-[#6B7280] mr-0.5">
+                  <span className="font-semibold text-[#808080] mr-0.5">
                     Estructura Evaluación Docente:
                   </span>
                   {[
@@ -2289,8 +2289,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         pillar.warn
                           ? 'bg-[#FCEEEC] text-[#B84A47]'
                           : pillar.ok
-                          ? 'bg-[#D7F5E3] text-[#14532D]'
-                          : 'bg-[#F4F5F7] text-[#6B7280]'
+                          ? 'bg-[#F2FFCC] text-[#3B5200]'
+                          : 'bg-[#F4F4F4] text-[#808080]'
                       }`}
                     >
                       {pillar.ok ? (
@@ -2298,7 +2298,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       ) : (
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
-                            pillar.warn ? 'bg-[#B84A47]' : 'bg-[#9CA3AF]'
+                            pillar.warn ? 'bg-[#B84A47]' : 'bg-[#808080]'
                           }`}
                         />
                       )}
@@ -2310,7 +2310,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="plan-aptitudes" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="plan-aptitudes" className="block text-xs font-medium text-[#525252]">
                     {isCoachMode ? 'Capacidades Físicas y Técnicas' : 'Aptitudes y Habilidades Motrices'}
                   </label>
                   <SmartAutocompleteTextarea
@@ -2329,7 +2329,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label htmlFor="plan-actitudes" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="plan-actitudes" className="block text-xs font-medium text-[#525252]">
                     {isCoachMode ? 'Enfoque Mental y Comunicación' : 'Actitudes (OAA / OAT)'}
                   </label>
                   <SmartAutocompleteTextarea
@@ -2353,7 +2353,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             {/* Section 2: Didactic Sequence */}
             <div className="py-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-semibold text-[#111214]">
+                <h2 className="font-display text-sm font-semibold text-[#0F0F0F]">
                   {isCoachMode ? 'Estructura de Carga y Entrenamiento' : 'Secuencia Didáctica de la Sesión'}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
@@ -2365,8 +2365,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     onClick={() => setLocalAutocompleteEnabled((prev) => !prev)}
                     className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                       localAutocompleteEnabled
-                        ? 'bg-[#111214] text-[#38BDF8]'
-                        : 'bg-[#F4F5F7] text-[#6B7280] hover:text-[#111214]'
+                        ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                        : 'bg-[#F4F4F4] text-[#808080] hover:text-[#0F0F0F]'
                     }`}
                   >
                     <Zap className="h-3 w-3" aria-hidden="true" />
@@ -2376,7 +2376,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     type="button"
                     data-testid="format-paragraphs-btn"
                     onClick={handleFormatAllParagraphs}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[11px] font-semibold text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                     title="Agrega saltos de línea y aire entre párrafos para una lectura más limpia"
                   >
                     <AlignLeft className="h-3 w-3" aria-hidden="true" />
@@ -2386,7 +2386,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     type="button"
                     data-testid="auto-distribute-blocks-btn"
                     onClick={handleAutoDistributeBlocks}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563] hover:bg-[#E8EAEE] hover:text-[#111214]"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[11px] font-semibold text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                     title="Repartir los minutos de Inicio, Desarrollo y Cierre según la duración total"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -2396,8 +2396,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     data-testid="block-duration-summary"
                     className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold tabular-nums ${
                       blocksMatchTotal
-                        ? 'bg-[#D7F5E3] text-[#14532D]'
-                        : 'bg-[#F4F1D6] text-[#5C4D0F]'
+                        ? 'bg-[#F2FFCC] text-[#3B5200]'
+                        : 'bg-[#F2FFCC] text-[#3B5200]'
                     }`}
                   >
                     {effectiveBlocks.inicio} + {effectiveBlocks.desarrollo} + {effectiveBlocks.cierre} = {blockMinutesSum} / {draft.durationMinutes} min
@@ -2407,7 +2407,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       type="button"
                       data-testid="sync-total-duration-btn"
                       onClick={handleSyncTotalToBlocks}
-                      className="rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#38BDF8] hover:bg-[#24262C]"
+                      className="rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
                     >
                       Ajustar total a {blockMinutesSum} min
                     </button>
@@ -2420,15 +2420,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onBlurCapture={handleCollabFieldBlur}
                 className={`transition-all ${
                   highlightedFieldId === 'plan-inicio'
-                    ? 'rounded-2xl ring-2 ring-[#0057FF] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#C7FF2E] p-1.5 -m-1.5'
                     : peersByField.has('inicio')
-                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#F2FFCC] p-1.5 -m-1.5'
                     : ''
                 }`}
               >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <label htmlFor="plan-inicio" className="flex items-center text-xs font-semibold text-[#111214]">
+                    <label htmlFor="plan-inicio" className="flex items-center text-xs font-semibold text-[#0F0F0F]">
                       <span>
                         {isCoachMode
                           ? 'Calentamiento / Activación Neuromuscular'
@@ -2438,8 +2438,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </label>
                     {renderSectionCommentToggle('inicio')}
                   </div>
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
-                    <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F4] px-2.5 py-0.5 text-[11px] text-[#525252]">
+                    <Clock className="h-3 w-3 text-[#808080]" aria-hidden="true" />
                     <input
                       type="number"
                       aria-label="Duración en minutos de Inicio"
@@ -2448,9 +2448,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       max={180}
                       value={draft.inicioMinutes ?? effectiveBlocks.inicio}
                       onChange={(e) => handleBlockMinuteChange('inicioMinutes', e.target.value)}
-                      className="w-12 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                      className="w-12 rounded-md border border-[#E5E5E5] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#0F0F0F] tabular-nums focus:border-[#0F0F0F] focus:outline-none"
                     />
-                    <span className="font-mono text-[10px] font-semibold text-[#6B7280]">min</span>
+                    <span className="font-mono text-[10px] font-semibold text-[#808080]">min</span>
                   </div>
                 </div>
                 <SmartAutocompleteTextarea
@@ -2479,15 +2479,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onBlurCapture={handleCollabFieldBlur}
                 className={`transition-all ${
                   highlightedFieldId === 'plan-desarrollo'
-                    ? 'rounded-2xl ring-2 ring-[#0057FF] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#C7FF2E] p-1.5 -m-1.5'
                     : peersByField.has('desarrollo')
-                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#F2FFCC] p-1.5 -m-1.5'
                     : ''
                 }`}
               >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <label htmlFor="plan-desarrollo" className="flex items-center text-xs font-semibold text-[#111214]">
+                    <label htmlFor="plan-desarrollo" className="flex items-center text-xs font-semibold text-[#0F0F0F]">
                       <span>
                         {isCoachMode
                           ? 'Bloque Principal de Carga y Tareas'
@@ -2497,8 +2497,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </label>
                     {renderSectionCommentToggle('desarrollo')}
                   </div>
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
-                    <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F4] px-2.5 py-0.5 text-[11px] text-[#525252]">
+                    <Clock className="h-3 w-3 text-[#808080]" aria-hidden="true" />
                     <input
                       type="number"
                       aria-label="Duración en minutos de Desarrollo"
@@ -2507,9 +2507,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       max={180}
                       value={draft.desarrolloMinutes ?? effectiveBlocks.desarrollo}
                       onChange={(e) => handleBlockMinuteChange('desarrolloMinutes', e.target.value)}
-                      className="w-12 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                      className="w-12 rounded-md border border-[#E5E5E5] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#0F0F0F] tabular-nums focus:border-[#0F0F0F] focus:outline-none"
                     />
-                    <span className="font-mono text-[10px] font-semibold text-[#6B7280]">min</span>
+                    <span className="font-mono text-[10px] font-semibold text-[#808080]">min</span>
                   </div>
                 </div>
                 <SmartAutocompleteTextarea
@@ -2538,15 +2538,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onBlurCapture={handleCollabFieldBlur}
                 className={`transition-all ${
                   highlightedFieldId === 'plan-cierre'
-                    ? 'rounded-2xl ring-2 ring-[#0057FF] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#C7FF2E] p-1.5 -m-1.5'
                     : peersByField.has('cierre')
-                    ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                    ? 'rounded-2xl ring-2 ring-[#F2FFCC] p-1.5 -m-1.5'
                     : ''
                 }`}
               >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <label htmlFor="plan-cierre" className="flex items-center text-xs font-semibold text-[#111214]">
+                    <label htmlFor="plan-cierre" className="flex items-center text-xs font-semibold text-[#0F0F0F]">
                       <span>
                         {isCoachMode
                           ? 'Regenerativo / Vuelta a la Calma'
@@ -2556,8 +2556,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </label>
                     {renderSectionCommentToggle('cierre')}
                   </div>
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-2.5 py-0.5 text-[11px] text-[#4B5563]">
-                    <Clock className="h-3 w-3 text-[#6B7280]" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F4] px-2.5 py-0.5 text-[11px] text-[#525252]">
+                    <Clock className="h-3 w-3 text-[#808080]" aria-hidden="true" />
                     <input
                       type="number"
                       aria-label="Duración en minutos de Cierre"
@@ -2566,9 +2566,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       max={180}
                       value={draft.cierreMinutes ?? effectiveBlocks.cierre}
                       onChange={(e) => handleBlockMinuteChange('cierreMinutes', e.target.value)}
-                      className="w-12 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#111214] tabular-nums focus:border-[#111214] focus:outline-none"
+                      className="w-12 rounded-md border border-[#E5E5E5] bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-[#0F0F0F] tabular-nums focus:border-[#0F0F0F] focus:outline-none"
                     />
-                    <span className="font-mono text-[10px] font-semibold text-[#6B7280]">min</span>
+                    <span className="font-mono text-[10px] font-semibold text-[#808080]">min</span>
                   </div>
                 </div>
                 <SmartAutocompleteTextarea
@@ -2595,7 +2595,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
             {/* Section 3: Evaluation, Resources & Inclusion (DUA) */}
             <div className="py-6 space-y-4">
-              <h2 className="font-display text-sm font-semibold text-[#111214]">
+              <h2 className="font-display text-sm font-semibold text-[#0F0F0F]">
                 {isCoachMode
                   ? 'Control de Carga, Material y Prevención'
                   : 'Evaluación, Recursos e Inclusión (DUA)'}
@@ -2607,14 +2607,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onBlurCapture={handleCollabFieldBlur}
                   className={`sm:col-span-2 transition-all ${
                     highlightedFieldId === 'plan-evaluacion'
-                      ? 'rounded-2xl ring-2 ring-[#0057FF] p-1.5 -m-1.5'
+                      ? 'rounded-2xl ring-2 ring-[#C7FF2E] p-1.5 -m-1.5'
                       : peersByField.has('evaluacion')
-                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                      ? 'rounded-2xl ring-2 ring-[#F2FFCC] p-1.5 -m-1.5'
                       : ''
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <label htmlFor="plan-evaluacion" className="flex items-center text-xs font-medium text-[#4B5563]">
+                    <label htmlFor="plan-evaluacion" className="flex items-center text-xs font-medium text-[#525252]">
                       <span>{isCoachMode ? 'Control de Carga (RPE) y Observación Técnica' : 'Indicadores de Evaluación'}</span>
                       {renderFieldPeerHint('evaluacion')}
                     </label>
@@ -2641,14 +2641,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {renderSectionCommentDrawer('evaluacion')}
                 </div>
                 <div>
-                  <label htmlFor="plan-instrumento" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="plan-instrumento" className="block text-xs font-medium text-[#525252]">
                     Instrumento
                   </label>
                   <select
                     id="plan-instrumento"
                     value={draft.instrumentoEvaluacion}
                     onChange={(e) => updateField('instrumentoEvaluacion', e.target.value)}
-                    className="mt-1 w-full rounded-2xl bg-[#F6F7F9] px-3 py-2.5 text-xs text-[#111214]"
+                    className="mt-1 w-full rounded-2xl bg-[#F4F4F4] px-3 py-2.5 text-xs text-[#0F0F0F]"
                   >
                     <option value="Lista de cotejo formativa">Lista de cotejo formativa</option>
                     <option value="Rúbrica analítica de proceso">Rúbrica analítica de proceso</option>
@@ -2661,7 +2661,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowRubricModal(true)}
-                    className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#D9D0FC] bg-[#F4F1FE] px-3 py-2 text-[11px] font-semibold text-[#503BB0] hover:bg-[#EAE3FD] transition-colors"
+                    className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#D9D0FC] bg-[#F2FFCC] px-3 py-2 text-[11px] font-semibold text-[#3B5200] hover:bg-[#F2FFCC] transition-colors"
                   >
                     <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
                     Generar rúbrica + escala
@@ -2671,7 +2671,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="plan-recursos" className="block text-xs font-medium text-[#4B5563]">
+                  <label htmlFor="plan-recursos" className="block text-xs font-medium text-[#525252]">
                     Recursos Materiales y Espacio
                   </label>
                   <SmartAutocompleteTextarea
@@ -2694,14 +2694,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onBlurCapture={handleCollabFieldBlur}
                   className={`transition-all ${
                     highlightedFieldId === 'plan-dua'
-                      ? 'rounded-2xl ring-2 ring-[#0057FF] p-1.5 -m-1.5'
+                      ? 'rounded-2xl ring-2 ring-[#C7FF2E] p-1.5 -m-1.5'
                       : peersByField.has('adaptacionesDUA')
-                      ? 'rounded-2xl ring-2 ring-[#DDD5FE] p-1.5 -m-1.5'
+                      ? 'rounded-2xl ring-2 ring-[#F2FFCC] p-1.5 -m-1.5'
                       : ''
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <label htmlFor="plan-dua" className="flex items-center text-xs font-medium text-[#4B5563]">
+                    <label htmlFor="plan-dua" className="flex items-center text-xs font-medium text-[#525252]">
                       <span>
                         {isCoachMode
                           ? 'Ajustes por Fatiga, Nivel o Prevención'
@@ -2740,13 +2740,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
             {/* Section 4: Customizable Fields */}
             <div className="pt-6 space-y-3">
-              <h2 className="font-display text-sm font-semibold text-[#111214]">
+              <h2 className="font-display text-sm font-semibold text-[#0F0F0F]">
                 Secciones Personalizadas de tu Plantilla
               </h2>
               {draft.customFields.map((field) => (
                 <div key={field.id} className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label htmlFor={`custom-${field.id}`} className="text-xs font-medium text-[#4B5563]">
+                    <label htmlFor={`custom-${field.id}`} className="text-xs font-medium text-[#525252]">
                       {field.label}
                     </label>
                     <button
@@ -2762,7 +2762,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           ['customFields']
                         )
                       }
-                      className="text-[#9CA3AF] hover:text-[#B84A47] p-1"
+                      className="text-[#808080] hover:text-[#B84A47] p-1"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -2799,12 +2799,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onChange={(e) => setNewCustomFieldLabel(e.target.value)}
                   placeholder="Agregar bloque personalizado (ej. Seguridad climática, Carga RPE...)"
                   aria-label="Nombre de nueva sección personalizada"
-                  className="flex-1 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-xs text-[#111214]"
+                  className="flex-1 rounded-2xl bg-[#F4F4F4] px-3.5 py-2.5 text-xs text-[#0F0F0F]"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomField}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-2xl bg-[#F4F5F7] px-3.5 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Agregar bloque
@@ -2824,18 +2824,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <section
             aria-label="Diagnóstico curricular instantáneo"
             data-testid="local-pedagogical-engine"
-            className="rounded-[28px] border border-[#E6E8EE] bg-white p-5 sm:p-6 shadow-[0_2px_14px_rgba(17,18,20,0.03)] space-y-4"
+            className="rounded-[28px] border border-[#E5E5E5] bg-white p-5 sm:p-6 shadow-[0_2px_14px_rgba(17,18,20,0.03)] space-y-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#111214] text-[#38BDF8]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0F0F0F] text-[#C7FF2E]">
                   <Cpu className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="font-display text-sm font-bold text-[#111214]">
+                  <h2 className="font-display text-sm font-bold text-[#0F0F0F]">
                     Diagnóstico Curricular
                   </h2>
-                  <p className="font-mono text-[10px] font-semibold text-[#1A6B40]">
+                  <p className="font-mono text-[10px] font-semibold text-[#3B5200]">
                     Revisión instantánea · Tiempos, DUA y OA
                   </p>
                 </div>
@@ -2846,9 +2846,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   data-testid="local-engine-score"
                   className={`inline-flex items-center rounded-full px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums ${
                     localAnalysis.coherenceLevel === 'alta'
-                      ? 'bg-[#D7F5E3] text-[#14532D]'
+                      ? 'bg-[#F2FFCC] text-[#3B5200]'
                       : localAnalysis.coherenceLevel === 'media'
-                      ? 'bg-[#F4F1D6] text-[#5C4D0F]'
+                      ? 'bg-[#F2FFCC] text-[#3B5200]'
                       : 'bg-[#FCEEEC] text-[#B84A47]'
                   }`}
                 >
@@ -2857,20 +2857,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
             </div>
 
-            <p className="text-xs leading-relaxed text-[#525866]">
+            <p className="text-xs leading-relaxed text-[#525252]">
               {localAnalysis.pulseSummary}
             </p>
 
             {/* Detected Minutes Bar */}
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-[11px]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
-                  <Clock className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F4F4F4] px-3.5 py-2.5 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
+                  <Clock className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
                   {localAnalysis.detectedMinutes.fromExplicitBlocks
                     ? 'Tiempos por bloque'
                     : 'Tiempos detectados'}
                 </span>
-                <span className="font-mono text-[11px] font-semibold text-[#4B5563] tabular-nums">
+                <span className="font-mono text-[11px] font-semibold text-[#525252] tabular-nums">
                   {localAnalysis.detectedMinutes.inicio ?? '—'} + {localAnalysis.detectedMinutes.desarrollo ?? '—'} + {localAnalysis.detectedMinutes.cierre ?? '—'} min / {localAnalysis.detectedMinutes.targetDuration} min
                 </span>
               </div>
@@ -2878,21 +2878,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {/* Educational Group Context Strip */}
               <div
                 data-testid="educational-context-summary"
-                className="rounded-2xl bg-[#F8F9FB] border border-[#ECEEF2] px-3.5 py-2.5 text-[11px] space-y-1"
+                className="rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] px-3.5 py-2.5 text-[11px] space-y-1"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
-                    <Users className="h-3.5 w-3.5 text-[#503BB0]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
+                    <Users className="h-3.5 w-3.5 text-[#3B5200]" aria-hidden="true" />
                     Contexto del grupo
                   </span>
-                  <span className="font-mono text-[10px] font-bold text-[#503BB0] tabular-nums">
+                  <span className="font-mono text-[10px] font-bold text-[#3B5200] tabular-nums">
                     {effectiveStudentCount
                       ? `${effectiveStudentCount} ${isCoachMode ? 'deportistas' : 'estudiantes'}`
                       : 'Sin n° definido'}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#525866] leading-snug">
-                  <strong className="text-[#111214]">{localAnalysis.groupContext.stageLabel}:</strong>{' '}
+                <p className="text-[11px] text-[#525252] leading-snug">
+                  <strong className="text-[#0F0F0F]">{localAnalysis.groupContext.stageLabel}:</strong>{' '}
                   {localAnalysis.groupContext.organizationHint}
                 </p>
               </div>
@@ -2906,8 +2906,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onClick={() => setLocalCategoryFilter('all')}
                   className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition-colors ${
                     localCategoryFilter === 'all'
-                      ? 'bg-[#111214] text-white'
-                      : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
+                      ? 'bg-[#0F0F0F] text-white'
+                      : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
                   }`}
                 >
                   Todos ({localAnalysis.suggestions.length})
@@ -2922,8 +2922,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       onClick={() => setLocalCategoryFilter(active ? 'all' : cat.category)}
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                         active
-                          ? 'bg-[#111214] text-[#38BDF8]'
-                          : 'bg-[#F6F7F9] text-[#111214] hover:bg-[#ECEEF2]'
+                          ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                          : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
                       }`}
                     >
                       <span
@@ -2943,11 +2943,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               {/* Compact 5-axis diagnostic summary */}
-              <div className="grid grid-cols-1 gap-2 rounded-2xl bg-[#F8F9FB] p-3 text-[11px]">
+              <div className="grid grid-cols-1 gap-2 rounded-2xl bg-[#FAFAFA] p-3 text-[11px]">
                 {localAnalysis.categories.map((cat) => (
                   <div key={cat.category} className="grid grid-cols-[118px_1fr] items-start gap-2">
-                    <span className="font-semibold text-[#111214]">{cat.label}:</span>
-                    <span className="text-[#525866] leading-snug">{cat.summary}</span>
+                    <span className="font-semibold text-[#0F0F0F]">{cat.label}:</span>
+                    <span className="text-[#525252] leading-snug">{cat.summary}</span>
                   </div>
                 ))}
               </div>
@@ -2955,7 +2955,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
             {/* Actionable 1-Click Local Suggestions */}
             {visibleLocalSuggestions.length === 0 ? (
-              <div className="flex items-center gap-2 rounded-2xl bg-[#D7F5E3]/70 p-3 text-xs font-medium text-[#14532D]">
+              <div className="flex items-center gap-2 rounded-2xl bg-[#F2FFCC]/70 p-3 text-xs font-medium text-[#3B5200]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Sin pendientes en esta dimensión. Tu clase cumple los criterios clave.</span>
               </div>
@@ -2966,7 +2966,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   return (
                     <div
                       key={sug.id}
-                      className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-3.5 space-y-2"
+                      className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-3.5 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
@@ -2975,13 +2975,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               sug.priority === 'alta'
                                 ? 'bg-[#FCEEEC] text-[#B84A47]'
                                 : sug.priority === 'media'
-                                ? 'bg-[#F4F1D6] text-[#5C4D0F]'
-                                : 'bg-[#EEF0F3] text-[#4B5563]'
+                                ? 'bg-[#F2FFCC] text-[#3B5200]'
+                                : 'bg-[#F4F4F4] text-[#525252]'
                             }`}
                           >
                             {sug.priority}
                           </span>
-                          <span className="truncate text-[11px] font-bold text-[#111214]">
+                          <span className="truncate text-[11px] font-bold text-[#0F0F0F]">
                             {sug.categoryLabel} · {sug.fieldLabel}
                           </span>
                         </div>
@@ -2989,13 +2989,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           type="button"
                           data-testid={`apply-local-${sug.id}`}
                           onClick={() => handleApplyLocalSuggestion(sug)}
-                          className="shrink-0 rounded-full bg-[#111214] px-2.5 py-1 text-[10px] font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors"
+                          className="shrink-0 rounded-full bg-[#0F0F0F] px-2.5 py-1 text-[10px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors"
                         >
                           Aplicar mejora
                         </button>
                       </div>
-                      <p className="text-[11px] font-medium text-[#4B5563] leading-relaxed">{sug.issue}</p>
-                      <p className="text-[11px] text-[#111214] leading-[1.6] whitespace-pre-line">
+                      <p className="text-[11px] font-medium text-[#525252] leading-relaxed">{sug.issue}</p>
+                      <p className="text-[11px] text-[#0F0F0F] leading-[1.6] whitespace-pre-line">
                         {sug.recommendation}
                       </p>
                       {sug.suggestedPatch && (
@@ -3005,13 +3005,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             onClick={() =>
                               setExpandedLocalPreviewId(previewOpen ? null : sug.id)
                             }
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#503BB0] hover:underline"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#3B5200] hover:underline"
                           >
                             <Eye className="h-3 w-3" aria-hidden="true" />
                             <span>{previewOpen ? 'Ocultar texto sugerido' : 'Ver texto sugerido'}</span>
                           </button>
                           {previewOpen && (
-                            <div className="mt-2 rounded-xl border border-[#E6E8EE] bg-white p-3 text-[11px] leading-[1.68] text-[#2B2F36] whitespace-pre-line">
+                            <div className="mt-2 rounded-xl border border-[#E5E5E5] bg-white p-3 text-[11px] leading-[1.68] text-[#2E2E2E] whitespace-pre-line">
                               {sug.suggestedPatch}
                             </div>
                           )}
@@ -3029,37 +3029,37 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <section
               aria-label="Asistente Pedagógico IA disponible en planes Plus y Pro"
               data-testid="gemini-locked-card"
-              className="rounded-[28px] border border-[#ECEEF2] bg-[#F6F7F9] p-5 sm:p-6 space-y-4"
+              className="rounded-[28px] border border-[#E5E5E5] bg-[#F4F4F4] p-5 sm:p-6 space-y-4"
             >
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] text-white">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0F0F0F] text-white">
                   <Lock className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-mono text-[10px] font-semibold text-[#6B7280]">
+                  <p className="font-mono text-[10px] font-semibold text-[#808080]">
                     Plan Base Gratis · Diagnóstico incluido
                   </p>
-                  <h2 className="font-display text-sm font-bold text-[#111214]">
+                  <h2 className="font-display text-sm font-bold text-[#0F0F0F]">
                     Asistente Pedagógico IA
                   </h2>
                 </div>
               </div>
 
-              <p className="text-xs leading-relaxed text-[#525866]">
+              <p className="text-xs leading-relaxed text-[#525252]">
                 Ya cuentas gratis con el <strong>Diagnóstico Curricular Instantáneo</strong> y sugerencias al escribir. Activa <strong>Plus ($2.990/mes o $6.990 × 3m)</strong> o <strong>Pro ($5.490/mes o $12.990 × 3m)</strong> para sumar corrección de estilo natural y revisión profunda con inteligencia artificial.
               </p>
 
               <div
                 data-testid="user-ai-token-ledger"
-                className="rounded-2xl bg-white p-3.5 space-y-1.5 border border-[#ECEEF2] text-[11px]"
+                className="rounded-2xl bg-white p-3.5 space-y-1.5 border border-[#E5E5E5] text-[11px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#111214]">Diagnóstico Curricular</span>
-                  <span className="font-mono font-bold text-[#14532D]">Ilimitado</span>
+                  <span className="font-semibold text-[#0F0F0F]">Diagnóstico Curricular</span>
+                  <span className="font-mono font-bold text-[#3B5200]">Ilimitado</span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[#525866]">
+                <div className="flex items-center justify-between gap-2 text-[#525252]">
                   <span>Análisis IA mensuales ({aiTokenUsage?.monthKey ?? 'mes actual'})</span>
-                  <span className="font-mono font-semibold text-[#111214]">Disponible en Plus/PRO</span>
+                  <span className="font-mono font-semibold text-[#0F0F0F]">Disponible en Plus/PRO</span>
                 </div>
               </div>
 
@@ -3067,7 +3067,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPricing}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-white hover:bg-[#24262C] transition-colors"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-bold text-white hover:bg-[#2E2E2E] transition-colors"
                 >
                   Ver planes mensuales →
                 </button>
@@ -3076,17 +3076,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           ) : (
             <section
               aria-label="Asistente pedagógico con inteligencia artificial"
-              className="rounded-[28px] bg-[#F6F7F9] p-5 sm:p-6"
+              className="rounded-[28px] bg-[#F4F4F4] p-5 sm:p-6"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#111214]">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#9884F4] text-white">
+                  <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#0F0F0F]">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#2E2E2E] text-white">
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
                     Asistente Pedagógico IA
                   </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#6B7280]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#808080]">
                     Solicita revisión alineada a las Bases MINEDUC, nuevas variantes didácticas o pulido de redacción manteniendo tu estilo docente.
                   </p>
                 </div>
@@ -3096,33 +3096,33 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {aiTokenUsage && (
                 <div
                   data-testid="user-ai-token-ledger"
-                  className="mt-4 rounded-2xl bg-white p-3.5 space-y-2 border border-[#ECEEF2]"
+                  className="mt-4 rounded-2xl bg-white p-3.5 space-y-2 border border-[#E5E5E5]"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#111214]">
+                    <span className="font-semibold text-[#0F0F0F]">
                       Cuota IA ({aiTokenUsage.monthKey})
                     </span>
-                    <span className="font-mono text-[11px] font-bold text-[#503BB0] tabular-nums">
+                    <span className="font-mono text-[11px] font-bold text-[#3B5200] tabular-nums">
                       {aiTokenUsage.isUnlimited
                         ? 'Ilimitado'
                         : `${formatTokenCount(aiTokenUsage.tokensRemaining)} disp.`}
                     </span>
                   </div>
                   {!aiTokenUsage.isUnlimited && (
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECEEF2]">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
                       <div
                         className={`h-full rounded-full transition-all ${
                           aiTokenUsage.usagePct >= 90
                             ? 'bg-[#B84A47]'
                             : aiTokenUsage.usagePct >= 70
                             ? 'bg-amber-500'
-                            : 'bg-[#7C5DF9]'
+                            : 'bg-[#3B5200]'
                         }`}
                         style={{ width: `${Math.min(100, aiTokenUsage.usagePct)}%` }}
                       />
                     </div>
                   )}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#6B7280] font-mono">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#808080] font-mono">
                     <span>
                       {aiTokenUsage.isUnlimited
                         ? `${aiTokenUsage.requestsUsed} consultas este mes`
@@ -3134,7 +3134,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               )}
 
               {/* Explicit User Consent Checkbox */}
-              <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-2xl bg-white p-3.5 text-xs text-[#4B5563]">
+              <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-2xl bg-white p-3.5 text-xs text-[#525252]">
                 <input
                   type="checkbox"
                   checked={geminiAuthorized}
@@ -3143,10 +3143,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     setGeminiAuthorized(checked);
                     if (checked) setGeminiError('');
                   }}
-                  className="mt-0.5 h-4 w-4 rounded accent-[#111214]"
+                  className="mt-0.5 h-4 w-4 rounded accent-[#0F0F0F]"
                 />
                 <span>
-                  <strong className="font-semibold text-[#111214]">Autorizo el análisis IA</strong> sobre esta planificación cuando yo lo solicite.
+                  <strong className="font-semibold text-[#0F0F0F]">Autorizo el análisis IA</strong> sobre esta planificación cuando yo lo solicite.
                 </span>
               </label>
 
@@ -3154,16 +3154,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {caps.canUseRealtimeGemini && (
                 <div
                   data-testid="gemini-realtime-panel"
-                  className="mt-4 rounded-2xl bg-[#111214] p-4 text-white space-y-3"
+                  className="mt-4 rounded-2xl bg-[#0F0F0F] p-4 text-white space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Radio className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
+                      <Radio className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
                       <span className="font-display text-xs font-bold">
                         Pulso Pedagógico Rápido (PRO)
                       </span>
                     </div>
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] text-[#38BDF8]">
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] text-[#C7FF2E]">
                       PRO
                     </span>
                   </div>
@@ -3181,7 +3181,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     {realtimeLoading ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                      <Sparkles className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
                     )}
                     {realtimeLoading ? 'Analizando borrador...' : 'Pedir pulso IA puntual'}
                   </button>
@@ -3196,7 +3196,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <div className="space-y-2.5 pt-1">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="text-white/70">Coherencia actual:</span>
-                        <span className="font-mono font-bold text-[#38BDF8] uppercase">
+                        <span className="font-mono font-bold text-[#C7FF2E] uppercase">
                           {realtimeResult.coherenceLevel}
                         </span>
                       </div>
@@ -3207,13 +3207,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {realtimeResult.liveTips.map((tip) => (
                         <div key={tip.id} className="rounded-xl bg-white/10 p-3 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-[#38BDF8]">
+                            <span className="text-[11px] font-bold text-[#C7FF2E]">
                               {tip.fieldLabel}
                             </span>
                             <button
                               type="button"
                               onClick={() => applyRealtimeTip(tip)}
-                              className="rounded-full bg-[#0057FF] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#0046D1]"
+                              className="rounded-full bg-[#C7FF2E] px-2.5 py-0.5 text-[10px] font-bold text-[#0F0F0F] hover:bg-[#B8F01D]"
                             >
                               Aplicar
                             </button>
@@ -3235,7 +3235,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="button"
                   disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
                   onClick={() => void handleGeminiAction('review')}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#111214] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#26282E] disabled:cursor-not-allowed disabled:bg-[#E5E7EB] disabled:text-[#9CA3AF] transition-colors"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#0F0F0F] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:cursor-not-allowed disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
                 >
                   {geminiLoading === 'review' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -3249,12 +3249,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="button"
                   disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
                   onClick={() => void handleGeminiAction('suggest')}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-semibold text-[#111214] hover:bg-[#ECEEF2] disabled:cursor-not-allowed disabled:bg-white/60 disabled:text-[#9CA3AF] transition-colors"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:bg-white/60 disabled:text-[#808080] transition-colors"
                 >
                   {geminiLoading === 'suggest' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Lightbulb className="h-3.5 w-3.5 text-[#111214]" aria-hidden="true" />
+                    <Lightbulb className="h-3.5 w-3.5 text-[#0F0F0F]" aria-hidden="true" />
                   )}
                   Sugerencias IA avanzadas
                 </button>
@@ -3263,7 +3263,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="button"
                   disabled={!geminiAuthorized || geminiLoading !== null || (aiTokenUsage ? !aiTokenUsage.canRunAi : false)}
                   onClick={() => void handleGeminiAction('correct')}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#0057FF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0046D1] disabled:cursor-not-allowed disabled:bg-[#E5E7EB] disabled:text-[#9CA3AF] transition-colors"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#C7FF2E] px-4 py-2.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#B8F01D] disabled:cursor-not-allowed disabled:bg-[#E5E5E5] disabled:text-[#808080] transition-colors"
                 >
                   {geminiLoading === 'correct' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -3275,7 +3275,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               {lastGeminiCostNote && (
-                <p className="mt-3 rounded-xl bg-white px-3 py-2 font-mono text-[10px] font-medium text-[#525866]">
+                <p className="mt-3 rounded-xl bg-white px-3 py-2 font-mono text-[10px] font-medium text-[#525252]">
                   {lastGeminiCostNote}
                 </p>
               )}
@@ -3288,14 +3288,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
             {/* Result Tabs */}
             {(reviewResult || suggestionsResult || correctionResult) && (
-              <div className="mt-5 border-t border-[#E5E7EB] pt-4">
+              <div className="mt-5 border-t border-[#E5E5E5] pt-4">
                 <div className="flex items-center gap-1 rounded-2xl bg-white p-1">
                   {reviewResult && (
                     <button
                       type="button"
                       onClick={() => setActiveAIPanel('review')}
                       className={`flex-1 rounded-xl py-1.5 text-xs font-semibold ${
-                        activeAIPanel === 'review' ? 'bg-[#111214] text-white' : 'text-[#6B7280]'
+                        activeAIPanel === 'review' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
                       }`}
                     >
                       Revisión
@@ -3306,7 +3306,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       type="button"
                       onClick={() => setActiveAIPanel('suggest')}
                       className={`flex-1 rounded-xl py-1.5 text-xs font-semibold ${
-                        activeAIPanel === 'suggest' ? 'bg-[#111214] text-white' : 'text-[#6B7280]'
+                        activeAIPanel === 'suggest' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
                       }`}
                     >
                       Sugerencias
@@ -3317,7 +3317,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       type="button"
                       onClick={() => setActiveAIPanel('correct')}
                       className={`flex-1 rounded-xl py-1.5 text-xs font-semibold ${
-                        activeAIPanel === 'correct' ? 'bg-[#111214] text-white' : 'text-[#6B7280]'
+                        activeAIPanel === 'correct' ? 'bg-[#0F0F0F] text-white' : 'text-[#808080]'
                       }`}
                     >
                       Corrección
@@ -3331,10 +3331,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <div
                       className={`flex items-center justify-between gap-2 rounded-2xl p-3 font-semibold ${
                         reviewResult.verdict === 'cumple'
-                          ? 'bg-[#D7F5E3] text-[#14532D]'
+                          ? 'bg-[#F2FFCC] text-[#3B5200]'
                           : reviewResult.verdict === 'no_corresponde'
                           ? 'bg-[#FCEEEC] text-[#B84A47]'
-                          : 'bg-[#F4F1D6] text-[#5C4D0F]'
+                          : 'bg-[#F2FFCC] text-[#3B5200]'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
@@ -3356,7 +3356,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               'General'
                             )
                           }
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/85 px-2.5 py-1 text-[10px] font-bold text-[#111214] hover:bg-white"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/85 px-2.5 py-1 text-[10px] font-bold text-[#0F0F0F] hover:bg-white"
                         >
                           <Share2 className="h-3 w-3" aria-hidden="true" />
                           Chat
@@ -3364,18 +3364,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       )}
                     </div>
 
-                    <p className="leading-[1.68] text-[#111214] whitespace-pre-line">
+                    <p className="leading-[1.68] text-[#0F0F0F] whitespace-pre-line">
                       {reviewResult.summary}
                     </p>
-                    <p className="leading-[1.68] text-[#4B5563] whitespace-pre-line">
-                      <strong className="text-[#111214]">Alineación curricular: </strong>
+                    <p className="leading-[1.68] text-[#525252] whitespace-pre-line">
+                      <strong className="text-[#0F0F0F]">Alineación curricular: </strong>
                       {reviewResult.curriculumAlignment}
                     </p>
 
                     {reviewResult.strengths.length > 0 && (
                       <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
-                        <p className="font-semibold text-[#111214]">Fortalezas</p>
-                        <ul className="list-disc space-y-1.5 pl-4 text-[#4B5563] leading-relaxed">
+                        <p className="font-semibold text-[#0F0F0F]">Fortalezas</p>
+                        <ul className="list-disc space-y-1.5 pl-4 text-[#525252] leading-relaxed">
                           {reviewResult.strengths.map((s, i) => (
                             <li key={i}>{s}</li>
                           ))}
@@ -3385,8 +3385,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                     {reviewResult.gaps.length > 0 && (
                       <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
-                        <p className="font-semibold text-[#111214]">Aspectos por mejorar</p>
-                        <ul className="list-disc space-y-1.5 pl-4 text-[#4B5563] leading-relaxed">
+                        <p className="font-semibold text-[#0F0F0F]">Aspectos por mejorar</p>
+                        <ul className="list-disc space-y-1.5 pl-4 text-[#525252] leading-relaxed">
                           {reviewResult.gaps.map((g, i) => (
                             <li key={i}>{g}</li>
                           ))}
@@ -3396,8 +3396,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                     {reviewResult.missingElements.length > 0 && (
                       <div className="rounded-2xl bg-white p-3.5 space-y-1.5">
-                        <p className="font-semibold text-[#111214]">Elementos faltantes</p>
-                        <ul className="list-disc space-y-1.5 pl-4 text-[#4B5563] leading-relaxed">
+                        <p className="font-semibold text-[#0F0F0F]">Elementos faltantes</p>
+                        <ul className="list-disc space-y-1.5 pl-4 text-[#525252] leading-relaxed">
                           {reviewResult.missingElements.map((m, i) => (
                             <li key={i}>{m}</li>
                           ))}
@@ -3405,7 +3405,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       </div>
                     )}
 
-                    <p className="text-[11px] text-[#8E929B]">
+                    <p className="text-[11px] text-[#808080]">
                       Referencia: {reviewResult.baseReference}
                     </p>
                   </div>
@@ -3415,7 +3415,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {activeAIPanel === 'suggest' && suggestionsResult && (
                   <div className="mt-4 space-y-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="leading-[1.68] text-[#111214] whitespace-pre-line">
+                      <p className="leading-[1.68] text-[#0F0F0F] whitespace-pre-line">
                         {suggestionsResult.overview}
                       </p>
                       {isCollaborating && (
@@ -3430,7 +3430,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               'General'
                             )
                           }
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#111214] border border-[#E5E7EB] hover:bg-[#F4F5F7]"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#0F0F0F] border border-[#E5E5E5] hover:bg-[#F4F4F4]"
                         >
                           <Share2 className="h-3 w-3" aria-hidden="true" />
                           Chat
@@ -3441,23 +3441,23 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {suggestionsResult.suggestions.map((sug, i) => (
                         <div key={i} className="rounded-2xl bg-white p-3.5 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#111214]">{sug.section}</span>
+                            <span className="font-semibold text-[#0F0F0F]">{sug.section}</span>
                             <span
                               className={`rounded-lg px-2 py-0.5 font-mono text-[10px] font-semibold ${
                                 sug.priority === 'alta'
                                   ? 'bg-[#FCEEEC] text-[#B84A47]'
                                   : sug.priority === 'media'
-                                  ? 'bg-[#F4F1D6] text-[#5C4D0F]'
-                                  : 'bg-[#EEF0F3] text-[#4B5563]'
+                                  ? 'bg-[#F2FFCC] text-[#3B5200]'
+                                  : 'bg-[#F4F4F4] text-[#525252]'
                               }`}
                             >
                               {sug.priority}
                             </span>
                           </div>
-                          <p className="text-[#6B7280] leading-relaxed whitespace-pre-line">
+                          <p className="text-[#808080] leading-relaxed whitespace-pre-line">
                             {sug.issue}
                           </p>
-                          <p className="text-[#111214] leading-[1.68] whitespace-pre-line">
+                          <p className="text-[#0F0F0F] leading-[1.68] whitespace-pre-line">
                             {sug.recommendation}
                           </p>
                         </div>
@@ -3469,18 +3469,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {/* Natural Correction Preview */}
                 {activeAIPanel === 'correct' && correctionResult && (
                   <div className="mt-4 space-y-3 text-xs">
-                    <p className="leading-[1.68] text-[#111214] whitespace-pre-line">
+                    <p className="leading-[1.68] text-[#0F0F0F] whitespace-pre-line">
                       {correctionResult.rationale}
                     </p>
-                    <p className="rounded-2xl bg-white p-3.5 text-[#4B5563] leading-relaxed whitespace-pre-line">
-                      <strong className="text-[#111214]">Preservación de tu estilo: </strong>
+                    <p className="rounded-2xl bg-white p-3.5 text-[#525252] leading-relaxed whitespace-pre-line">
+                      <strong className="text-[#0F0F0F]">Preservación de tu estilo: </strong>
                       {correctionResult.tonePreservationNotes}
                     </p>
 
                     <button
                       type="button"
                       onClick={applyAllCorrections}
-                      className="w-full rounded-full bg-[#111214] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors"
+                      className="w-full rounded-full bg-[#0F0F0F] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] transition-colors"
                     >
                       Aplicar corrección completa al borrador
                     </button>
@@ -3499,18 +3499,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         const proposed = correctionResult.correctedFields[key];
                         if (!proposed) return null;
                         return (
-                          <div key={key} className="rounded-2xl bg-white p-3.5 space-y-2 border border-[#ECEEF2]">
+                          <div key={key} className="rounded-2xl bg-white p-3.5 space-y-2 border border-[#E5E5E5]">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-[#111214]">{label}</span>
+                              <span className="font-semibold text-[#0F0F0F]">{label}</span>
                               <button
                                 type="button"
                                 onClick={() => applySingleFieldCorrection(key, proposed)}
-                                className="rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#0057FF] hover:text-white"
+                                className="rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#C7FF2E] hover:text-[#0F0F0F]"
                               >
                                 Aplicar
                               </button>
                             </div>
-                            <div className="max-h-56 overflow-y-auto rounded-xl bg-[#FAFBFD] p-3 text-[11px] leading-[1.7] text-[#2B2F36] whitespace-pre-line">
+                            <div className="max-h-56 overflow-y-auto rounded-xl bg-[#FAFAFA] p-3 text-[11px] leading-[1.7] text-[#2E2E2E] whitespace-pre-line">
                               {proposed}
                             </div>
                           </div>
@@ -3529,17 +3529,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <section
               aria-label="Guía paso a paso Modo Estudiante"
               data-testid="student-mode-guide"
-              className="rounded-[28px] bg-[#E8F0FF] p-5 sm:p-6"
+              className="rounded-[28px] bg-[#F2FFCC] p-5 sm:p-6"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-semibold text-[#111214]">
+                <h2 className="font-display text-sm font-semibold text-[#0F0F0F]">
                   Guía · Modo Estudiante
                 </h2>
-                <span className="rounded-lg bg-[#111214] px-2.5 py-0.5 font-mono text-xs font-semibold text-white tabular-nums">
+                <span className="rounded-lg bg-[#0F0F0F] px-2.5 py-0.5 font-mono text-xs font-semibold text-white tabular-nums">
                   {checklist.completedCount}/{checklist.totalCount}
                 </span>
               </div>
-              <p className="mt-1.5 text-xs text-[#4B5563]">
+              <p className="mt-1.5 text-xs text-[#525252]">
                 Sigue los pasos recomendados por los Planes de Estudio MINEDUC para estructurar una clase coherente.
               </p>
 
@@ -3549,16 +3549,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <li key={item.id} className="flex items-start gap-2 text-xs">
                     <CheckCircle2
                       className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                        item.completed ? 'text-emerald-600' : 'text-[#C5C8D0]'
+                        item.completed ? 'text-emerald-600' : 'text-[#CCCCCC]'
                       }`}
                       aria-hidden="true"
                     />
                     <div>
-                      <span className={item.completed ? 'font-semibold text-[#111214]' : 'text-[#4B5563]'}>
+                      <span className={item.completed ? 'font-semibold text-[#0F0F0F]' : 'text-[#525252]'}>
                         {item.label}
                       </span>
                       {!item.completed && (
-                        <p className="text-[11px] text-[#6B7280]">{item.hint}</p>
+                        <p className="text-[11px] text-[#808080]">{item.hint}</p>
                       )}
                     </div>
                   </li>
@@ -3569,9 +3569,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <div className="mt-4 space-y-2.5">
                 {STUDENT_MODE_GUIDE.map((step) => (
                   <div key={step.step} className="rounded-2xl bg-white/75 p-3">
-                    <p className="text-xs font-semibold text-[#111214]">{step.title}</p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#4B5563]">{step.tip}</p>
-                    <p className="mt-1 text-[11px] italic text-[#111214]/80">{step.example}</p>
+                    <p className="text-xs font-semibold text-[#0F0F0F]">{step.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-[#525252]">{step.tip}</p>
+                    <p className="mt-1 text-[11px] italic text-[#0F0F0F]/80">{step.example}</p>
                   </div>
                 ))}
               </div>
@@ -3592,14 +3592,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             onSubmit={handleSaveAsTemplate}
             className="w-full max-w-md rounded-[28px] bg-white p-6 shadow-[0_24px_64px_rgba(17,18,20,0.2)]"
           >
-            <h3 id="save-tpl-title" className="font-display text-base font-semibold text-[#111214]">
+            <h3 id="save-tpl-title" className="font-display text-base font-semibold text-[#0F0F0F]">
               Guardar estructura como plantilla reutilizable
             </h3>
-            <p className="mt-1 text-xs text-[#6B7280]">
+            <p className="mt-1 text-xs text-[#808080]">
               Guardará el contexto, duración ({draft.durationMinutes} min) y tus {draft.customFields.length} bloques personalizados.
             </p>
             <div className="mt-4">
-              <label htmlFor="tpl-name-input" className="block text-xs font-medium text-[#6B7280]">
+              <label htmlFor="tpl-name-input" className="block text-xs font-medium text-[#808080]">
                 Nombre de la plantilla
               </label>
               <input
@@ -3609,20 +3609,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 value={newTemplateName}
                 onChange={(e) => setNewTemplateName(e.target.value)}
                 placeholder="Ej. Mi plantilla Colegio Los Andes 90 min"
-                className="mt-1 w-full rounded-2xl bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#111214]"
+                className="mt-1 w-full rounded-2xl bg-[#F4F4F4] px-3.5 py-2.5 text-sm text-[#0F0F0F]"
               />
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowTemplateModal(false)}
-                className="rounded-full px-4 py-2 text-xs font-medium text-[#6B7280] hover:bg-[#F4F5F7]"
+                className="rounded-full px-4 py-2 text-xs font-medium text-[#808080] hover:bg-[#F4F4F4]"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                className="rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
               >
                 Guardar plantilla
               </button>

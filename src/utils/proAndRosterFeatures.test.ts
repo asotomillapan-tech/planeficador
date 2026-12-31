@@ -221,7 +221,7 @@ test('Curriculum coverage map crosses plans and annual units against MINEDUC OAs
       linkedPlanIds: [],
       objectivesSummary: 'Unidad de prueba',
       assessmentStrategy: 'Rúbrica',
-      color: '#9884F4',
+      color: '#2E2E2E',
       updatedAt: '2026-04-01T10:00:00Z',
     },
   ];

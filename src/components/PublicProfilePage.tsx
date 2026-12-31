@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BrandLogo } from './BrandLogo';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -211,7 +212,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
   const isOwner = Boolean(currentUser && data && currentUser.id === data.profile.id);
 
   return (
-    <div className="min-h-screen bg-white text-[#111214]">
+    <div className="min-h-screen bg-white text-[#0F0F0F]">
       {/* Minimal Public Top Bar */}
       <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-4 px-4 sm:px-8">
@@ -219,10 +220,8 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             to={currentUser ? APP_ROUTES.home : '/'}
             className="flex items-center gap-2.5 whitespace-nowrap"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
-              PE
-            </span>
-            <span className="font-display text-base font-bold tracking-tight text-[#111214]">
+            <BrandLogo size="sm" />
+            <span className="font-display text-base font-bold tracking-tight text-[#0F0F0F]">
               PlanEFIcador
             </span>
           </Link>
@@ -231,7 +230,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             {currentUser ? (
               <Link
                 to={APP_ROUTES.profile}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] whitespace-nowrap"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Volver a mi app</span>
@@ -240,13 +239,13 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
               <>
                 <Link
                   to={LOGIN_ROUTE}
-                  className="inline-flex min-h-[40px] items-center rounded-full bg-[#F4F5F7] px-3.5 sm:px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-[#F4F4F4] px-3.5 sm:px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
                 >
                   Iniciar sesión
                 </Link>
                 <Link
                   to={REGISTER_ROUTE}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] whitespace-nowrap"
                 >
                   <span>Unirme</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -259,19 +258,19 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
 
       <main className="mx-auto max-w-[1120px] px-4 py-8 sm:px-8 space-y-8">
         {loading ? (
-          <div className="flex flex-col items-center justify-center rounded-[32px] bg-[#F6F7F9] py-20 text-sm text-[#6B7280] gap-3">
-            <Loader2 className="h-5 w-5 animate-spin text-[#111214]" aria-hidden="true" />
+          <div className="flex flex-col items-center justify-center rounded-[32px] bg-[#F4F4F4] py-20 text-sm text-[#808080] gap-3">
+            <Loader2 className="h-5 w-5 animate-spin text-[#0F0F0F]" aria-hidden="true" />
             <span>Cargando perfil público...</span>
           </div>
         ) : error || !data ? (
-          <section className="mx-auto max-w-lg rounded-[32px] bg-[#F6F7F9] p-10 text-center space-y-4">
-            <h1 className="font-display text-2xl font-bold text-[#111214]">Perfil no encontrado</h1>
-            <p className="text-sm text-[#525866]">
+          <section className="mx-auto max-w-lg rounded-[32px] bg-[#F4F4F4] p-10 text-center space-y-4">
+            <h1 className="font-display text-2xl font-bold text-[#0F0F0F]">Perfil no encontrado</h1>
+            <p className="text-sm text-[#525252]">
               {error || 'No existe un usuario público con ese enlace.'}
             </p>
             <Link
               to={currentUser ? APP_ROUTES.profile : '/'}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-semibold text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{currentUser ? 'Ir a mi perfil' : 'Volver al inicio'}</span>
@@ -282,7 +281,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             {/* Public Profile Header */}
             <section
               data-testid="public-profile-hero"
-              className="rounded-[32px] bg-[#F6F7F9] p-6 sm:p-9"
+              className="rounded-[32px] bg-[#F4F4F4] p-6 sm:p-9"
             >
               <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
                 <div className="flex items-start gap-4 sm:gap-5 min-w-0">
@@ -296,19 +295,19 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                   />
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111214]">
+                      <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F0F0F]">
                         {data.profile.name}
                       </h1>
-                      <span className="font-mono text-xs text-[#6B7280]">
+                      <span className="font-mono text-xs text-[#808080]">
                         {data.profile.handle}
                       </span>
                     </div>
-                    <p className="text-sm font-medium text-[#374151]">
+                    <p className="text-sm font-medium text-[#2E2E2E]">
                       {data.profile.roleTitle}
                       {data.profile.institution ? ` · ${data.profile.institution}` : ''}
                     </p>
                     {(data.profile.city || data.profile.specialty) && (
-                      <p className="flex items-center gap-1.5 text-xs text-[#6B7280]">
+                      <p className="flex items-center gap-1.5 text-xs text-[#808080]">
                         <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>
                           {[data.profile.city, data.profile.specialty].filter(Boolean).join(' · ')}
@@ -316,7 +315,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                       </p>
                     )}
                     {data.profile.bio && (
-                      <p className="pt-1 text-sm leading-relaxed text-[#525866] max-w-2xl">
+                      <p className="pt-1 text-sm leading-relaxed text-[#525252] max-w-2xl">
                         {data.profile.bio}
                       </p>
                     )}
@@ -327,7 +326,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleCopyUrl()}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#111214] border border-[#E5E7EB] hover:bg-[#111214] hover:text-white transition-colors"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0F0F0F] border border-[#E5E5E5] hover:bg-[#0F0F0F] hover:text-white transition-colors"
                   >
                     {copiedLink ? (
                       <>
@@ -350,8 +349,8 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                         onClick={() => void handleToggleFollow()}
                         className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
                           isFollowing
-                            ? 'bg-[#0057FF] text-white hover:bg-[#0046D1]'
-                            : 'bg-white text-[#111214] border border-[#111214] hover:bg-[#111214] hover:text-white'
+                            ? 'bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D]'
+                            : 'bg-white text-[#0F0F0F] border border-[#0F0F0F] hover:bg-[#0F0F0F] hover:text-white'
                         }`}
                       >
                         {isFollowing ? (
@@ -369,7 +368,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
 
                       {friendStatus === 'connected' ? (
                         <div className="inline-flex items-center gap-1">
-                          <span className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#85E8A8] px-4 py-2 text-xs font-bold text-[#111214]">
+                          <span className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#C7FF2E] px-4 py-2 text-xs font-bold text-[#0F0F0F]">
                             <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Amigos</span>
                           </span>
@@ -379,7 +378,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                             aria-label="Quitar de mis amigos"
                             title="Quitar de mis amigos"
                             onClick={() => void handleRemoveOrCancelFriend()}
-                            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white text-[#6B7280] border border-[#E5E7EB] hover:bg-[#FCEEEC] hover:text-[#B84A47] hover:border-[#F5D0CE] transition-colors"
+                            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white text-[#808080] border border-[#E5E5E5] hover:bg-[#FCEEEC] hover:text-[#B84A47] hover:border-[#F5D0CE] transition-colors"
                           >
                             <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -389,7 +388,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                           type="button"
                           disabled={connecting}
                           onClick={() => void handleRemoveOrCancelFriend()}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#525866] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#E5E5E5] px-4 py-2 text-xs font-semibold text-[#525252] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Cancelar solicitud</span>
@@ -400,7 +399,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                             type="button"
                             disabled={connecting}
                             onClick={() => void handleRespondFriend('accept')}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
                           >
                             <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Aceptar amistad</span>
@@ -410,7 +409,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                             disabled={connecting}
                             aria-label="Rechazar solicitud"
                             onClick={() => void handleRespondFriend('decline')}
-                            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white text-[#6B7280] border border-[#E5E7EB] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white text-[#808080] border border-[#E5E5E5] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -420,7 +419,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                           type="button"
                           disabled={connecting}
                           onClick={() => void handleConnect()}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors"
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] transition-colors"
                         >
                           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Agregar amigo</span>
@@ -431,13 +430,13 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center gap-6 border-t border-[#E6E8EE] pt-4 text-xs text-[#525866]">
+              <div className="mt-6 flex flex-wrap items-center gap-6 border-t border-[#E5E5E5] pt-4 text-xs text-[#525252]">
                 <button
                   type="button"
                   onClick={() => setPublicTab('posts')}
-                  className="hover:text-[#111214] transition-colors"
+                  className="hover:text-[#0F0F0F] transition-colors"
                 >
-                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                  <strong className="font-display text-base text-[#0F0F0F] tabular-nums">
                     {data.posts?.length ?? 0}
                   </strong>{' '}
                   publicaciones
@@ -445,29 +444,29 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                 <button
                   type="button"
                   onClick={() => setPublicTab('plans')}
-                  className="inline-flex items-center gap-1.5 hover:text-[#111214] transition-colors"
+                  className="inline-flex items-center gap-1.5 hover:text-[#0F0F0F] transition-colors"
                 >
-                  <Globe className="h-3.5 w-3.5 text-[#111214]" aria-hidden="true" />
-                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                  <Globe className="h-3.5 w-3.5 text-[#0F0F0F]" aria-hidden="true" />
+                  <strong className="font-display text-base text-[#0F0F0F] tabular-nums">
                     {data.publicPlans.length}
                   </strong>{' '}
                   planificaciones públicas
                 </button>
                 <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-3.5 w-3.5 text-[#111214]" aria-hidden="true" />
-                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                  <Users className="h-3.5 w-3.5 text-[#0F0F0F]" aria-hidden="true" />
+                  <strong className="font-display text-base text-[#0F0F0F] tabular-nums">
                     {data.friendsCount}
                   </strong>{' '}
                   amigos
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                  <strong className="font-display text-base text-[#0F0F0F] tabular-nums">
                     {data.followersCount ?? 0}
                   </strong>{' '}
                   seguidores
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <strong className="font-display text-base text-[#111214] tabular-nums">
+                  <strong className="font-display text-base text-[#0F0F0F] tabular-nums">
                     {data.followingCount ?? 0}
                   </strong>{' '}
                   siguiendo
@@ -476,14 +475,14 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             </section>
 
             {/* Profile Content Switcher: Publicaciones vs Planificaciones */}
-            <div className="flex items-center gap-1 rounded-full bg-[#F4F5F7] p-1 w-fit">
+            <div className="flex items-center gap-1 rounded-full bg-[#F4F4F4] p-1 w-fit">
               <button
                 type="button"
                 onClick={() => setPublicTab('posts')}
                 className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                   publicTab === 'posts'
-                    ? 'bg-[#111214] text-white'
-                    : 'text-[#525866] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'text-[#525252] hover:text-[#0F0F0F]'
                 }`}
               >
                 Publicaciones ({data.posts?.length ?? 0})
@@ -493,8 +492,8 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                 onClick={() => setPublicTab('plans')}
                 className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                   publicTab === 'plans'
-                    ? 'bg-[#111214] text-white'
-                    : 'text-[#525866] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'text-[#525252] hover:text-[#0F0F0F]'
                 }`}
               >
                 Planificaciones públicas ({data.publicPlans.length})
@@ -505,11 +504,11 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             {publicTab === 'posts' && (
               <section className="space-y-4">
                 {(data.posts?.length ?? 0) === 0 ? (
-                  <div className="rounded-[28px] border border-[#ECEEF2] bg-white p-10 text-center text-sm text-[#6B7280]">
+                  <div className="rounded-[28px] border border-[#E5E5E5] bg-white p-10 text-center text-sm text-[#808080]">
                     Este usuario aún no ha compartido publicaciones en la comunidad.
                   </div>
                 ) : (
-                  <div className="rounded-3xl border border-[#ECEEF2] bg-white overflow-hidden divide-y divide-[#ECEEF2]">
+                  <div className="rounded-3xl border border-[#E5E5E5] bg-white overflow-hidden divide-y divide-[#E5E5E5]">
                     {(data.posts ?? []).map((post) => (
                       <FeedPostCard
                         key={post.id}
@@ -528,16 +527,16 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             {publicTab === 'plans' && (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-bold text-[#111214]">
+                <h2 className="font-display text-xl font-bold text-[#0F0F0F]">
                   Planificaciones públicas
                 </h2>
-                <span className="text-xs text-[#6B7280]">
+                <span className="text-xs text-[#808080]">
                   Descargables en PDF
                 </span>
               </div>
 
               {data.publicPlans.length === 0 ? (
-                <div className="rounded-[28px] border border-[#ECEEF2] bg-white p-10 text-center text-sm text-[#6B7280]">
+                <div className="rounded-[28px] border border-[#E5E5E5] bg-white p-10 text-center text-sm text-[#808080]">
                   Este usuario aún no ha publicado planificaciones públicas.
                 </div>
               ) : (
@@ -547,17 +546,17 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                     return (
                       <article
                         key={plan.id}
-                        className="flex flex-col justify-between rounded-[26px] border border-[#ECEEF2] bg-white p-5 space-y-4"
+                        className="flex flex-col justify-between rounded-[26px] border border-[#E5E5E5] bg-white p-5 space-y-4"
                       >
                         <div className="space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#808080]">
                             <span>
                               {plan.level} · {plan.oaCodes.join(', ') || 'Sin OA'} · {plan.durationMinutes} min
                             </span>
                             <button
                               type="button"
                               onClick={() => setExpandedPlanId(expanded ? null : plan.id)}
-                              className="inline-flex items-center gap-1 font-semibold text-[#111214] hover:underline"
+                              className="inline-flex items-center gap-1 font-semibold text-[#0F0F0F] hover:underline"
                             >
                               <span>{expanded ? 'Ocultar' : 'Ver detalle'}</span>
                               {expanded ? (
@@ -568,32 +567,32 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                             </button>
                           </div>
 
-                          <h3 className="font-display text-lg font-bold text-[#111214]">
+                          <h3 className="font-display text-lg font-bold text-[#0F0F0F]">
                             {plan.title || 'Planificación sin título'}
                           </h3>
                           {plan.objetivoClase && (
-                            <p className="text-xs leading-relaxed text-[#525866]">
+                            <p className="text-xs leading-relaxed text-[#525252]">
                               {plan.objetivoClase}
                             </p>
                           )}
 
                           {expanded && (
-                            <div className="mt-3 space-y-2.5 rounded-2xl bg-[#F6F7F9] p-4 text-xs text-[#374151]">
+                            <div className="mt-3 space-y-2.5 rounded-2xl bg-[#F4F4F4] p-4 text-xs text-[#2E2E2E]">
                               {plan.inicio && (
                                 <div>
-                                  <p className="font-bold text-[#111214]">Inicio</p>
+                                  <p className="font-bold text-[#0F0F0F]">Inicio</p>
                                   <p className="mt-0.5 whitespace-pre-line">{plan.inicio}</p>
                                 </div>
                               )}
                               {plan.desarrollo && (
                                 <div>
-                                  <p className="font-bold text-[#111214]">Desarrollo</p>
+                                  <p className="font-bold text-[#0F0F0F]">Desarrollo</p>
                                   <p className="mt-0.5 whitespace-pre-line">{plan.desarrollo}</p>
                                 </div>
                               )}
                               {plan.cierre && (
                                 <div>
-                                  <p className="font-bold text-[#111214]">Cierre</p>
+                                  <p className="font-bold text-[#0F0F0F]">Cierre</p>
                                   <p className="mt-0.5 whitespace-pre-line">{plan.cierre}</p>
                                 </div>
                               )}
@@ -601,11 +600,11 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F2F5] pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F4F4F4] pt-3">
                           <button
                             type="button"
                             onClick={() => exportPlanToPDF(plan)}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3.5 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3.5 py-1.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5]"
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Descargar PDF</span>
@@ -617,8 +616,8 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                               onClick={() => handleClone(plan)}
                               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
                                 clonedPlanId === plan.id
-                                  ? 'bg-[#85E8A8] text-[#111214]'
-                                  : 'bg-[#111214] text-white hover:bg-[#26282E]'
+                                  ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                                  : 'bg-[#0F0F0F] text-white hover:bg-[#2E2E2E]'
                               }`}
                             >
                               {clonedPlanId === plan.id ? (
@@ -646,7 +645,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
             {/* Friends Preview */}
             {data.friendsPreview.length > 0 && (
               <section className="space-y-3">
-                <h2 className="font-display text-lg font-bold text-[#111214]">
+                <h2 className="font-display text-lg font-bold text-[#0F0F0F]">
                   Red de colegas ({data.friendsCount})
                 </h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -654,7 +653,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                     <Link
                       key={fr.id}
                       to={publicProfilePath(fr.handle)}
-                      className="flex items-center gap-3 rounded-2xl border border-[#ECEEF2] bg-white p-4 hover:border-[#111214] transition-colors"
+                      className="flex items-center gap-3 rounded-2xl border border-[#E5E5E5] bg-white p-4 hover:border-[#0F0F0F] transition-colors"
                     >
                       <UserAvatar
                         name={fr.name}
@@ -665,8 +664,8 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
                         className="rounded-xl"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111214] truncate">{fr.name}</p>
-                        <p className="text-[11px] text-[#6B7280] truncate">
+                        <p className="text-xs font-bold text-[#0F0F0F] truncate">{fr.name}</p>
+                        <p className="text-[11px] text-[#808080] truncate">
                           {fr.institution || fr.handle}
                         </p>
                       </div>

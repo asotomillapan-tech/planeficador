@@ -203,17 +203,17 @@ function getOrderStatusMeta(status: PaymentOrderStatus): {
 } {
   switch (status) {
     case 'paid':
-      return { label: 'Pagado y activo', className: 'text-[#1A6B40]' };
+      return { label: 'Pagado y activo', className: 'text-[#3B5200]' };
     case 'awaiting_review':
       return { label: 'En revisión', className: 'text-[#9A6700]' };
     case 'rejected':
       return { label: 'Rechazado', className: 'text-[#B84A47]' };
     case 'cancelled':
-      return { label: 'Cancelado', className: 'text-[#6B7280]' };
+      return { label: 'Cancelado', className: 'text-[#808080]' };
     case 'refunded':
-      return { label: 'Reembolsado', className: 'text-[#6B7280]' };
+      return { label: 'Reembolsado', className: 'text-[#808080]' };
     default:
-      return { label: 'Pendiente', className: 'text-[#503BB0]' };
+      return { label: 'Pendiente', className: 'text-[#3B5200]' };
   }
 }
 
@@ -453,7 +453,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
   }> = [
     {
       tier: 'free',
-      surface: 'border border-[#ECEEF2] bg-white text-[#111214]',
+      surface: 'border border-[#E5E5E5] bg-white text-[#0F0F0F]',
       bullets: [
         'Planificador en la nube con PDF horizontal MINEDUC y Excel',
         'Plantillas Rápidas por deporte/nivel + Banco de Juegos básico (8 actividades)',
@@ -463,7 +463,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     },
     {
       tier: 'plus',
-      surface: 'bg-[#9884F4] text-white',
+      surface: 'bg-[#2E2E2E] text-white',
       bullets: [
         'Todo lo de Base Gratis + Banco de Juegos completo con filtros lluvia/espacio',
         'Generador de Rúbricas Analíticas MINEDUC (4 niveles) exportables a PDF',
@@ -474,7 +474,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     },
     {
       tier: 'coach',
-      surface: 'bg-[#0057FF] text-white',
+      surface: 'bg-[#C7FF2E] text-[#0F0F0F]',
       bullets: [
         'Control de Mensualidades/Pagos + Ficha Médica y IMC automático',
         'Mesociclos y Carga Semanal (sRPE) + Banco de Juegos completo',
@@ -485,7 +485,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     },
     {
       tier: 'pro',
-      surface: 'bg-[#111214] text-white',
+      surface: 'bg-[#0F0F0F] text-white',
       bullets: [
         'Todo lo de Plan Plus + Todo lo de Plan Entrenador sin límites',
         'Portafolio Evaluación Docente completo con revisión IA + Cuota IA x3',
@@ -512,27 +512,27 @@ export const PlansView: React.FC<PlansViewProps> = ({
   return (
     <div className="space-y-8" data-testid="plans-view">
       {/* Header & Active Role Selector */}
-      <section className="flex flex-col gap-4 rounded-[30px] bg-[#F6F7F9] p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+      <section className="flex flex-col gap-4 rounded-[30px] bg-[#F4F4F4] p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1.5">
-          <p className="font-mono text-xs text-[#503BB0] font-semibold">
+          <p className="font-mono text-xs text-[#3B5200] font-semibold">
             DESCUENTO BETA CERRADA · Mensual o Pack especial 3 meses en todos los planes
           </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111214]">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F0F0F]">
             Tu plan actual: {PLAN_CATALOG[currentTier].label}
           </h2>
           {currentTier !== 'free' &&
             (currentUser?.subscriptionAutoRenew || currentUser?.subscriptionRenewsAt) && (
               <div
                 data-testid="active-subscription-summary"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-xs text-[#525866]"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-xs text-[#525252]"
               >
                 {currentUser.subscriptionAutoRenew ? (
                   <>
-                    <span className="font-medium text-[#1A6B40]">
+                    <span className="font-medium text-[#3B5200]">
                       Cobro mensual automático activo
                     </span>
                     {currentUser.subscriptionRenewsAt && (
-                      <span className="font-mono text-[11px] text-[#525866]">
+                      <span className="font-mono text-[11px] text-[#525252]">
                         · Próxima renovación: {formatShortDateEs(currentUser.subscriptionRenewsAt)}
                       </span>
                     )}
@@ -550,7 +550,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                           type="button"
                           disabled={cancellingSub}
                           onClick={() => setConfirmingCancelSub(false)}
-                          className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#525866] hover:text-[#111214]"
+                          className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#525252] hover:text-[#0F0F0F]"
                         >
                           Mantener
                         </button>
@@ -573,7 +573,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     {formatShortDateEs(currentUser.subscriptionRenewsAt)}
                   </span>
                 ) : currentUser.subscriptionRenewsAt ? (
-                  <span className="font-mono text-[11px] text-[#525866]">
+                  <span className="font-mono text-[11px] text-[#525252]">
                     Plan vigente hasta {formatShortDateEs(currentUser.subscriptionRenewsAt)}
                   </span>
                 ) : null}
@@ -600,9 +600,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${
                   active
                     ? r.id === 'entrenador'
-                      ? 'bg-[#0057FF] text-white'
-                      : 'bg-[#111214] text-white'
-                    : 'bg-white text-[#4B5563] hover:text-[#111214]'
+                      ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                      : 'bg-[#0F0F0F] text-white'
+                    : 'bg-white text-[#525252] hover:text-[#0F0F0F]'
                 }`}
               >
                 {r.locked ? (
@@ -621,10 +621,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
       {personalizedOffer && currentTier === 'free' && (
         <section
           data-testid="personalized-offer-banner"
-          className="flex flex-col gap-4 rounded-[28px] bg-[#111214] p-6 text-white sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-4 rounded-[28px] bg-[#0F0F0F] p-6 text-white sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="space-y-1.5 max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#38BDF8]">
+            <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#C7FF2E]">
               <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{personalizedOffer.badge} · Para tu perfil</span>
             </p>
@@ -645,7 +645,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   openCheckoutForTier(personalizedOffer.targetTier);
                 }
               }}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#0057FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0046D1] whitespace-nowrap"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#C7FF2E] px-5 py-2.5 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D] whitespace-nowrap"
             >
               <span>{personalizedOffer.ctaLabel}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -660,10 +660,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
           data-testid="payment-status-banner"
           className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs font-semibold ${
             paymentBanner.kind === 'success'
-              ? 'bg-[#DCF9E6] text-[#1A6B40]'
+              ? 'bg-[#F2FFCC] text-[#3B5200]'
               : paymentBanner.kind === 'error'
               ? 'bg-[#FCEEEC] text-[#B84A47]'
-              : 'bg-[#F4F5F7] text-[#111214]'
+              : 'bg-[#F4F4F4] text-[#0F0F0F]'
           }`}
         >
           <span>{paymentBanner.text}</span>
@@ -681,7 +681,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       {/* Billing Cycle Toggle (Mensual Beta vs Pack Especial 3 Meses) */}
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div
-          className="inline-flex w-full sm:w-fit items-center gap-1 rounded-full bg-[#F4F5F7] p-1"
+          className="inline-flex w-full sm:w-fit items-center gap-1 rounded-full bg-[#F4F4F4] p-1"
           role="group"
           aria-label="Modalidad de cobro"
         >
@@ -691,8 +691,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
             onClick={() => setBillingCycle('monthly')}
             className={`flex-1 sm:flex-none min-h-[40px] rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               billingCycle === 'monthly'
-                ? 'bg-[#111214] text-white'
-                : 'text-[#525866] hover:text-[#111214]'
+                ? 'bg-[#0F0F0F] text-white'
+                : 'text-[#525252] hover:text-[#0F0F0F]'
             }`}
           >
             Mensual · Beta
@@ -703,15 +703,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
             onClick={() => setBillingCycle('quarterly_3m')}
             className={`flex-1 sm:flex-none inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               billingCycle === 'quarterly_3m'
-                ? 'bg-[#111214] text-[#38BDF8]'
-                : 'text-[#525866] hover:text-[#111214]'
+                ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                : 'text-[#525252] hover:text-[#0F0F0F]'
             }`}
           >
             <span>Pack 3 meses</span>
             <span className="font-mono text-[10px] opacity-90">· Valor especial</span>
           </button>
         </div>
-        <p className="text-xs text-[#6B7280]">
+        <p className="text-xs text-[#808080]">
           {isQuarterly3m
             ? 'Pack especial 3 meses: ahorro extra sobre el descuento Beta en todos los planes (CLP).'
             : 'Todos los planes tienen cobro mensual con descuento Beta cerrada (CLP).'}
@@ -753,9 +753,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
               data-testid={`plan-card-${card.tier}`}
               className={`flex flex-col justify-between rounded-[30px] p-6 transition-transform ${card.surface} ${
                 isCurrent
-                  ? 'ring-2 ring-[#111214] ring-offset-2'
+                  ? 'ring-2 ring-[#0F0F0F] ring-offset-2'
                   : isPersonalizedHighlight
-                  ? 'ring-2 ring-[#111214] shadow-[0_14px_34px_rgba(17,18,20,0.12)]'
+                  ? 'ring-2 ring-[#0F0F0F] shadow-[0_14px_34px_rgba(17,18,20,0.12)]'
                   : ''
               }`}
             >
@@ -764,9 +764,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <span
                     className={
                       isYellowCard
-                        ? 'text-[#111214]/75 font-semibold'
+                        ? 'text-[#0F0F0F]/75 font-semibold'
                         : isLightCard
-                        ? 'text-[#6B7280]'
+                        ? 'text-[#808080]'
                         : 'text-white/75'
                     }
                   >
@@ -780,9 +780,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <span
                       className={`font-mono text-[11px] font-bold ${
                         card.tier === 'pro'
-                          ? 'text-[#38BDF8]'
+                          ? 'text-[#C7FF2E]'
                           : isLightCard
-                          ? 'text-[#111214]'
+                          ? 'text-[#0F0F0F]'
                           : 'text-white'
                       }`}
                     >
@@ -792,9 +792,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <span
                       className={`font-mono text-[11px] font-bold ${
                         card.tier === 'pro'
-                          ? 'text-[#38BDF8]'
+                          ? 'text-[#C7FF2E]'
                           : isYellowCard
-                          ? 'text-[#111214]'
+                          ? 'text-[#0F0F0F]'
                           : 'text-white'
                       }`}
                     >
@@ -810,9 +810,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <p
                   className={`mt-1 text-xs ${
                     isYellowCard
-                      ? 'text-[#111214]/80'
+                      ? 'text-[#0F0F0F]/80'
                       : isLightCard
-                      ? 'text-[#525866]'
+                      ? 'text-[#525252]'
                       : 'text-white/80'
                   }`}
                 >
@@ -841,9 +841,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <p
                     className={`font-mono text-[11px] ${
                       isYellowCard
-                        ? 'text-[#111214]/75'
+                        ? 'text-[#0F0F0F]/75'
                         : isLightCard
-                        ? 'text-[#8E929B]'
+                        ? 'text-[#808080]'
                         : 'text-white/75'
                     }`}
                   >
@@ -863,9 +863,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       <Check
                         className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
                           card.tier === 'pro'
-                            ? 'text-[#38BDF8]'
+                            ? 'text-[#C7FF2E]'
                             : isLightCard
-                            ? 'text-[#111214]'
+                            ? 'text-[#0F0F0F]'
                             : 'text-white'
                         }`}
                         aria-hidden="true"
@@ -880,12 +880,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <div
                   className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold ${
                     card.tier === 'pro'
-                      ? 'bg-[#0057FF] text-white'
+                      ? 'bg-[#C7FF2E] text-[#0F0F0F]'
                       : isYellowCard
-                      ? 'bg-[#111214] text-[#38BDF8]'
+                      ? 'bg-[#0F0F0F] text-[#C7FF2E]'
                       : isLightCard
-                      ? 'bg-[#F4F5F7] text-[#111214]'
-                      : 'bg-white text-[#111214]'
+                      ? 'bg-[#F4F4F4] text-[#0F0F0F]'
+                      : 'bg-white text-[#0F0F0F]'
                   }`}
                 >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -896,9 +896,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <div
                     className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold ${
                       card.tier === 'pro'
-                        ? 'bg-white/15 text-[#38BDF8]'
+                        ? 'bg-white/15 text-[#C7FF2E]'
                         : isYellowCard
-                        ? 'bg-[#111214]/15 text-[#111214]'
+                        ? 'bg-[#0F0F0F]/15 text-[#0F0F0F]'
                         : 'bg-white/20 text-white'
                     }`}
                   >
@@ -912,10 +912,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     onClick={() => openCheckoutForTier(paidTier)}
                     className={`mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
                       card.tier === 'pro'
-                        ? 'bg-[#0057FF] text-white hover:bg-[#0046D1]'
+                        ? 'bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D]'
                         : isYellowCard
-                        ? 'bg-[#111214] text-[#38BDF8] hover:bg-[#24262C]'
-                        : 'bg-white text-[#111214] hover:bg-[#F4F5F7]'
+                        ? 'bg-[#0F0F0F] text-[#C7FF2E] hover:bg-[#2E2E2E]'
+                        : 'bg-white text-[#0F0F0F] hover:bg-[#F4F4F4]'
                     }`}
                   >
                     <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
@@ -932,7 +932,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     card.tier === 'pro'
                       ? 'bg-white/10 text-white/80'
                       : isYellowCard
-                      ? 'bg-[#111214]/10 text-[#111214]'
+                      ? 'bg-[#0F0F0F]/10 text-[#0F0F0F]'
                       : 'bg-white/20 text-white'
                   }`}
                 >
@@ -944,7 +944,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                 </div>
               ) : (
-                <div className="mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#F4F5F7] px-5 py-2.5 text-xs font-semibold text-[#525866]">
+                <div className="mt-7 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#F4F4F4] px-5 py-2.5 text-xs font-semibold text-[#525252]">
                   <span>Plan base gratuito</span>
                 </div>
               )}
@@ -957,22 +957,22 @@ export const PlansView: React.FC<PlansViewProps> = ({
       <section
         id="canjear"
         data-testid="redeem-code-section"
-        className="rounded-[28px] border border-[#ECEEF2] bg-white p-6"
+        className="rounded-[28px] border border-[#E5E5E5] bg-white p-6"
       >
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5 max-w-xl">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0057FF] text-white">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#C7FF2E] text-[#0F0F0F]">
               <KeyRound className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="space-y-1">
-              <h3 className="font-display text-base font-bold text-[#111214]">
+              <h3 className="font-display text-base font-bold text-[#0F0F0F]">
                 Canjear un código o Key
               </h3>
-              <p className="text-xs leading-relaxed text-[#525866]">
+              <p className="text-xs leading-relaxed text-[#525252]">
                 ¿Recibiste una Key de administración? Ingrésala aquí para activar tu plan{' '}
-                <strong className="text-[#111214]">Plus</strong>,{' '}
-                <strong className="text-[#111214]">Entrenador</strong> o{' '}
-                <strong className="text-[#111214]">Pro</strong>, o sumar un descuento sobre el valor Beta.
+                <strong className="text-[#0F0F0F]">Plus</strong>,{' '}
+                <strong className="text-[#0F0F0F]">Entrenador</strong> o{' '}
+                <strong className="text-[#0F0F0F]">Pro</strong>, o sumar un descuento sobre el valor Beta.
               </p>
             </div>
           </div>
@@ -988,18 +988,18 @@ export const PlansView: React.FC<PlansViewProps> = ({
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
               placeholder="Ej. PE-PLUS-XXXX-XXXX"
-              className="min-h-[44px] w-full sm:w-64 rounded-full border border-[#E5E7EB] bg-[#F6F7F9] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-[#111214] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#8E929B] focus:border-[#111214] focus:bg-white focus:outline-none"
+              className="min-h-[44px] w-full sm:w-64 rounded-full border border-[#E5E5E5] bg-[#F4F4F4] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#808080] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
             />
             <button
               type="submit"
               disabled={redeeming}
               data-testid="redeem-code-submit"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#24262C] disabled:opacity-60 whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#2E2E2E] disabled:opacity-60 whitespace-nowrap"
             >
               {redeeming ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
               )}
               <span>Canjear código</span>
             </button>
@@ -1010,7 +1010,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <div
             role="status"
             data-testid="redeem-success-banner"
-            className="mt-4 flex items-center gap-2 rounded-2xl bg-[#DCF9E6] px-4 py-3 text-xs font-semibold text-[#1A6B40]"
+            className="mt-4 flex items-center gap-2 rounded-2xl bg-[#F2FFCC] px-4 py-3 text-xs font-semibold text-[#3B5200]"
           >
             <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{redeemSuccess}</span>
@@ -1028,12 +1028,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
         )}
 
         {(benefits.length > 0 || (isAdmin && onOpenAdminPanel)) && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F2F5] pt-4">
-            <div className="flex flex-wrap items-center gap-4 text-xs text-[#525866]">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F4F4F4] pt-4">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#525252]">
               {benefits.map((b) => (
                 <span key={b.id} className="inline-flex items-center gap-1.5">
-                  <Tag className="h-3.5 w-3.5 text-[#6F59DF]" aria-hidden="true" />
-                  <span className="font-mono font-semibold text-[#111214]">{b.code}</span>
+                  <Tag className="h-3.5 w-3.5 text-[#2E2E2E]" aria-hidden="true" />
+                  <span className="font-mono font-semibold text-[#0F0F0F]">{b.code}</span>
                   <span>
                     {b.kind === 'activate_plan'
                       ? `· Activó ${b.targetTier.toUpperCase()}${
@@ -1049,7 +1049,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenAdminPanel}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] shrink-0 whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] shrink-0 whitespace-nowrap"
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Panel Admin (Pagos y Keys)</span>
@@ -1064,20 +1064,20 @@ export const PlansView: React.FC<PlansViewProps> = ({
         <section
           aria-label="Historial de pagos y solicitudes"
           data-testid="my-payment-orders"
-          className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white"
+          className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F2F5] px-6 py-4">
-            <h3 className="font-display text-base font-bold text-[#111214]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4F4F4] px-6 py-4">
+            <h3 className="font-display text-base font-bold text-[#0F0F0F]">
               Mis pagos y solicitudes ({orders.length})
             </h3>
-            <span className="text-xs text-[#6B7280]">
+            <span className="text-xs text-[#808080]">
               Registro sincronizado en tu cuenta
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-[#F6F7F9] text-[#525866]">
+                <tr className="bg-[#F4F4F4] text-[#525252]">
                   <th className="py-3 pl-6 pr-4 font-semibold">Referencia</th>
                   <th className="py-3 px-4 font-semibold">Plan</th>
                   <th className="py-3 px-4 font-semibold">Medio</th>
@@ -1086,23 +1086,23 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <th className="py-3 pl-4 pr-6 font-semibold text-right">Acción</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1F2F5]">
+              <tbody className="divide-y divide-[#F4F4F4]">
                 {orders.map((order) => {
                   const statusMeta = getOrderStatusMeta(order.status);
                   return (
-                    <tr key={order.id} className="hover:bg-[#FAFAFB]">
+                    <tr key={order.id} className="hover:bg-[#FAFAFA]">
                       <td className="py-3.5 pl-6 pr-4">
-                        <p className="font-mono font-semibold text-[#111214]">
+                        <p className="font-mono font-semibold text-[#0F0F0F]">
                           {order.externalReference}
                         </p>
-                        <p className="font-mono text-[11px] text-[#6B7280]">
+                        <p className="font-mono text-[11px] text-[#808080]">
                           {order.createdAt.slice(0, 10)}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 font-semibold text-[#111214]">
+                      <td className="py-3.5 px-4 font-semibold text-[#0F0F0F]">
                         Plan {order.targetTier.toUpperCase()}
                       </td>
-                      <td className="py-3.5 px-4 text-[#525866]">
+                      <td className="py-3.5 px-4 text-[#525252]">
                         {order.provider === 'mercadopago'
                           ? order.billingMonths === 3
                             ? 'Mercado Pago · Pack 3 meses'
@@ -1115,7 +1115,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                           ? 'Transferencia · Anual'
                           : 'Transferencia · Mensual'}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-bold text-[#111214] tabular-nums">
+                      <td className="py-3.5 px-4 text-right font-mono font-bold text-[#0F0F0F] tabular-nums">
                         {formatExactCLP(order.finalAmountCLP)}{' '}
                         {order.billingMonths === 3
                           ? '/ 3m'
@@ -1132,7 +1132,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                             type="button"
                             disabled={verifyingOrderId === order.id}
                             onClick={() => void handleVerifyOrder(order.id)}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3 py-1.5 text-[11px] font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3 py-1.5 text-[11px] font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
                           >
                             {verifyingOrderId === order.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -1142,7 +1142,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                             <span>Verificar</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-[#8E929B]">
+                          <span className="text-[11px] text-[#808080]">
                             {order.nextPaymentDate
                               ? `Próx. ${formatShortDateEs(order.nextPaymentDate)}`
                               : order.paidAt
@@ -1163,21 +1163,21 @@ export const PlansView: React.FC<PlansViewProps> = ({
       {/* Comparison Matrix */}
       <section
         aria-label="Comparativa detallada de planes"
-        className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white"
+        className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] px-5 sm:px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F4F4F4] px-5 sm:px-6 py-4">
           <div>
-            <h3 className="font-display text-base font-bold text-[#111214]">
+            <h3 className="font-display text-base font-bold text-[#0F0F0F]">
               Qué incluye cada cuenta
             </h3>
-            <p className="text-[11px] text-[#6B7280] sm:hidden">
+            <p className="text-[11px] text-[#808080] sm:hidden">
               Desliza horizontalmente para comparar los 4 planes
             </p>
           </div>
           <button
             type="button"
             onClick={onGoToPlanner}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#F4F4F4] px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] whitespace-nowrap"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Ir al Planificador</span>
@@ -1187,31 +1187,31 @@ export const PlansView: React.FC<PlansViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-left text-xs">
             <thead>
-              <tr className="bg-[#F6F7F9] text-[#525866]">
-                <th className="sticky left-0 z-10 bg-[#F6F7F9] py-3.5 pl-5 sm:pl-6 pr-4 font-semibold shadow-[2px_0_6px_rgba(17,18,20,0.04)]">
+              <tr className="bg-[#F4F4F4] text-[#525252]">
+                <th className="sticky left-0 z-10 bg-[#F4F4F4] py-3.5 pl-5 sm:pl-6 pr-4 font-semibold shadow-[2px_0_6px_rgba(17,18,20,0.04)]">
                   Funcionalidad
                 </th>
                 <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Base Gratis ($0)</th>
-                <th className="py-3.5 px-4 font-semibold text-[#503BB0] whitespace-nowrap">
+                <th className="py-3.5 px-4 font-semibold text-[#3B5200] whitespace-nowrap">
                   Plus ({isQuarterly3m ? '$6.990/3m' : '$2.990/m'})
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-[#003EB8] whitespace-nowrap">
+                <th className="py-3.5 px-4 font-semibold text-[#3B5200] whitespace-nowrap">
                   Entrenador ({isQuarterly3m ? '$8.970/3m' : '$3.490/m'})
                 </th>
-                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#111214] whitespace-nowrap">
+                <th className="py-3.5 pl-4 pr-6 font-semibold text-[#0F0F0F] whitespace-nowrap">
                   Pro ({isQuarterly3m ? '$12.990/3m' : '$5.490/m'})
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1F2F5]">
+            <tbody className="divide-y divide-[#F4F4F4]">
               {COMPARISON_ROWS.map((row) => (
-                <tr key={row.feature} className="group hover:bg-[#FAFAFB]">
-                  <td className="sticky left-0 z-10 max-w-[220px] sm:max-w-none bg-white group-hover:bg-[#FAFAFB] py-3.5 pl-5 sm:pl-6 pr-4 font-medium text-[#111214] shadow-[2px_0_6px_rgba(17,18,20,0.04)]">
+                <tr key={row.feature} className="group hover:bg-[#FAFAFA]">
+                  <td className="sticky left-0 z-10 max-w-[220px] sm:max-w-none bg-white group-hover:bg-[#FAFAFA] py-3.5 pl-5 sm:pl-6 pr-4 font-medium text-[#0F0F0F] shadow-[2px_0_6px_rgba(17,18,20,0.04)]">
                     {row.feature}
                   </td>
-                  <td className="py-3.5 px-4 text-[#6B7280]">
+                  <td className="py-3.5 px-4 text-[#808080]">
                     {row.free === 'No incluido' ? (
-                      <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
+                      <span className="inline-flex items-center gap-1 text-[#808080]">
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                         No
                       </span>
@@ -1219,9 +1219,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       row.free
                     )}
                   </td>
-                  <td className="py-3.5 px-4 font-medium text-[#111214]">
+                  <td className="py-3.5 px-4 font-medium text-[#0F0F0F]">
                     {row.plus === 'No incluido' ? (
-                      <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
+                      <span className="inline-flex items-center gap-1 text-[#808080]">
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                         No
                       </span>
@@ -1229,9 +1229,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       row.plus
                     )}
                   </td>
-                  <td className="py-3.5 px-4 font-medium text-[#111214]">
+                  <td className="py-3.5 px-4 font-medium text-[#0F0F0F]">
                     {row.coach === 'No incluido' ? (
-                      <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
+                      <span className="inline-flex items-center gap-1 text-[#808080]">
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                         No
                       </span>
@@ -1239,7 +1239,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       row.coach
                     )}
                   </td>
-                  <td className="py-3.5 pl-4 pr-6 font-semibold text-[#111214]">{row.pro}</td>
+                  <td className="py-3.5 pl-4 pr-6 font-semibold text-[#0F0F0F]">{row.pro}</td>
                 </tr>
               ))}
             </tbody>
@@ -1250,7 +1250,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       {/* Checkout Modal (Mercado Pago + Transferencia Bancaria) */}
       {checkoutTier && activeModalQuote && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111214]/55 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F0F0F]/55 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="checkout-modal-title"
@@ -1267,10 +1267,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <div
               className={`flex items-start justify-between gap-3 px-6 py-5 ${
                 checkoutTier === 'pro'
-                  ? 'bg-[#111214] text-white'
+                  ? 'bg-[#0F0F0F] text-white'
                   : checkoutTier === 'coach'
-                  ? 'bg-[#0057FF] text-white'
-                  : 'bg-[#9884F4] text-white'
+                  ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                  : 'bg-[#2E2E2E] text-white'
               }`}
             >
               <div>
@@ -1302,14 +1302,14 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
             <div className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
               {/* Quick switch between Monthly & 3-month pack inside checkout */}
-              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F5F7] p-1">
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F4F4] p-1">
                 <button
                   type="button"
                   onClick={() => setBillingCycle('monthly')}
                   className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                     !isQuarterly3m
-                      ? 'bg-white text-[#111214] shadow-xs'
-                      : 'text-[#525866] hover:text-[#111214]'
+                      ? 'bg-white text-[#0F0F0F] shadow-xs'
+                      : 'text-[#525252] hover:text-[#0F0F0F]'
                   }`}
                 >
                   Mensual Beta
@@ -1319,8 +1319,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   onClick={() => setBillingCycle('quarterly_3m')}
                   className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                     isQuarterly3m
-                      ? 'bg-[#111214] text-[#38BDF8]'
-                      : 'text-[#525866] hover:text-[#111214]'
+                      ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                      : 'text-[#525252] hover:text-[#0F0F0F]'
                   }`}
                 >
                   Pack 3 meses especial
@@ -1328,8 +1328,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </div>
 
               {/* Price Breakdown */}
-              <div className="space-y-2 border-b border-[#F1F2F5] pb-4 text-xs">
-                <div className="flex items-center justify-between text-[#525866]">
+              <div className="space-y-2 border-b border-[#F4F4F4] pb-4 text-xs">
+                <div className="flex items-center justify-between text-[#525252]">
                   <span>{isQuarterly3m ? '3 meses a tarifa Beta mensual' : 'Precio regular mensual'}</span>
                   <span className="font-mono line-through tabular-nums">
                     {isQuarterly3m
@@ -1337,7 +1337,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       : `${formatExactCLP(activeModalQuote.regularMonthlyCLP)} CLP / mes`}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[#111214]">
+                <div className="flex items-center justify-between text-[#0F0F0F]">
                   <span>
                     {isQuarterly3m
                       ? 'Ahorro Pack Especial 3 meses'
@@ -1350,7 +1350,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                 </div>
                 {activeModalQuote.promoDiscountPercent > 0 && (
-                  <div className="flex items-center justify-between text-[#1A6B40] font-semibold">
+                  <div className="flex items-center justify-between text-[#3B5200] font-semibold">
                     <span>
                       Descuento código {activeModalQuote.promoDiscountCode} (-{activeModalQuote.promoDiscountPercent}%)
                     </span>
@@ -1359,12 +1359,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     </span>
                   </div>
                 )}
-                <div className="flex items-baseline justify-between pt-2 border-t border-[#F1F2F5]">
+                <div className="flex items-baseline justify-between pt-2 border-t border-[#F4F4F4]">
                   <div>
-                    <span className="font-display text-sm font-bold text-[#111214]">
+                    <span className="font-display text-sm font-bold text-[#0F0F0F]">
                       {isQuarterly3m ? 'Total Pack 3 meses' : 'Cobro mensual'}
                     </span>
-                    <p className="text-[11px] text-[#6B7280]">
+                    <p className="text-[11px] text-[#808080]">
                       {isQuarterly3m
                         ? `3 meses de acceso · Equivale a ${formatExactCLP(activeModalQuote.effectiveMonthlyCLP)} / mes`
                         : 'Renovación cada 1 mes · Cancelable cuando quieras'}
@@ -1372,7 +1372,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </div>
                   <span
                     data-testid="checkout-final-amount"
-                    className="font-display text-2xl font-bold text-[#111214] tabular-nums"
+                    className="font-display text-2xl font-bold text-[#0F0F0F] tabular-nums"
                   >
                     {formatExactCLP(activeModalQuote.finalAmountCLP)} {isQuarterly3m ? '/ 3m' : '/ mes'}
                   </span>
@@ -1380,7 +1380,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </div>
 
               {/* Payment Method Segmented Selector */}
-              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F5F7] p-1">
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F4F4] p-1">
                 <button
                   type="button"
                   data-testid="payment-method-mercadopago"
@@ -1390,8 +1390,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   }}
                   className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     checkoutMethod === 'mercadopago'
-                      ? 'bg-[#111214] text-white'
-                      : 'text-[#525866] hover:text-[#111214]'
+                      ? 'bg-[#0F0F0F] text-white'
+                      : 'text-[#525252] hover:text-[#0F0F0F]'
                   }`}
                 >
                   <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1406,8 +1406,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   }}
                   className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     checkoutMethod === 'bank_transfer'
-                      ? 'bg-[#111214] text-white'
-                      : 'text-[#525866] hover:text-[#111214]'
+                      ? 'bg-[#0F0F0F] text-white'
+                      : 'text-[#525252] hover:text-[#0F0F0F]'
                   }`}
                 >
                   <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1426,17 +1426,17 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
               {checkoutMethod === 'mercadopago' ? (
                 <div className="space-y-4">
-                  <p className="text-xs leading-relaxed text-[#525866]">
+                  <p className="text-xs leading-relaxed text-[#525252]">
                     Autoriza el cobro {isQuarterly3m ? 'cada 3 meses' : 'mensual automático'} de{' '}
-                    <strong className="text-[#111214]">
+                    <strong className="text-[#0F0F0F]">
                       {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP {isQuarterly3m ? '/ 3 meses' : '/ mes'}
                     </strong>{' '}
                     en Mercado Pago Chile. Al aprobarse, tu plan se activa de inmediato y podrás cancelar la renovación en cualquier momento desde esta pantalla.
                   </p>
 
                   {paymentConfig && !paymentConfig.mercadopagoEnabled ? (
-                    <div className="rounded-2xl bg-[#F6F7F9] p-4 space-y-2 text-xs text-[#525866]">
-                      <p className="font-semibold text-[#111214]">
+                    <div className="rounded-2xl bg-[#F4F4F4] p-4 space-y-2 text-xs text-[#525252]">
+                      <p className="font-semibold text-[#0F0F0F]">
                         Suscripción automática pendiente de conectar credenciales
                       </p>
                       <p className="leading-relaxed">
@@ -1447,7 +1447,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setCheckoutMethod('bank_transfer')}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#24262C]"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
                       >
                         <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Cambiar a Transferencia</span>
@@ -1459,7 +1459,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       disabled={submittingPayment}
                       data-testid="mercadopago-pay-submit"
                       onClick={() => void handleOnlineCheckout()}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-60"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-60"
                     >
                       {submittingPayment ? (
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1475,20 +1475,20 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
               ) : (
                 <form onSubmit={(e) => void handleBankTransferSubmit(e)} className="space-y-4">
-                  <div className="rounded-2xl bg-[#F6F7F9] p-4 space-y-1.5 text-xs text-[#525866]">
-                    <p className="font-semibold text-[#111214]">
+                  <div className="rounded-2xl bg-[#F4F4F4] p-4 space-y-1.5 text-xs text-[#525252]">
+                    <p className="font-semibold text-[#0F0F0F]">
                       {isQuarterly3m
                         ? 'Activación Pack Especial (3 meses) mediante transferencia bancaria'
                         : 'Activación mensual (30 días) mediante transferencia bancaria'}
                     </p>
                     {paymentConfig?.bankInstructions ? (
-                      <p className="whitespace-pre-line leading-relaxed text-[#111214]">
+                      <p className="whitespace-pre-line leading-relaxed text-[#0F0F0F]">
                         {paymentConfig.bankInstructions}
                       </p>
                     ) : (
                       <p className="leading-relaxed">
                         Registra tu transferencia {isQuarterly3m ? 'por 3 meses' : 'mensual'} por{' '}
-                        <strong className="text-[#111214]">
+                        <strong className="text-[#0F0F0F]">
                           {formatExactCLP(activeModalQuote.finalAmountCLP)} CLP
                         </strong>
                         . Administración validará el comprobante y activará tu plan por{' '}
@@ -1500,7 +1500,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <div>
                     <label
                       htmlFor="transfer-reference-input"
-                      className="mb-1.5 block text-xs font-semibold text-[#111214]"
+                      className="mb-1.5 block text-xs font-semibold text-[#0F0F0F]"
                     >
                       Número de comprobante, banco o nota (opcional)
                     </label>
@@ -1512,7 +1512,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       onChange={(e) => setTransferNote(e.target.value)}
                       placeholder="Ej. BancoEstado · Folio #48210"
                       maxLength={180}
-                      className="min-h-[42px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-2 text-xs text-[#111214] placeholder:text-[#9CA3AF] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      className="min-h-[42px] w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2 text-xs text-[#0F0F0F] placeholder:text-[#808080] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                     />
                   </div>
 
@@ -1520,12 +1520,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     type="submit"
                     disabled={submittingPayment}
                     data-testid="transfer-submit-btn"
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#24262C] disabled:opacity-60"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#2E2E2E] disabled:opacity-60"
                   >
                     {submittingPayment ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Check className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
+                      <Check className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
                     )}
                     <span>
                       Registrar solicitud {isQuarterly3m ? '3 meses' : 'mensual'} ({formatExactCLP(activeModalQuote.finalAmountCLP)} CLP)

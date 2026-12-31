@@ -86,17 +86,17 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-[#E8EAF0] bg-white shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white shadow-2xl"
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8EAF0] bg-[#F6F7F9] px-5 sm:px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E5] bg-[#F4F4F4] px-5 sm:px-6 py-4">
           <div>
-            <p className="font-mono text-[11px] font-semibold text-[#503BB0]">
+            <p className="font-mono text-[11px] font-semibold text-[#3B5200]">
               {canUseFullBank
                 ? `Banco completo desbloqueado · ${EXERCISE_BANK.length} actividades con tips DUA`
                 : `Acceso Base Gratis (${freeCount} actividades) · Banco completo en Plus, Entrenador y Pro`}
             </p>
-            <h2 className="mt-0.5 font-display text-lg sm:text-xl font-bold text-[#111214]">
+            <h2 className="mt-0.5 font-display text-lg sm:text-xl font-bold text-[#0F0F0F]">
               Banco de Juegos y Ejercicios EF
             </h2>
           </div>
@@ -104,18 +104,18 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar banco de ejercicios"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E8EAF0] bg-white text-[#111214] hover:bg-[#111214] hover:text-white transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E5E5E5] bg-white text-[#0F0F0F] hover:bg-[#0F0F0F] hover:text-white transition-colors"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Filter Bar */}
-        <div className="space-y-3 border-b border-[#ECEEF2] bg-white px-5 sm:px-6 py-3.5">
+        <div className="space-y-3 border-b border-[#E5E5E5] bg-white px-5 sm:px-6 py-3.5">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="relative flex-1">
               <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E929B]"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#808080]"
                 aria-hidden="true"
               />
               <input
@@ -123,7 +123,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar juego, deporte, circuito, rondo, respiración..."
-                className="min-h-[42px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] pl-10 pr-4 text-xs text-[#111214] placeholder:text-[#8E929B] focus:border-[#111214] focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] pl-10 pr-4 text-xs text-[#0F0F0F] placeholder:text-[#808080] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -142,8 +142,8 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                   onClick={() => setBlockFilter(key)}
                   className={`min-h-[38px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     blockFilter === key
-                      ? 'bg-[#111214] text-white'
-                      : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
+                      ? 'bg-[#0F0F0F] text-white'
+                      : 'bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]'
                   }`}
                 >
                   {label}
@@ -159,8 +159,8 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
               onClick={() => setOnlyRainSafe((v) => !v)}
               className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 onlyRainSafe
-                  ? 'bg-[#7CD4FA] text-[#111214]'
-                  : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
+                  ? 'bg-[#E5E5E5] text-[#0F0F0F]'
+                  : 'bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]'
               }`}
             >
               <CloudRain className="h-3.5 w-3.5" aria-hidden="true" />
@@ -173,8 +173,8 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
               onClick={() => setOnlyNoEquipment((v) => !v)}
               className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 onlyNoEquipment
-                  ? 'bg-[#0057FF] text-white'
-                  : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
+                  ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                  : 'bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]'
               }`}
             >
               <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
@@ -185,7 +185,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
               aria-label="Filtrar por intensidad"
               value={intensityFilter}
               onChange={(e) => setIntensityFilter(e.target.value as 'todas' | ExerciseIntensity)}
-              className="min-h-[36px] shrink-0 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-1.5 text-xs font-semibold text-[#111214] focus:border-[#111214] focus:outline-none"
+              className="min-h-[36px] shrink-0 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-1.5 text-xs font-semibold text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
             >
               <option value="todas">Todas las intensidades</option>
               <option value="baja">Intensidad baja</option>
@@ -198,7 +198,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
         {/* List */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6">
           {filtered.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D6D9E2] bg-[#F9FAFB] p-8 text-center text-xs text-[#6B7280]">
+            <div className="rounded-2xl border border-dashed border-[#E5E5E5] bg-[#FAFAFA] p-8 text-center text-xs text-[#808080]">
               No hay actividades que coincidan con los filtros seleccionados. Prueba quitando algún filtro.
             </div>
           ) : (
@@ -210,31 +210,31 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                     key={item.id}
                     className={`flex flex-col justify-between rounded-[22px] border p-4 transition-colors ${
                       locked
-                        ? 'border-[#ECEEF2] bg-[#FAFBFD] opacity-85'
-                        : 'border-[#E8EAF0] bg-white hover:border-[#111214]/30'
+                        ? 'border-[#E5E5E5] bg-[#FAFAFA] opacity-85'
+                        : 'border-[#E5E5E5] bg-white hover:border-[#0F0F0F]/30'
                     }`}
                   >
                     <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#6B7280]">
-                        <span className="font-semibold text-[#111214]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#808080]">
+                        <span className="font-semibold text-[#0F0F0F]">
                           {BLOCK_LABELS[item.block]} · {item.durationMin} min
                         </span>
                         <span>{item.levelRange}</span>
                       </div>
 
-                      <h3 className="font-display text-sm font-bold text-[#111214]">
+                      <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                         {item.title}
                       </h3>
 
-                      <p className="text-xs leading-relaxed text-[#4B5563]">
+                      <p className="text-xs leading-relaxed text-[#525252]">
                         {item.description}
                       </p>
 
-                      <p className="rounded-xl bg-[#F6F7F9] px-3 py-2 text-[11px] leading-relaxed text-[#525866]">
-                        <strong className="text-[#111214]">Ajuste DUA:</strong> {item.duaTip}
+                      <p className="rounded-xl bg-[#F4F4F4] px-3 py-2 text-[11px] leading-relaxed text-[#525252]">
+                        <strong className="text-[#0F0F0F]">Ajuste DUA:</strong> {item.duaTip}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-[#6B7280]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-[#808080]">
                         <span>{EQUIPMENT_LABELS[item.equipment]}</span>
                         <span>·</span>
                         <span className="inline-flex items-center gap-1">
@@ -244,18 +244,18 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                         {item.rainSafe && (
                           <>
                             <span>·</span>
-                            <span className="font-semibold text-[#1A6B40]">Apto lluvia / sala</span>
+                            <span className="font-semibold text-[#3B5200]">Apto lluvia / sala</span>
                           </>
                         )}
                       </div>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F2F5] pt-3">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F4F4F4] pt-3">
                       {locked ? (
                         <button
                           type="button"
                           onClick={onOpenPricing}
-                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
+                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
                         >
                           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Desbloquear en Plus, Entrenador o Pro</span>
@@ -266,9 +266,9 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                             type="button"
                             data-testid={`insert-exercise-${item.id}`}
                             onClick={() => onInsertActivity(item.block, item)}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#24262C] whitespace-nowrap"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#2E2E2E] whitespace-nowrap"
                           >
-                            <Plus className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                            <Plus className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
                             <span>Insertar en {BLOCK_LABELS[item.block]}</span>
                           </button>
                           <div className="flex items-center gap-1">
@@ -279,7 +279,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
                                   key={altBlock}
                                   type="button"
                                   onClick={() => onInsertActivity(altBlock, item)}
-                                  className="min-h-[34px] rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-semibold text-[#525866] hover:bg-[#E8EAEE] hover:text-[#111214] whitespace-nowrap"
+                                  className="min-h-[34px] rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[11px] font-semibold text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F] whitespace-nowrap"
                                 >
                                   + {BLOCK_LABELS[altBlock]}
                                 </button>
@@ -296,7 +296,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E8EAF0] bg-[#F6F7F9] px-5 sm:px-6 py-3.5 text-xs text-[#6B7280]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5E5] bg-[#F4F4F4] px-5 sm:px-6 py-3.5 text-xs text-[#808080]">
           <span>
             Al insertar una actividad se añade su descripción al bloque elegido y su sugerencia al campo DUA.
           </span>
@@ -304,7 +304,7 @@ export const ExerciseBankModal: React.FC<ExerciseBankModalProps> = ({
             <button
               type="button"
               onClick={onOpenPricing}
-              className="inline-flex items-center gap-1.5 font-semibold text-[#503BB0] hover:underline"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#3B5200] hover:underline"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Ver planes con banco completo</span>

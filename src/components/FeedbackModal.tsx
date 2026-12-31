@@ -122,7 +122,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111214]/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F0F0F]/55 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="feedback-modal-title"
@@ -130,21 +130,21 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white shadow-[0_24px_64px_rgba(17,18,20,0.22)]">
+      <div className="w-full max-w-xl overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white shadow-[0_24px_64px_rgba(17,18,20,0.22)]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#F1F2F5] px-6 py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-[#F4F4F4] px-6 py-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8] shrink-0">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0F0F0F] text-[#C7FF2E] shrink-0">
               <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
               <h2
                 id="feedback-modal-title"
-                className="font-display text-lg font-bold text-[#111214]"
+                className="font-display text-lg font-bold text-[#0F0F0F]"
               >
                 Sugerencias y reporte de errores · BETA
               </h2>
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs text-[#808080]">
                 Beta cerrada: tus comentarios y reportes guían directamente las próximas mejoras.
               </p>
             </div>
@@ -153,14 +153,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             type="button"
             aria-label="Cerrar ventana"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE] hover:text-[#111214]"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Mode Switcher */}
-        <div className="flex items-center gap-1.5 border-b border-[#F1F2F5] bg-[#FAFBFD] px-6 py-3">
+        <div className="flex items-center gap-1.5 border-b border-[#F4F4F4] bg-[#FAFAFA] px-6 py-3">
           <button
             type="button"
             onClick={() => {
@@ -169,8 +169,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             }}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               mode === 'new'
-                ? 'bg-[#111214] text-white'
-                : 'text-[#525866] hover:bg-[#ECEEF2] hover:text-[#111214]'
+                ? 'bg-[#0F0F0F] text-white'
+                : 'text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]'
             }`}
           >
             Enviar nuevo
@@ -181,8 +181,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             onClick={() => setMode('history')}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               mode === 'history'
-                ? 'bg-[#111214] text-white'
-                : 'text-[#525866] hover:bg-[#ECEEF2] hover:text-[#111214]'
+                ? 'bg-[#0F0F0F] text-white'
+                : 'text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]'
             }`}
           >
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -194,16 +194,16 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           {mode === 'new' ? (
             submittedOk ? (
               <div className="py-6 text-center space-y-4">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#DCF9E6] text-[#1A6B40]">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F2FFCC] text-[#3B5200]">
                   <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="font-display text-base font-bold text-[#111214]">
+                  <h3 className="font-display text-base font-bold text-[#0F0F0F]">
                     {category === 'error'
                       ? '¡Gracias por avisarnos!'
                       : '¡Gracias por tu sugerencia!'}
                   </h3>
-                  <p className="text-xs text-[#525866] max-w-sm mx-auto">
+                  <p className="text-xs text-[#525252] max-w-sm mx-auto">
                     Tu mensaje quedó registrado para el equipo. Puedes revisar su estado y respuesta
                     en la pestaña «Mis envíos».
                   </p>
@@ -212,7 +212,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setSubmittedOk(false)}
-                    className="rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE]"
+                    className="rounded-full bg-[#F4F4F4] px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5]"
                   >
                     Enviar otro
                   </button>
@@ -222,7 +222,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       setSubmittedOk(false);
                       setMode('history');
                     }}
-                    className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-[#38BDF8] hover:bg-[#24262C]"
+                    className="rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-[#C7FF2E] hover:bg-[#2E2E2E]"
                   >
                     Ver mis envíos
                   </button>
@@ -231,7 +231,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             ) : (
               <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-[11px] font-semibold text-[#525866]">
+                  <label className="mb-1.5 block text-[11px] font-semibold text-[#525252]">
                     ¿Qué deseas enviar?
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -241,8 +241,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       onClick={() => setCategory('sugerencia')}
                       className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-bold transition-all ${
                         category === 'sugerencia'
-                          ? 'border-[#111214] bg-[#111214] text-[#38BDF8]'
-                          : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#525866] hover:border-[#D1D5DB]'
+                          ? 'border-[#0F0F0F] bg-[#0F0F0F] text-[#C7FF2E]'
+                          : 'border-[#E5E5E5] bg-[#FAFAFA] text-[#525252] hover:border-[#D4D4D4]'
                       }`}
                     >
                       <Lightbulb className="h-4 w-4" aria-hidden="true" />
@@ -255,7 +255,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-bold transition-all ${
                         category === 'error'
                           ? 'border-[#B84A47] bg-[#FCEEEC] text-[#B84A47]'
-                          : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#525866] hover:border-[#D1D5DB]'
+                          : 'border-[#E5E5E5] bg-[#FAFAFA] text-[#525252] hover:border-[#D4D4D4]'
                       }`}
                     >
                       <Bug className="h-4 w-4" aria-hidden="true" />
@@ -267,7 +267,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 <div>
                   <label
                     htmlFor="feedback-section-select"
-                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                   >
                     Sección de la app
                   </label>
@@ -275,7 +275,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     id="feedback-section-select"
                     value={section}
                     onChange={(e) => setSection(e.target.value)}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-xs font-medium text-[#111214]"
+                    className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2.5 text-xs font-medium text-[#0F0F0F]"
                   >
                     {FEEDBACK_SECTIONS.map((sec) => (
                       <option key={sec} value={sec}>
@@ -288,7 +288,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 <div>
                   <label
                     htmlFor="feedback-subject-input"
-                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                   >
                     Asunto breve
                   </label>
@@ -306,14 +306,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                         ? 'Ej. Al descargar el PDF en celular se corta el encabezado'
                         : 'Ej. Agregar filtro por semestre en la biblioteca'
                     }
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-xs text-[#111214] placeholder:text-[#9CA3AF]"
+                    className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2.5 text-xs text-[#0F0F0F] placeholder:text-[#808080]"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="feedback-description-input"
-                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                   >
                     {category === 'error'
                       ? '¿Qué ocurrió y qué estabas haciendo?'
@@ -333,7 +333,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                         ? 'Indica los pasos que seguiste, en qué dispositivo estabas y qué mensaje viste...'
                         : 'Explícanos cómo te ayudaría esta mejora en tu día a día...'
                     }
-                    className="w-full resize-none rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-xs leading-relaxed text-[#111214] placeholder:text-[#9CA3AF]"
+                    className="w-full resize-none rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2.5 text-xs leading-relaxed text-[#0F0F0F] placeholder:text-[#808080]"
                   />
                 </div>
 
@@ -347,14 +347,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 )}
 
                 <div className="flex items-center justify-between gap-3 pt-1">
-                  <span className="text-[11px] text-[#8E929B]">
+                  <span className="text-[11px] text-[#808080]">
                     Se incluirá la sección actual para ayudarte más rápido.
                   </span>
                   <button
                     type="submit"
                     disabled={submitting}
                     data-testid="feedback-submit-btn"
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-60 shrink-0"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-60 shrink-0"
                   >
                     {submitting ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -367,12 +367,12 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               </form>
             )
           ) : loadingHistory ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-xs text-[#6B7280]">
+            <div className="flex items-center justify-center gap-2 py-10 text-xs text-[#808080]">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               <span>Cargando tus envíos...</span>
             </div>
           ) : myItems.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#6B7280]">
+            <div className="py-10 text-center text-xs text-[#808080]">
               Aún no has enviado sugerencias ni reportes de error.
             </div>
           ) : (
@@ -380,7 +380,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               {myItems.map((item) => (
                 <article
                   key={item.id}
-                  className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-4 space-y-2"
+                  className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-4 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <div className="flex items-center gap-2">
@@ -388,29 +388,29 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
                           item.category === 'error'
                             ? 'bg-[#FCEEEC] text-[#B84A47]'
-                            : 'bg-[#F3F0FF] text-[#503BB0]'
+                            : 'bg-[#F2FFCC] text-[#3B5200]'
                         }`}
                       >
                         {item.category === 'error' ? 'Error' : 'Sugerencia'}
                       </span>
-                      <span className="text-[#6B7280]">{item.section}</span>
+                      <span className="text-[#808080]">{item.section}</span>
                     </div>
                     <span
                       className={`font-semibold ${
                         item.status === 'resuelto'
-                          ? 'text-[#1A6B40]'
+                          ? 'text-[#3B5200]'
                           : item.status === 'en_revision'
                           ? 'text-[#9A6700]'
-                          : 'text-[#525866]'
+                          : 'text-[#525252]'
                       }`}
                     >
                       {FEEDBACK_STATUS_LABELS[item.status]}
                     </span>
                   </div>
-                  <h4 className="font-display text-sm font-bold text-[#111214]">{item.subject}</h4>
-                  <p className="text-xs text-[#525866] whitespace-pre-wrap">{item.description}</p>
+                  <h4 className="font-display text-sm font-bold text-[#0F0F0F]">{item.subject}</h4>
+                  <p className="text-xs text-[#525252] whitespace-pre-wrap">{item.description}</p>
                   {item.adminNote && (
-                    <div className="rounded-xl bg-[#E8F0FF] border border-[#0057FF] px-3 py-2 text-xs text-[#111214]">
+                    <div className="rounded-xl bg-[#F2FFCC] border border-[#C7FF2E] px-3 py-2 text-xs text-[#0F0F0F]">
                       <span className="font-bold">Respuesta del equipo: </span>
                       <span>{item.adminNote}</span>
                     </div>

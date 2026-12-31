@@ -300,7 +300,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <div className="lg:hidden">
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E929B]"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#808080]"
               aria-hidden="true"
             />
             <input
@@ -308,14 +308,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar perfiles, #tópicos, OA o clases..."
-              className="w-full rounded-full border border-[#E5E7EB] bg-white pl-10 pr-9 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+              className="w-full rounded-full border border-[#E5E5E5] bg-white pl-10 pr-9 py-2.5 text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111214]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#808080] hover:text-[#0F0F0F]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -324,9 +324,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </div>
 
         {/* Main Unified Timeline Container (Twitter/X Single-Elevation Surface) */}
-        <div className="rounded-3xl border border-[#ECEEF2] bg-white overflow-hidden">
+        <div className="rounded-3xl border border-[#E5E5E5] bg-white overflow-hidden">
           {/* Top Timeline Navigation Tabs */}
-          <div className="border-b border-[#ECEEF2] px-3 sm:px-5 pt-2">
+          <div className="border-b border-[#E5E5E5] px-3 sm:px-5 pt-2">
             <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
               <div className="flex items-center gap-1">
                 {PRIMARY_TABS.map((tab) => {
@@ -341,13 +341,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       onClick={() => setFilter(tab.id)}
                       className={`relative px-3.5 py-3 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         isActive
-                          ? 'text-[#111214]'
-                          : 'text-[#6B7280] hover:text-[#111214]'
+                          ? 'text-[#0F0F0F]'
+                          : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
                       <span>{tab.label}</span>
                       {isActive && (
-                        <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#111214]" />
+                        <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0F0F0F]" />
                       )}
                     </button>
                   );
@@ -357,7 +357,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenProfile}
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#525866] hover:text-[#111214] whitespace-nowrap shrink-0 py-2"
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#525252] hover:text-[#0F0F0F] whitespace-nowrap shrink-0 py-2"
               >
                 <span>Mis posts ({myPostsCount})</span>
               </button>
@@ -368,14 +368,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
               filter === 'escolar' ||
               filter === 'parvularia' ||
               filter === 'academia') && (
-              <div className="flex flex-wrap items-center gap-1.5 pb-2.5 pt-1 border-t border-[#F4F5F7]">
+              <div className="flex flex-wrap items-center gap-1.5 pb-2.5 pt-1 border-t border-[#F4F4F4]">
                 <button
                   type="button"
                   onClick={() => setFilter('plans')}
                   className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                     filter === 'plans'
-                      ? 'bg-[#111214] text-white'
-                      : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
+                      ? 'bg-[#0F0F0F] text-white'
+                      : 'bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]'
                   }`}
                 >
                   Todas
@@ -387,8 +387,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     onClick={() => setFilter(sub.id)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                       filter === sub.id
-                        ? 'bg-[#111214] text-white'
-                        : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
+                        ? 'bg-[#0F0F0F] text-white'
+                        : 'bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]'
                     }`}
                   >
                     {sub.label}
@@ -399,7 +399,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
           </div>
 
           {/* Twitter-style Quick Composer */}
-          <form onSubmit={(e) => void handlePublish(e)} className="border-b border-[#ECEEF2] p-4 sm:p-5">
+          <form onSubmit={(e) => void handlePublish(e)} className="border-b border-[#E5E5E5] p-4 sm:p-5">
             <div className="flex items-start gap-3">
               <UserAvatar
                 name={profile.name}
@@ -423,17 +423,17 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     if (publishError) setPublishError('');
                   }}
                   placeholder="¿Qué funcionó hoy en cancha o sala? Comparte un tip, pregunta o clase usando #temas..."
-                  className="w-full resize-none bg-transparent text-sm sm:text-[15px] leading-relaxed text-[#111214] placeholder:text-[#8E929B] focus:outline-none"
+                  className="w-full resize-none bg-transparent text-sm sm:text-[15px] leading-relaxed text-[#0F0F0F] placeholder:text-[#808080] focus:outline-none"
                 />
 
                 {/* Attached Plan Preview Chip */}
                 {attachedPlan && (
-                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F8F9FB] px-3.5 py-2.5">
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2.5">
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#111214] truncate">
+                      <p className="text-xs font-bold text-[#0F0F0F] truncate">
                         {attachedPlan.title || 'Sin título'}
                       </p>
-                      <p className="text-[11px] text-[#6B7280] truncate">
+                      <p className="text-[11px] text-[#808080] truncate">
                         {attachedPlan.level} · {attachedPlan.oaCodes.join(', ') || 'Sin OA'} ·{' '}
                         {attachedPlan.durationMinutes} min
                       </p>
@@ -442,7 +442,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       type="button"
                       onClick={() => setAttachedPlanId('')}
                       aria-label="Quitar planificación adjunta"
-                      className="rounded-full p-1 text-[#6B7280] hover:bg-[#ECEEF2] hover:text-[#111214]"
+                      className="rounded-full p-1 text-[#808080] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -451,26 +451,26 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
                 {/* Plan Picker Drawer inside Composer */}
                 {showPlanPicker && (
-                  <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FB] p-3 space-y-2">
+                  <div className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-3 space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#111214]">
+                      <span className="font-semibold text-[#0F0F0F]">
                         Adjuntar una de tus planificaciones
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowPlanPicker(false)}
-                        className="text-[#6B7280] hover:text-[#111214]"
+                        className="text-[#808080] hover:text-[#0F0F0F]"
                       >
                         Cerrar
                       </button>
                     </div>
                     {plans.length === 0 ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#808080]">
                         <span>Aún no tienes planificaciones guardadas.</span>
                         <button
                           type="button"
                           onClick={onCreateFirstPlan}
-                          className="inline-flex items-center gap-1 font-semibold text-[#111214] hover:underline"
+                          className="inline-flex items-center gap-1 font-semibold text-[#0F0F0F] hover:underline"
                         >
                           <FilePlus2 className="h-3.5 w-3.5" />
                           <span>Crear en Planificador</span>
@@ -483,7 +483,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           setAttachedPlanId(e.target.value);
                           if (e.target.value) setShowPlanPicker(false);
                         }}
-                        className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#111214] focus:border-[#111214] focus:outline-none"
+                        className="w-full rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-xs font-medium text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
                       >
                         <option value="">Selecciona una planificación...</option>
                         {plans.map((p) => (
@@ -508,8 +508,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           onClick={() => toggleComposerTopic(topic)}
                           className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                             active
-                              ? 'bg-[#111214] text-white'
-                              : 'bg-[#F4F5F7] text-[#525866] hover:text-[#111214]'
+                              ? 'bg-[#0F0F0F] text-white'
+                              : 'bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]'
                           }`}
                         >
                           #{topic}
@@ -522,15 +522,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 {publishError && <p className="text-xs text-[#B84A47]">{publishError}</p>}
 
                 {/* Composer Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F4F5F7] pt-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F4F4F4] pt-2.5">
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setShowPlanPicker((v) => !v)}
                       className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                         showPlanPicker || attachedPlan
-                          ? 'bg-[#EEF2FF] text-[#1D4ED8]'
-                          : 'text-[#525866] hover:bg-[#F4F5F7] hover:text-[#111214]'
+                          ? 'bg-[#F2FFCC] text-[#2E2E2E]'
+                          : 'text-[#525252] hover:bg-[#F4F4F4] hover:text-[#0F0F0F]'
                       }`}
                     >
                       <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -542,8 +542,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       onClick={() => setShowTopicBar((v) => !v)}
                       className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                         showTopicBar || selectedTopics.length > 0
-                          ? 'bg-[#EEF2FF] text-[#1D4ED8]'
-                          : 'text-[#525866] hover:bg-[#F4F5F7] hover:text-[#111214]'
+                          ? 'bg-[#F2FFCC] text-[#2E2E2E]'
+                          : 'text-[#525252] hover:bg-[#F4F4F4] hover:text-[#0F0F0F]'
                       }`}
                     >
                       <Hash className="h-3.5 w-3.5" aria-hidden="true" />
@@ -555,7 +555,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     {composerText.length > 0 && (
                       <span
                         className={`text-[11px] tabular-nums ${
-                          composerText.length > 720 ? 'text-[#B84A47] font-semibold' : 'text-[#8E929B]'
+                          composerText.length > 720 ? 'text-[#B84A47] font-semibold' : 'text-[#808080]'
                         }`}
                       >
                         {composerText.length}/800
@@ -564,7 +564,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     <button
                       type="submit"
                       disabled={publishing || (!composerText.trim() && !attachedPlanId)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-white hover:bg-[#26282E] disabled:opacity-40 transition-colors whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-white hover:bg-[#2E2E2E] disabled:opacity-40 transition-colors whitespace-nowrap"
                     >
                       {publishing ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -581,17 +581,17 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
           {/* Active Topic or Search Summary Strip */}
           {(activeTopic || isSearching) && (
-            <div className="border-b border-[#ECEEF2] bg-[#FAFBFD] px-4 py-3 sm:px-5 space-y-3">
+            <div className="border-b border-[#E5E5E5] bg-[#FAFAFA] px-4 py-3 sm:px-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   {activeTopic && (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
-                      <Hash className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
+                      <Hash className="h-3.5 w-3.5 text-[#2E2E2E]" />
                       <span>Tópico: #{activeTopic}</span>
                       <button
                         type="button"
                         onClick={() => setActiveTopic('')}
-                        className="ml-1 text-[#6B7280] hover:text-[#111214]"
+                        className="ml-1 text-[#808080] hover:text-[#0F0F0F]"
                         aria-label="Quitar filtro de tópico"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -599,14 +599,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     </span>
                   )}
                   {isSearching && (
-                    <span className="text-[#525866]">
-                      Resultados para <strong className="text-[#111214]">&ldquo;{searchQuery.trim()}&rdquo;</strong>
+                    <span className="text-[#525252]">
+                      Resultados para <strong className="text-[#0F0F0F]">&ldquo;{searchQuery.trim()}&rdquo;</strong>
                     </span>
                   )}
                 </div>
 
                 {isSearching && (
-                  <div className="flex items-center gap-1 rounded-lg bg-[#ECEEF2] p-0.5">
+                  <div className="flex items-center gap-1 rounded-lg bg-[#E5E5E5] p-0.5">
                     {(
                       [
                         { id: 'all', label: 'Todo' },
@@ -620,8 +620,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         onClick={() => setSearchScope(s.id)}
                         className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                           searchScope === s.id
-                            ? 'bg-white text-[#111214] shadow-xs'
-                            : 'text-[#6B7280] hover:text-[#111214]'
+                            ? 'bg-white text-[#0F0F0F] shadow-xs'
+                            : 'text-[#808080] hover:text-[#0F0F0F]'
                         }`}
                       >
                         {s.label}
@@ -634,7 +634,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               {/* Matching Profiles Inline Strip when Searching */}
               {isSearching && (searchScope === 'all' || searchScope === 'profiles') && peopleResults.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-[11px] font-semibold text-[#6B7280]">Perfiles coincidentes</p>
+                  <p className="text-[11px] font-semibold text-[#808080]">Perfiles coincidentes</p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {peopleResults.slice(0, searchScope === 'profiles' ? 8 : 4).map((person) => {
                       const isFollowingPerson =
@@ -642,7 +642,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       return (
                         <div
                           key={person.id}
-                          className="flex items-center justify-between gap-2 rounded-2xl border border-[#ECEEF2] bg-white px-3 py-2"
+                          className="flex items-center justify-between gap-2 rounded-2xl border border-[#E5E5E5] bg-white px-3 py-2"
                         >
                           <Link
                             to={publicProfilePath(person.handle)}
@@ -656,10 +656,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
                               size="xs"
                             />
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
+                              <p className="text-xs font-bold text-[#0F0F0F] truncate group-hover:underline">
                                 {person.name}
                               </p>
-                              <p className="font-mono text-[11px] text-[#6B7280] truncate">
+                              <p className="font-mono text-[11px] text-[#808080] truncate">
                                 {person.handle}
                               </p>
                             </div>
@@ -672,8 +672,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                             }
                             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                               isFollowingPerson
-                                ? 'border border-[#E5E7EB] bg-white text-[#111214]'
-                                : 'bg-[#111214] text-white'
+                                ? 'border border-[#E5E5E5] bg-white text-[#0F0F0F]'
+                                : 'bg-[#0F0F0F] text-white'
                             }`}
                           >
                             {isFollowingPerson ? 'Siguiendo' : 'Seguir'}
@@ -688,7 +688,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               {/* Matching Topics Inline Strip when Searching */}
               {isSearching && (searchScope === 'all' || searchScope === 'topics') && matchingTopics.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold text-[#6B7280]">Tópicos:</span>
+                  <span className="text-[11px] font-semibold text-[#808080]">Tópicos:</span>
                   {matchingTopics.map((item) => (
                     <button
                       key={item.topic}
@@ -696,8 +696,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       onClick={() => handleSelectTopic(item.topic)}
                       className={`text-xs font-semibold transition-colors ${
                         activeTopic.toLowerCase() === item.topic.toLowerCase()
-                          ? 'text-[#111214] underline'
-                          : 'text-[#1D4ED8] hover:underline'
+                          ? 'text-[#0F0F0F] underline'
+                          : 'text-[#2E2E2E] hover:underline'
                       }`}
                     >
                       #{item.topic}
@@ -711,12 +711,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
           {/* Feed Posts Stream */}
           {searchScope === 'profiles' && isSearching ? (
-            <div className="p-8 text-center text-xs text-[#6B7280]">
+            <div className="p-8 text-center text-xs text-[#808080]">
               Mostrando perfiles coincidentes arriba. Cambia a{' '}
               <button
                 type="button"
                 onClick={() => setSearchScope('all')}
-                className="font-semibold text-[#111214] underline"
+                className="font-semibold text-[#0F0F0F] underline"
               >
                 Todo
               </button>{' '}
@@ -724,7 +724,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
           ) : filteredPosts.length === 0 ? (
             <div className="p-10 text-center space-y-2">
-              <p className="font-display text-base font-bold text-[#111214]">
+              <p className="font-display text-base font-bold text-[#0F0F0F]">
                 {posts.length === 0
                   ? 'Aún no hay publicaciones en la comunidad'
                   : activeTopic
@@ -733,7 +733,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   ? 'Aún no hay publicaciones de personas que sigues'
                   : 'No encontramos publicaciones con esa búsqueda'}
               </p>
-              <p className="text-xs text-[#6B7280] max-w-md mx-auto">
+              <p className="text-xs text-[#808080] max-w-md mx-auto">
                 {posts.length === 0
                   ? 'Sé el primero en compartir una reflexión, tip de cancha o planificación.'
                   : 'Prueba limpiar el buscador o explorar otro tópico de Educación Física.'}
@@ -747,14 +747,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     setFilter('all');
                     setSearchScope('all');
                   }}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E]"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E]"
                 >
                   Ver todo el feed
                 </button>
               )}
             </div>
           ) : (
-            <div className="divide-y divide-[#ECEEF2]">
+            <div className="divide-y divide-[#E5E5E5]">
               {filteredPosts.map((post) => {
                 const targetAuthorId =
                   post.postType === 'repost' && !post.commentary.trim() && post.repostedPost
@@ -796,7 +796,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         {/* Desktop Unified Search Bar */}
         <div className="hidden lg:block relative">
           <Search
-            className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E929B]"
+            className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#808080]"
             aria-hidden="true"
           />
           <input
@@ -804,14 +804,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar perfiles, #tópicos, OA o clases..."
-            className="w-full rounded-full border border-[#E5E7EB] bg-white pl-10 pr-9 py-2.5 text-xs sm:text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+            className="w-full rounded-full border border-[#E5E5E5] bg-white pl-10 pr-9 py-2.5 text-xs sm:text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Limpiar búsqueda"
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111214]"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#808080] hover:text-[#0F0F0F]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -819,15 +819,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </div>
 
         {/* Trending Topics in Education Física */}
-        <section className="rounded-3xl border border-[#ECEEF2] bg-white p-5 space-y-3">
+        <section className="rounded-3xl border border-[#E5E5E5] bg-white p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-sm font-bold text-[#111214]">
+            <h2 className="font-display text-sm font-bold text-[#0F0F0F]">
               Tópicos en tendencia
             </h2>
-            <TrendingUp className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+            <TrendingUp className="h-4 w-4 text-[#808080]" aria-hidden="true" />
           </div>
 
-          <div className="divide-y divide-[#F4F5F7]">
+          <div className="divide-y divide-[#F4F4F4]">
             {trendingTopics.map((item) => {
               const isSelected = activeTopic.toLowerCase() === item.topic.toLowerCase();
               return (
@@ -836,19 +836,19 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   type="button"
                   onClick={() => handleSelectTopic(item.topic)}
                   className={`flex w-full items-center justify-between py-2.5 text-left transition-colors ${
-                    isSelected ? 'text-[#1D4ED8]' : 'text-[#111214] hover:text-[#1D4ED8]'
+                    isSelected ? 'text-[#2E2E2E]' : 'text-[#0F0F0F] hover:text-[#2E2E2E]'
                   }`}
                 >
                   <div className="min-w-0">
                     <p className="text-xs sm:text-[13px] font-bold truncate">#{item.topic}</p>
-                    <p className="text-[11px] text-[#6B7280] tabular-nums">
+                    <p className="text-[11px] text-[#808080] tabular-nums">
                       {item.count > 0
                         ? `${item.count} ${item.count === 1 ? 'publicación' : 'publicaciones'}`
                         : 'Explorar tema'}
                     </p>
                   </div>
                   {isSelected && (
-                    <span className="text-[11px] font-semibold text-[#1D4ED8] shrink-0">
+                    <span className="text-[11px] font-semibold text-[#2E2E2E] shrink-0">
                       Activo
                     </span>
                   )}
@@ -862,16 +862,16 @@ export const FeedView: React.FC<FeedViewProps> = ({
         {pendingIncoming.length > 0 && (
           <section
             data-testid="feed-pending-requests"
-            className="rounded-3xl border border-[#0057FF] bg-[#E8F0FF] p-4 space-y-3"
+            className="rounded-3xl border border-[#C7FF2E] bg-[#F2FFCC] p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-xs font-bold text-[#111214]">
+              <h2 className="font-display text-xs font-bold text-[#0F0F0F]">
                 Solicitudes pendientes ({pendingIncoming.length})
               </h2>
               <button
                 type="button"
                 onClick={onOpenProfile}
-                className="text-[11px] font-semibold text-[#003EB8] hover:underline"
+                className="text-[11px] font-semibold text-[#3B5200] hover:underline"
               >
                 Ver todas
               </button>
@@ -894,10 +894,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       size="xs"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
+                      <p className="text-xs font-bold text-[#0F0F0F] truncate group-hover:underline">
                         {person.name}
                       </p>
-                      <p className="text-[11px] text-[#6B7280] truncate">{person.handle}</p>
+                      <p className="text-[11px] text-[#808080] truncate">{person.handle}</p>
                     </div>
                   </Link>
                   <div className="flex items-center gap-1 shrink-0">
@@ -910,7 +910,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         )
                       }
                       aria-label={`Aceptar a ${person.name}`}
-                      className="inline-flex h-7 items-center gap-1 rounded-full bg-[#111214] px-2.5 text-[11px] font-bold text-white hover:bg-black"
+                      className="inline-flex h-7 items-center gap-1 rounded-full bg-[#0F0F0F] px-2.5 text-[11px] font-bold text-white hover:bg-black"
                     >
                       <Check className="h-3 w-3" aria-hidden="true" />
                       <span>Aceptar</span>
@@ -924,7 +924,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         )
                       }
                       aria-label={`Rechazar a ${person.name}`}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F4F5F7] text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F4F4F4] text-[#808080] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
                     >
                       <X className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -936,27 +936,27 @@ export const FeedView: React.FC<FeedViewProps> = ({
         )}
 
         {/* Who to Follow / Colleagues Discovery */}
-        <section className="rounded-3xl border border-[#ECEEF2] bg-white p-5 space-y-3.5">
+        <section className="rounded-3xl border border-[#E5E5E5] bg-white p-5 space-y-3.5">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[#111214]">
+            <h2 className="font-display text-sm font-bold text-[#0F0F0F]">
               {isSearching ? 'Perfiles encontrados' : 'A quién seguir'}
             </h2>
-            <Users className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+            <Users className="h-4 w-4 text-[#808080]" aria-hidden="true" />
           </div>
 
           {loadingPeople ? (
-            <div className="flex items-center justify-center py-4 text-xs text-[#8E929B] gap-1.5">
+            <div className="flex items-center justify-center py-4 text-xs text-[#808080] gap-1.5">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               <span>Buscando perfiles...</span>
             </div>
           ) : peopleResults.length === 0 ? (
-            <p className="py-2 text-xs text-[#8E929B]">
+            <p className="py-2 text-xs text-[#808080]">
               {isSearching
                 ? 'Sin perfiles coincidentes.'
                 : 'Cuando se sumen más colegas aparecerán aquí.'}
             </p>
           ) : (
-            <div className="divide-y divide-[#F4F5F7]">
+            <div className="divide-y divide-[#F4F4F4]">
               {peopleResults.slice(0, 5).map((person) => {
                 const isFollowingPerson =
                   followingSet.has(person.id) || Boolean(person.isFollowing);
@@ -975,10 +975,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           size="sm"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#111214] truncate group-hover:underline">
+                          <p className="text-xs font-bold text-[#0F0F0F] truncate group-hover:underline">
                             {person.name}
                           </p>
-                          <p className="text-[11px] text-[#6B7280] truncate">
+                          <p className="text-[11px] text-[#808080] truncate">
                             {person.handle} · {person.followersCount ?? 0} seg.
                           </p>
                         </div>
@@ -994,8 +994,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         }
                         className={`flex-1 inline-flex min-h-[32px] items-center justify-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                           isFollowingPerson
-                            ? 'border border-[#E5E7EB] bg-white text-[#111214] hover:border-[#111214]'
-                            : 'bg-[#111214] text-white hover:bg-[#26282E]'
+                            ? 'border border-[#E5E5E5] bg-white text-[#0F0F0F] hover:border-[#0F0F0F]'
+                            : 'bg-[#0F0F0F] text-white hover:bg-[#2E2E2E]'
                         }`}
                       >
                         {isFollowingPerson ? (
@@ -1019,14 +1019,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
                             void runSidebarAction(person.id, () => onSendFriendRequest(person.id))
                           }
                           aria-label={`Agregar como amigo a ${person.name}`}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:border-[#111214] transition-colors shrink-0 whitespace-nowrap"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[#E5E5E5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F0F0F] hover:border-[#0F0F0F] transition-colors shrink-0 whitespace-nowrap"
                         >
                           <UserPlus className="h-3 w-3" aria-hidden="true" />
                           <span>Amigo</span>
                         </button>
                       )}
                       {person.status === 'connected' && (
-                        <span className="inline-flex min-h-[32px] items-center gap-1 text-[11px] font-semibold text-[#15803D] px-2 shrink-0">
+                        <span className="inline-flex min-h-[32px] items-center gap-1 text-[11px] font-semibold text-[#3B5200] px-2 shrink-0">
                           <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Amigo</span>
                         </span>
@@ -1040,7 +1040,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </section>
 
         {/* Compact My Profile Card */}
-        <section className="rounded-3xl bg-[#F6F7F9] p-4 space-y-3">
+        <section className="rounded-3xl bg-[#F4F4F4] p-4 space-y-3">
           <button
             type="button"
             onClick={onOpenProfile}
@@ -1055,22 +1055,22 @@ export const FeedView: React.FC<FeedViewProps> = ({
               className="rounded-full"
             />
             <div className="min-w-0">
-              <p className="font-display text-sm font-bold text-[#111214] truncate group-hover:underline">
+              <p className="font-display text-sm font-bold text-[#0F0F0F] truncate group-hover:underline">
                 {profile.name}
               </p>
-              <p className="text-xs text-[#6B7280] truncate">{profile.handle}</p>
+              <p className="text-xs text-[#808080] truncate">{profile.handle}</p>
             </div>
           </button>
 
-          <div className="flex items-center justify-between border-t border-[#E6E8EE] pt-3 text-xs text-[#525866] tabular-nums">
+          <div className="flex items-center justify-between border-t border-[#E5E5E5] pt-3 text-xs text-[#525252] tabular-nums">
             <span>
-              <strong className="text-[#111214]">{myPostsCount}</strong> posts
+              <strong className="text-[#0F0F0F]">{myPostsCount}</strong> posts
             </span>
             <span>
-              <strong className="text-[#111214]">{followingIds.length}</strong> siguiendo
+              <strong className="text-[#0F0F0F]">{followingIds.length}</strong> siguiendo
             </span>
             <span>
-              <strong className="text-[#111214]">{followersCount}</strong> seg.
+              <strong className="text-[#0F0F0F]">{followersCount}</strong> seg.
             </span>
           </div>
 
@@ -1078,13 +1078,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
             <button
               type="button"
               onClick={onOpenProfile}
-              className="flex-1 rounded-full bg-white py-2 text-xs font-semibold text-[#111214] border border-[#E5E7EB] hover:bg-[#111214] hover:text-white transition-colors whitespace-nowrap"
+              className="flex-1 rounded-full bg-white py-2 text-xs font-semibold text-[#0F0F0F] border border-[#E5E5E5] hover:bg-[#0F0F0F] hover:text-white transition-colors whitespace-nowrap"
             >
               Ver mis posts
             </button>
             <Link
               to={publicProfilePath(profile.handle)}
-              className="rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#525866] border border-[#E5E7EB] hover:text-[#111214] transition-colors whitespace-nowrap"
+              className="rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#525252] border border-[#E5E5E5] hover:text-[#0F0F0F] transition-colors whitespace-nowrap"
             >
               Perfil público
             </Link>

@@ -41,7 +41,7 @@ const PAYMENT_STATUS_META: Record<
 > = {
   al_dia: {
     label: 'Al día',
-    badgeClass: 'bg-[#DCF9E6] text-[#166534]',
+    badgeClass: 'bg-[#F2FFCC] text-[#3B5200]',
     next: 'pendiente',
   },
   pendiente: {
@@ -175,7 +175,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
   return (
     <div className="space-y-5" data-testid="coach-client-management-panel">
       {/* Sub-navigation */}
-      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F5F7] p-1 w-full sm:w-fit">
+      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F4F4] p-1 w-full sm:w-fit">
         {(
           [
             { id: 'pagos', label: 'Mensualidades y Pagos', icon: CreditCard },
@@ -193,8 +193,8 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
               onClick={() => setSection(tab.id)}
               className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-[#111214] text-[#38BDF8]'
-                  : 'text-[#525866] hover:text-[#111214]'
+                  ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                  : 'text-[#525252] hover:text-[#0F0F0F]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -208,52 +208,52 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
         <div className="space-y-4">
           {/* KPI Summary */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-2xl border border-[#ECEEF2] bg-white p-4">
-              <p className="text-[11px] font-medium text-[#6B7280]">Cobrado del mes</p>
-              <p className="mt-1 font-display text-xl font-bold text-[#166534] tabular-nums">
+            <div className="rounded-2xl border border-[#E5E5E5] bg-white p-4">
+              <p className="text-[11px] font-medium text-[#808080]">Cobrado del mes</p>
+              <p className="mt-1 font-display text-xl font-bold text-[#3B5200] tabular-nums">
                 {formatExactCLP(billingSummary.collectedCLP)}
               </p>
-              <p className="mt-0.5 text-[11px] text-[#6B7280] tabular-nums">
+              <p className="mt-0.5 text-[11px] text-[#808080] tabular-nums">
                 {billingSummary.upToDateCount} al día
               </p>
             </div>
-            <div className="rounded-2xl border border-[#ECEEF2] bg-white p-4">
-              <p className="text-[11px] font-medium text-[#6B7280]">Por cobrar</p>
+            <div className="rounded-2xl border border-[#E5E5E5] bg-white p-4">
+              <p className="text-[11px] font-medium text-[#808080]">Por cobrar</p>
               <p className="mt-1 font-display text-xl font-bold text-[#9A6700] tabular-nums">
                 {formatExactCLP(billingSummary.pendingCLP)}
               </p>
-              <p className="mt-0.5 text-[11px] text-[#6B7280] tabular-nums">
+              <p className="mt-0.5 text-[11px] text-[#808080] tabular-nums">
                 {billingSummary.pendingCount} pendiente(s)
               </p>
             </div>
-            <div className="rounded-2xl border border-[#ECEEF2] bg-white p-4">
-              <p className="text-[11px] font-medium text-[#6B7280]">Cuotas vencidas</p>
+            <div className="rounded-2xl border border-[#E5E5E5] bg-white p-4">
+              <p className="text-[11px] font-medium text-[#808080]">Cuotas vencidas</p>
               <p className="mt-1 font-display text-xl font-bold text-[#B84A47] tabular-nums">
                 {billingSummary.overdueCount}
               </p>
-              <p className="mt-0.5 text-[11px] text-[#6B7280]">Requieren recordatorio</p>
+              <p className="mt-0.5 text-[11px] text-[#808080]">Requieren recordatorio</p>
             </div>
-            <div className="rounded-2xl border border-[#ECEEF2] bg-white p-4">
-              <p className="text-[11px] font-medium text-[#6B7280]">Total proyectado</p>
-              <p className="mt-1 font-display text-xl font-bold text-[#111214] tabular-nums">
+            <div className="rounded-2xl border border-[#E5E5E5] bg-white p-4">
+              <p className="text-[11px] font-medium text-[#808080]">Total proyectado</p>
+              <p className="mt-1 font-display text-xl font-bold text-[#0F0F0F] tabular-nums">
                 {formatExactCLP(billingSummary.totalExpectedCLP)}
               </p>
-              <p className="mt-0.5 text-[11px] text-[#6B7280] tabular-nums">
+              <p className="mt-0.5 text-[11px] text-[#808080] tabular-nums">
                 {course.students.length} clientes / alumnos
               </p>
             </div>
           </div>
 
           {course.students.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D6D9E2] bg-[#F9FAFB] p-6 text-center text-xs text-[#6B7280]">
+            <div className="rounded-2xl border border-dashed border-[#E5E5E5] bg-[#FAFAFA] p-6 text-center text-xs text-[#808080]">
               Agrega clientes o estudiantes a este grupo para llevar el control de mensualidades.
             </div>
           ) : (
-            <div className="overflow-hidden rounded-[24px] border border-[#ECEEF2] bg-white">
+            <div className="overflow-hidden rounded-[24px] border border-[#E5E5E5] bg-white">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-left text-xs">
                   <thead>
-                    <tr className="bg-[#F6F7F9] text-[#525866]">
+                    <tr className="bg-[#F4F4F4] text-[#525252]">
                       <th className="py-3 pl-5 pr-3 font-semibold">Cliente / Alumno</th>
                       <th className="py-3 px-3 font-semibold">Mensualidad (CLP)</th>
                       <th className="py-3 px-3 font-semibold">Próx. vencimiento</th>
@@ -261,16 +261,16 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                       <th className="py-3 pl-3 pr-5 font-semibold text-right">Acción rápida</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F1F2F5]">
+                  <tbody className="divide-y divide-[#F4F4F4]">
                     {course.students.map((student) => {
                       const status = normalizePaymentStatus(student.paymentStatus);
                       const meta = PAYMENT_STATUS_META[status];
                       return (
-                        <tr key={student.id} className="hover:bg-[#FAFAFB]">
+                        <tr key={student.id} className="hover:bg-[#FAFAFA]">
                           <td className="py-3 pl-5 pr-3">
-                            <p className="font-semibold text-[#111214]">{student.name}</p>
+                            <p className="font-semibold text-[#0F0F0F]">{student.name}</p>
                             {student.paymentHistory && student.paymentHistory.length > 0 && (
-                              <p className="font-mono text-[10px] text-[#6B7280]">
+                              <p className="font-mono text-[10px] text-[#808080]">
                                 Último pago: {student.paymentHistory[0].paidAt ?? student.paymentHistory[0].monthKey}
                               </p>
                             )}
@@ -290,7 +290,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                   monthlyFeeCLP: val,
                                 }));
                               }}
-                              className="min-h-[36px] w-28 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1 font-mono text-xs text-[#111214] tabular-nums focus:border-[#111214] focus:bg-white focus:outline-none"
+                              className="min-h-[36px] w-28 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 font-mono text-xs text-[#0F0F0F] tabular-nums focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                             />
                           </td>
                           <td className="py-3 px-3">
@@ -304,7 +304,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                   nextPaymentDue: e.target.value || null,
                                 }))
                               }
-                              className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1 font-mono text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                              className="min-h-[36px] rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 font-mono text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                             />
                           </td>
                           <td className="py-3 px-3">
@@ -326,7 +326,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                             <button
                               type="button"
                               onClick={() => handleMarkPaidToday(student)}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-semibold text-[#C7FF2E] hover:bg-[#2E2E2E] whitespace-nowrap"
                             >
                               <Check className="h-3 w-3" aria-hidden="true" />
                               <span>Registrar pago</span>
@@ -345,7 +345,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
 
       {section === 'ficha' && (
         <div className="space-y-3">
-          <div className="flex items-start gap-2.5 rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-[11px] text-[#166534]">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[#D9F59E] bg-[#F2FFCC] px-4 py-3 text-[11px] text-[#3B5200]">
             <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <p className="leading-relaxed">
               <strong>Protección de datos sensibles (Ley 21.719 · Art. 16 bis):</strong> para registrar peso, estatura, alergias, lesiones o contacto de emergencia debes confirmar consentimiento expreso del titular o apoderado (obligatorio para menores de 16 años). Además, esta ficha <strong>no se guarda en el caché local del navegador</strong> para proteger computadores compartidos de colegios.
@@ -353,7 +353,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
           </div>
 
           {course.students.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D6D9E2] bg-[#F9FAFB] p-6 text-center text-xs text-[#6B7280]">
+            <div className="rounded-2xl border border-dashed border-[#E5E5E5] bg-[#FAFAFA] p-6 text-center text-xs text-[#808080]">
               No hay integrantes en este grupo todavía.
             </div>
           ) : (
@@ -374,31 +374,31 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                 return (
                   <div
                     key={student.id}
-                    className="rounded-2xl border border-[#ECEEF2] bg-white overflow-hidden"
+                    className="rounded-2xl border border-[#E5E5E5] bg-white overflow-hidden"
                   >
                     <button
                       type="button"
                       onClick={() =>
                         setExpandedStudentId(isOpen ? null : student.id)
                       }
-                      className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-left hover:bg-[#FAFBFD]"
+                      className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-left hover:bg-[#FAFAFA]"
                     >
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-display text-sm font-bold text-[#111214]">
+                          <p className="font-display text-sm font-bold text-[#0F0F0F]">
                             {student.name}
                           </p>
                           <span
                             className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                               hasConsent
-                                ? 'bg-[#DCF9E6] text-[#166534]'
+                                ? 'bg-[#F2FFCC] text-[#3B5200]'
                                 : 'bg-[#FEF3C7] text-[#92400E]'
                             }`}
                           >
                             {hasConsent ? 'Consentimiento OK' : 'Sin consentimiento'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#6B7280]">
+                        <p className="text-[11px] text-[#808080]">
                           {hp.trainingGoal
                             ? `Objetivo: ${hp.trainingGoal}`
                             : 'Sin objetivo físico registrado'}
@@ -410,27 +410,27 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                             IMC {bmi.bmi.toFixed(1)} · {bmi.category}
                           </span>
                         ) : (
-                          <span className="font-mono text-[11px] text-[#8E929B]">
+                          <span className="font-mono text-[11px] text-[#808080]">
                             Sin peso/estatura
                           </span>
                         )}
-                        <span className="text-[11px] font-semibold text-[#503BB0]">
+                        <span className="text-[11px] font-semibold text-[#3B5200]">
                           {isOpen ? 'Ocultar' : 'Editar ficha'}
                         </span>
                       </div>
                     </button>
 
                     {isOpen && (
-                      <div className="border-t border-[#F1F2F5] bg-[#FAFBFD] p-4 space-y-3.5">
+                      <div className="border-t border-[#F4F4F4] bg-[#FAFAFA] p-4 space-y-3.5">
                         {/* Consent Verification Strip */}
                         <div
                           className={`rounded-2xl border p-3.5 space-y-2.5 ${
                             hasConsent
-                              ? 'border-[#BBF7D0] bg-[#F4FBF6]'
+                              ? 'border-[#D9F59E] bg-[#F2FFCC]'
                               : 'border-[#FDE68A] bg-[#FFFBEB]'
                           }`}
                         >
-                          <label className="flex items-start gap-2.5 text-xs font-semibold text-[#111214] cursor-pointer">
+                          <label className="flex items-start gap-2.5 text-xs font-semibold text-[#0F0F0F] cursor-pointer">
                             <input
                               type="checkbox"
                               checked={hasConsent}
@@ -443,7 +443,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                     : undefined,
                                 });
                               }}
-                              className="mt-0.5 h-4 w-4 accent-[#166534] shrink-0"
+                              className="mt-0.5 h-4 w-4 accent-[#3B5200] shrink-0"
                             />
                             <span>
                               Confirmo contar con consentimiento expreso del{' '}
@@ -463,9 +463,9 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                 })
                               }
                               placeholder="Nombre de quien autoriza (opcional)"
-                              className="min-h-[36px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
+                              className="min-h-[36px] w-full rounded-xl border border-[#E5E5E5] bg-white px-3 text-xs text-[#0F0F0F]"
                             />
-                            <div className="flex items-center justify-between gap-2 text-[11px] text-[#525866]">
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-[#525252]">
                               <span>
                                 {hp.consentRecordedAt
                                   ? `Autorizado el ${hp.consentRecordedAt}`
@@ -484,7 +484,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                     <button
                                       type="button"
                                       onClick={() => setConfirmClearHealthId(null)}
-                                      className="rounded-lg bg-white border border-[#E5E7EB] px-2 py-1 text-[10px] font-semibold text-[#525866]"
+                                      className="rounded-lg bg-white border border-[#E5E5E5] px-2 py-1 text-[10px] font-semibold text-[#525252]"
                                     >
                                       No
                                     </button>
@@ -506,7 +506,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
 
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                           <div>
-                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525252]">
                               {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
                               <span>Peso (kg)</span>
                             </label>
@@ -523,11 +523,11 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                 })
                               }
                               placeholder="Ej. 72.5"
-                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-mono text-[#111214] tabular-nums disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] bg-white px-3 text-xs font-mono text-[#0F0F0F] tabular-nums disabled:opacity-50 disabled:bg-[#F4F4F4]"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525252]">
                               {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
                               <span>Estatura (cm)</span>
                             </label>
@@ -544,11 +544,11 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                 })
                               }
                               placeholder="Ej. 175"
-                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-mono text-[#111214] tabular-nums disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] bg-white px-3 text-xs font-mono text-[#0F0F0F] tabular-nums disabled:opacity-50 disabled:bg-[#F4F4F4]"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
+                            <label className="mb-1 block text-[11px] font-semibold text-[#525252]">
                               Objetivo físico / deportivo
                             </label>
                             <input
@@ -558,11 +558,11 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                 updateHealthField(student.id, { trainingGoal: e.target.value })
                               }
                               placeholder="Ej. Mejorar resistencia 10K / fuerza"
-                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214]"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] bg-white px-3 text-xs text-[#0F0F0F]"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525252]">
                               {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
                               <span>Lesiones o precauciones articulares</span>
                             </label>
@@ -574,11 +574,11 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                 updateHealthField(student.id, { injuries: e.target.value })
                               }
                               placeholder="Ej. Esguince tobillo der. 2025"
-                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214] disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] bg-white px-3 text-xs text-[#0F0F0F] disabled:opacity-50 disabled:bg-[#F4F4F4]"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525252]">
                               {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
                               <span>Alergias / condiciones médicas</span>
                             </label>
@@ -590,11 +590,11 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                 updateHealthField(student.id, { allergies: e.target.value })
                               }
                               placeholder="Ej. Asma inducida por ejercicio"
-                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214] disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] bg-white px-3 text-xs text-[#0F0F0F] disabled:opacity-50 disabled:bg-[#F4F4F4]"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525866]">
+                            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#525252]">
                               {!hasConsent && <Lock className="h-3 w-3 text-[#92400E]" aria-hidden="true" />}
                               <span>Contacto de emergencia</span>
                             </label>
@@ -606,7 +606,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                                 updateHealthField(student.id, { emergencyContact: e.target.value })
                               }
                               placeholder="Nombre y teléfono"
-                              className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111214] disabled:opacity-50 disabled:bg-[#F4F5F7]"
+                              className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] bg-white px-3 text-xs text-[#0F0F0F] disabled:opacity-50 disabled:bg-[#F4F4F4]"
                             />
                           </div>
                         </div>
@@ -625,16 +625,16 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
           {/* Session Logger Form */}
           <form
             onSubmit={handleAddRpeSession}
-            className="rounded-2xl border border-[#ECEEF2] bg-white p-4 sm:p-5 space-y-3"
+            className="rounded-2xl border border-[#E5E5E5] bg-white p-4 sm:p-5 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="font-display text-sm font-bold text-[#111214]">
+                <h4 className="font-display text-sm font-bold text-[#0F0F0F]">
                   Registrar sesión de entrenamiento (sRPE = RPE × minutos)
                 </h4>
-                <p className="text-[11px] text-[#6B7280]">
+                <p className="text-[11px] text-[#808080]">
                   Carga calculada de esta sesión:{' '}
-                  <strong className="font-mono text-[#111214] tabular-nums">
+                  <strong className="font-mono text-[#0F0F0F] tabular-nums">
                     {computeSessionLoad(rpeDuration, rpeValue)} UA
                   </strong>
                 </p>
@@ -649,7 +649,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                   <button
                     type="button"
                     onClick={onOpenPricing}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#38BDF8]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-bold text-[#C7FF2E]"
                   >
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
                     <span>Alertas sobrecarga en PRO</span>
@@ -664,7 +664,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                 aria-label="Fecha de la sesión"
                 value={rpeDate}
                 onChange={(e) => setRpeDate(e.target.value)}
-                className="min-h-[40px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 font-mono text-xs text-[#111214]"
+                className="min-h-[40px] rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 font-mono text-xs text-[#0F0F0F]"
               />
               <input
                 type="text"
@@ -672,7 +672,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                 value={rpeTitle}
                 onChange={(e) => setRpeTitle(e.target.value)}
                 placeholder="Ej. Fuerza explosiva + partidos 4v4"
-                className="min-h-[40px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-xs text-[#111214] lg:col-span-2"
+                className="min-h-[40px] rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 text-xs text-[#0F0F0F] lg:col-span-2"
               />
               <input
                 type="text"
@@ -680,7 +680,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                 value={rpeMesocycle}
                 onChange={(e) => setRpeMesocycle(e.target.value)}
                 placeholder="Mesociclo"
-                className="min-h-[40px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-xs text-[#111214]"
+                className="min-h-[40px] rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 text-xs text-[#0F0F0F]"
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -691,7 +691,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                   value={rpeDuration}
                   onChange={(e) => setRpeDuration(Number(e.target.value) || 45)}
                   placeholder="Min"
-                  className="min-h-[40px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 font-mono text-xs text-[#111214] tabular-nums"
+                  className="min-h-[40px] rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 font-mono text-xs text-[#0F0F0F] tabular-nums"
                 />
                 <input
                   type="number"
@@ -702,7 +702,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                   value={rpeValue}
                   onChange={(e) => setRpeValue(Number(e.target.value) || 6)}
                   placeholder="RPE"
-                  className="min-h-[40px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 font-mono text-xs text-[#111214] tabular-nums"
+                  className="min-h-[40px] rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 font-mono text-xs text-[#0F0F0F] tabular-nums"
                 />
               </div>
             </div>
@@ -711,7 +711,7 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
               <button
                 type="submit"
                 data-testid="add-rpe-session-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Guardar sesión sRPE</span>
@@ -720,18 +720,18 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
           </form>
 
           {/* Weekly Load Bar Chart */}
-          <div className="rounded-2xl border border-[#ECEEF2] bg-white p-4 sm:p-5 space-y-4">
+          <div className="rounded-2xl border border-[#E5E5E5] bg-white p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-display text-sm font-bold text-[#111214]">
+              <h4 className="font-display text-sm font-bold text-[#0F0F0F]">
                 Carga semanal acumulada (Unidades Arbitrarias sRPE)
               </h4>
-              <span className="font-mono text-[11px] text-[#6B7280]">
+              <span className="font-mono text-[11px] text-[#808080]">
                 Últimas {weeklySeries.length} semana(s)
               </span>
             </div>
 
             {weeklySeries.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[#6B7280]">
+              <p className="py-6 text-center text-xs text-[#808080]">
                 Registra tu primera sesión arriba para visualizar la evolución de carga semanal.
               </p>
             ) : (
@@ -743,29 +743,29 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
                     <div key={bucket.weekKey} className="flex flex-col items-center gap-1.5">
                       <span
                         className={`font-mono text-[11px] font-bold tabular-nums ${
-                          showAlert ? 'text-[#B84A47]' : 'text-[#111214]'
+                          showAlert ? 'text-[#B84A47]' : 'text-[#0F0F0F]'
                         }`}
                       >
                         {bucket.totalLoad}
                       </span>
-                      <div className="flex h-28 w-full items-end justify-center rounded-xl bg-[#F4F5F7] p-1.5">
+                      <div className="flex h-28 w-full items-end justify-center rounded-xl bg-[#F4F4F4] p-1.5">
                         <div
                           className={`w-full rounded-lg transition-all ${
-                            showAlert ? 'bg-[#F26666]' : 'bg-[#111214]'
+                            showAlert ? 'bg-[#F26666]' : 'bg-[#0F0F0F]'
                           }`}
                           style={{ height: `${pct}%` }}
                           title={`${bucket.weekLabel}: ${bucket.totalLoad} UA · RPE prom. ${bucket.avgRpe}`}
                         />
                       </div>
-                      <span className="font-mono text-[10px] font-semibold text-[#525866]">
+                      <span className="font-mono text-[10px] font-semibold text-[#525252]">
                         {bucket.weekLabel}
                       </span>
-                      <span className="text-[10px] text-[#6B7280] tabular-nums">
+                      <span className="text-[10px] text-[#808080] tabular-nums">
                         RPE {bucket.avgRpe}
                         {bucket.deltaPct !== null && (
                           <span
                             className={
-                              showAlert ? ' font-bold text-[#B84A47]' : ' text-[#525866]'
+                              showAlert ? ' font-bold text-[#B84A47]' : ' text-[#525252]'
                             }
                           >
                             {' '}
@@ -782,27 +782,27 @@ export const CoachClientManagementPanel: React.FC<CoachClientManagementPanelProp
 
           {/* Sessions Log */}
           {(course.rpeSessions ?? []).length > 0 && (
-            <div className="rounded-2xl border border-[#ECEEF2] bg-white divide-y divide-[#F1F2F5]">
+            <div className="rounded-2xl border border-[#E5E5E5] bg-white divide-y divide-[#F4F4F4]">
               {(course.rpeSessions ?? []).slice(0, 12).map((session) => (
                 <div
                   key={session.id}
                   className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
                 >
                   <div>
-                    <p className="font-semibold text-[#111214]">{session.title}</p>
-                    <p className="font-mono text-[11px] text-[#6B7280]">
+                    <p className="font-semibold text-[#0F0F0F]">{session.title}</p>
+                    <p className="font-mono text-[11px] text-[#808080]">
                       {session.date} · {session.mesocycleName || 'General'} · {session.durationMinutes} min × RPE {session.rpe}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="font-mono font-bold text-[#111214] tabular-nums">
+                    <span className="font-mono font-bold text-[#0F0F0F] tabular-nums">
                       {computeSessionLoad(session.durationMinutes, session.rpe)} UA
                     </span>
                     <button
                       type="button"
                       onClick={() => handleDeleteRpeSession(session.id)}
                       aria-label="Eliminar sesión RPE"
-                      className="rounded-lg p-1.5 text-[#8E929B] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
+                      className="rounded-lg p-1.5 text-[#808080] hover:bg-[#FCEEEC] hover:text-[#B84A47]"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

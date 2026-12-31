@@ -118,7 +118,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111214]/55 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F0F0F]/55 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="tutorials-hub-title"
@@ -133,19 +133,19 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
             className="relative flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-[28px] bg-white shadow-[0_28px_80px_rgba(17,18,20,0.28)]"
           >
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-[#F1F2F5] px-6 py-5">
+            <div className="flex items-start justify-between gap-3 border-b border-[#F4F4F4] px-6 py-5">
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F0F0F] text-[#C7FF2E]">
                   <Compass className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
                   <h2
                     id="tutorials-hub-title"
-                    className="font-display text-lg sm:text-xl font-bold text-[#111214]"
+                    className="font-display text-lg sm:text-xl font-bold text-[#0F0F0F]"
                   >
                     Tutoriales de uso
                   </h2>
-                  <p className="text-xs text-[#6B7280]">
+                  <p className="text-xs text-[#808080]">
                     Elige cualquier función para ver su explicación paso a paso cuando quieras.
                   </p>
                 </div>
@@ -154,7 +154,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
                 type="button"
                 aria-label="Cerrar tutoriales de uso"
                 onClick={onClose}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214] transition-colors"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#808080] hover:bg-[#F4F4F4] hover:text-[#0F0F0F] transition-colors"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -163,9 +163,9 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
             {/* Scrollable Catalog */}
             <div className="overflow-y-auto px-6 py-4 space-y-4">
               {/* General Walkthrough Card */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#111214] p-4 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0F0F0F] p-4 text-white">
                 <div className="min-w-0 flex-1">
-                  <p className="font-display text-sm font-bold text-[#38BDF8]">
+                  <p className="font-display text-sm font-bold text-[#C7FF2E]">
                     Recorrido inicial completo
                   </p>
                   <p className="mt-0.5 text-xs text-white/75">
@@ -175,7 +175,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
                 <button
                   type="button"
                   onClick={onOpenGeneralWalkthrough}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#0057FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#0046D1] transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#C7FF2E] px-4 py-1.5 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors whitespace-nowrap"
                 >
                   <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                   Ver recorrido
@@ -184,7 +184,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
 
               {/* Per-Feature Tutorials Grid */}
               <div>
-                <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#8E929B]">
+                <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#808080]">
                   Explicaciones por funcionalidad
                 </p>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -197,7 +197,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
                         type="button"
                         data-testid={`tutorial-item-${tab}`}
                         onClick={() => onSelectFeatureTutorial(tab)}
-                        className="group flex items-start gap-3 rounded-2xl border border-[#ECEEF2] bg-white p-3.5 text-left hover:border-[#111214] hover:bg-[#FAFBFD] transition-all"
+                        className="group flex items-start gap-3 rounded-2xl border border-[#E5E5E5] bg-white p-3.5 text-left hover:border-[#0F0F0F] hover:bg-[#FAFAFA] transition-all"
                       >
                         <span
                           className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${guide.accentBg} ${guide.accentText}`}
@@ -206,15 +206,15 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1.5">
-                            <p className="font-display text-xs font-bold text-[#111214] truncate">
+                            <p className="font-display text-xs font-bold text-[#0F0F0F] truncate">
                               {guide.title}
                             </p>
                             <Play
-                              className="h-3 w-3 shrink-0 text-[#8E929B] group-hover:text-[#111214] transition-colors"
+                              className="h-3 w-3 shrink-0 text-[#808080] group-hover:text-[#0F0F0F] transition-colors"
                               aria-hidden="true"
                             />
                           </div>
-                          <p className="mt-0.5 text-[11px] leading-snug text-[#6B7280] line-clamp-2">
+                          <p className="mt-0.5 text-[11px] leading-snug text-[#808080] line-clamp-2">
                             {guide.subtitle}
                           </p>
                         </div>
@@ -226,14 +226,14 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
             </div>
 
             {/* Footer with Reset Option */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F2F5] bg-[#FAFAFB] px-6 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F4F4F4] bg-[#FAFAFA] px-6 py-3.5">
               <button
                 type="button"
                 onClick={() => {
                   onResetFirstVisitGuides();
                   setResetDone(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-[#525866] hover:bg-black/5 hover:text-[#111214] transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-[#525252] hover:bg-black/5 hover:text-[#0F0F0F] transition-colors"
               >
                 {resetDone ? (
                   <>
@@ -253,7 +253,7 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-[38px] items-center rounded-full bg-[#111214] px-5 py-1.5 text-xs font-semibold text-white hover:bg-[#26282E] transition-colors"
+                className="inline-flex min-h-[38px] items-center rounded-full bg-[#0F0F0F] px-5 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] transition-colors"
               >
                 Cerrar
               </button>

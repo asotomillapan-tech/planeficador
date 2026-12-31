@@ -18,7 +18,7 @@ export default defineConfig(() => {
           name: 'PlanEFIcador — Educación Física y Entrenamiento',
           short_name: 'PlanEFIcador',
           description: 'Red profesional y planificador docente de Educación Física y entrenamiento deportivo basado en las Bases Curriculares MINEDUC.',
-          theme_color: '#090B0F',
+          theme_color: '#0F0F0F',
           background_color: '#ffffff',
           display: 'standalone',
           start_url: '/',

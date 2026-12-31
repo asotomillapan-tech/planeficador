@@ -20,7 +20,7 @@ const SIZE_CLASSES: Record<NonNullable<UserAvatarProps['size']>, string> = {
 export const UserAvatar: React.FC<UserAvatarProps> = ({
   name,
   initials,
-  color = '#111214',
+  color = '#0F0F0F',
   avatarUrl,
   size = 'md',
   className = '',
@@ -34,7 +34,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
       <img
         src={safeSrc}
         alt={name ? `Foto de perfil de ${name}` : 'Foto de perfil'}
-        className={`${sizeCls} rounded-full object-cover shrink-0 border border-[#E8EAF0] bg-[#F6F7F9] ${className}`}
+        className={`${sizeCls} rounded-full object-cover shrink-0 border border-[#E5E5E5] bg-[#F4F4F4] ${className}`}
       />
     );
   }
@@ -42,7 +42,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   return (
     <div
       className={`${sizeCls} rounded-full shrink-0 flex items-center justify-center font-display font-bold text-white select-none ${className}`}
-      style={{ backgroundColor: color || '#111214' }}
+      style={{ backgroundColor: color || '#0F0F0F' }}
       aria-label={name ? `Avatar de ${name}` : undefined}
     >
       {(initials || 'PE').slice(0, 2).toUpperCase()}

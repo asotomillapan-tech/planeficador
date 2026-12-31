@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { BrandLogo } from './BrandLogo';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
@@ -33,7 +34,7 @@ interface CompleteProfileWizardProps {
   onLogout?: () => void;
 }
 
-const AVATAR_SWATCHES = ['#111214', '#9884F4', '#7CD4FA', '#85E8A8', '#F26666', '#0057FF'];
+const AVATAR_SWATCHES = ['#0F0F0F', '#2E2E2E', '#808080', '#C7FF2E', '#F26666', '#C7FF2E'];
 
 export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
   user,
@@ -53,7 +54,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
   );
   const [clientVolume, setClientVolume] = useState<string | null>(user.clientVolume ?? null);
   const [interests, setInterests] = useState<string[]>(user.interests ?? []);
-  const [avatarColor, setAvatarColor] = useState(user.avatarColor || '#111214');
+  const [avatarColor, setAvatarColor] = useState(user.avatarColor || '#0F0F0F');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(user.avatarUrl ?? null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
@@ -153,20 +154,18 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
 
   return (
     <div
-      className="min-h-screen bg-[#FAFBFD] text-[#111214] flex flex-col"
+      className="min-h-screen bg-[#FAFAFA] text-[#0F0F0F] flex flex-col"
       data-testid="complete-profile-wizard"
     >
       {/* Clean Header */}
       <header className="border-b border-black/[0.05] bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#111214] font-display text-xs font-bold text-[#38BDF8]">
-              PE
-            </span>
+            <BrandLogo size="sm" />
             <span className="font-display text-base sm:text-lg font-bold tracking-tight">
               PlanEFIcador
             </span>
-            <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-[#6B7280]">
+            <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-[#808080]">
               BETA
             </span>
           </div>
@@ -176,7 +175,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               type="button"
               disabled={saving}
               onClick={() => void handleSkip()}
-              className="min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold text-[#525866] hover:bg-[#F4F5F7] hover:text-[#111214] transition-colors whitespace-nowrap"
+              className="min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold text-[#525252] hover:bg-[#F4F4F4] hover:text-[#0F0F0F] transition-colors whitespace-nowrap"
             >
               Omitir por ahora
             </button>
@@ -185,7 +184,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={onLogout}
-                className="hidden sm:inline-flex min-h-[40px] items-center rounded-full border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#6B7280] hover:text-[#111214]"
+                className="hidden sm:inline-flex min-h-[40px] items-center rounded-full border border-[#E5E5E5] bg-white px-3.5 py-2 text-xs font-medium text-[#808080] hover:text-[#0F0F0F]"
               >
                 Salir
               </button>
@@ -203,13 +202,13 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
         >
           {/* Intro Header */}
           <div className="max-w-2xl space-y-2">
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#503BB0]">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#3B5200]">
               Paso 2 de 2 · Completa tu perfil (Opcional)
             </p>
-            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#111214]">
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#0F0F0F]">
               Hola {user.name.split(' ')[0]}, adapta PlanEFIcador a tu realidad
             </h1>
-            <p className="text-sm leading-relaxed text-[#525866]">
+            <p className="text-sm leading-relaxed text-[#525252]">
               Todo lo que ves aquí es opcional y puedes modificarlo cuando quieras. Nos ayuda a ajustar tus accesos y mostrarte recomendaciones o beneficios acordes a cómo trabajas.
             </p>
           </div>
@@ -228,15 +227,15 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
           <section className="space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <h2 className="font-display text-lg font-bold text-[#111214]">
+                <h2 className="font-display text-lg font-bold text-[#0F0F0F]">
                   1. ¿Cuál es tu perfil? (puedes elegir uno o varios)
                 </h2>
-                <p className="text-xs text-[#6B7280]">
+                <p className="text-xs text-[#808080]">
                   Cada perfil prioriza herramientas distintas dentro de la aplicación.
                 </p>
               </div>
               {profileContexts.length > 0 && (
-                <span className="font-mono text-xs font-semibold text-[#111214]">
+                <span className="font-mono text-xs font-semibold text-[#0F0F0F]">
                   {profileContexts.length} seleccionado{profileContexts.length === 1 ? '' : 's'}
                 </span>
               )}
@@ -253,8 +252,8 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                     onClick={() => toggleProfileContext(role.id)}
                     className={`flex flex-col justify-between rounded-[26px] border p-5 text-left transition-all ${
                       selected
-                        ? 'border-[#111214] bg-white ring-2 ring-[#111214] shadow-[0_10px_28px_rgba(17,18,20,0.08)]'
-                        : 'border-[#E6E8EE] bg-white hover:border-[#111214]/40'
+                        ? 'border-[#0F0F0F] bg-white ring-2 ring-[#0F0F0F] shadow-[0_10px_28px_rgba(17,18,20,0.08)]'
+                        : 'border-[#E5E5E5] bg-white hover:border-[#0F0F0F]/40'
                     }`}
                   >
                     <div>
@@ -267,8 +266,8 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                         <span
                           className={`flex h-6 w-6 items-center justify-center rounded-full border transition-colors ${
                             selected
-                              ? 'border-[#111214] bg-[#111214] text-[#38BDF8]'
-                              : 'border-[#D1D5DB] bg-[#F9FAFB]'
+                              ? 'border-[#0F0F0F] bg-[#0F0F0F] text-[#C7FF2E]'
+                              : 'border-[#D4D4D4] bg-[#FAFAFA]'
                           }`}
                           aria-hidden="true"
                         >
@@ -276,25 +275,25 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                         </span>
                       </div>
 
-                      <h3 className="mt-4 font-display text-base font-bold text-[#111214]">
+                      <h3 className="mt-4 font-display text-base font-bold text-[#0F0F0F]">
                         {role.title}
                       </h3>
-                      <p className="mt-0.5 text-[11px] font-medium text-[#6B7280]">
+                      <p className="mt-0.5 text-[11px] font-medium text-[#808080]">
                         {role.subtitle}
                       </p>
-                      <p className="mt-2.5 text-xs leading-relaxed text-[#4B5563]">
+                      <p className="mt-2.5 text-xs leading-relaxed text-[#525252]">
                         {role.description}
                       </p>
                     </div>
 
-                    <ul className="mt-4 space-y-1.5 border-t border-[#F1F2F5] pt-3">
+                    <ul className="mt-4 space-y-1.5 border-t border-[#F4F4F4] pt-3">
                       {role.highlights.map((h) => (
                         <li
                           key={h}
-                          className="flex items-start gap-1.5 text-[11px] leading-snug text-[#374151]"
+                          className="flex items-start gap-1.5 text-[11px] leading-snug text-[#2E2E2E]"
                         >
                           <Check
-                            className="mt-0.5 h-3 w-3 shrink-0 text-[#111214]"
+                            className="mt-0.5 h-3 w-3 shrink-0 text-[#0F0F0F]"
                             aria-hidden="true"
                           />
                           <span>{h}</span>
@@ -314,21 +313,21 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                 data-testid="personalized-offer-banner"
                 className={`rounded-[26px] p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between ${
                   liveOfferCode === 'coach_3m_2990'
-                    ? 'bg-[#111214] text-white'
-                    : 'bg-[#F3F4F8] text-[#111214] border border-[#E5E7EB]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'bg-[#F3F4F8] text-[#0F0F0F] border border-[#E5E5E5]'
                 }`}
               >
                 <div className="space-y-1.5 max-w-2xl">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-bold">
                     <Sparkles
                       className={`h-3.5 w-3.5 ${
-                        liveOfferCode === 'coach_3m_2990' ? 'text-[#38BDF8]' : 'text-[#503BB0]'
+                        liveOfferCode === 'coach_3m_2990' ? 'text-[#C7FF2E]' : 'text-[#3B5200]'
                       }`}
                       aria-hidden="true"
                     />
                     <span
                       className={
-                        liveOfferCode === 'coach_3m_2990' ? 'text-[#38BDF8]' : 'text-[#503BB0]'
+                        liveOfferCode === 'coach_3m_2990' ? 'text-[#C7FF2E]' : 'text-[#3B5200]'
                       }
                     >
                       {liveOffer.badge}
@@ -337,14 +336,14 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                   <h3 className="font-display text-lg font-bold">{liveOffer.title}</h3>
                   <p
                     className={`text-xs leading-relaxed ${
-                      liveOfferCode === 'coach_3m_2990' ? 'text-white/80' : 'text-[#4B5563]'
+                      liveOfferCode === 'coach_3m_2990' ? 'text-white/80' : 'text-[#525252]'
                     }`}
                   >
                     {liveOffer.description}
                   </p>
                   <p
                     className={`font-mono text-xs font-semibold ${
-                      liveOfferCode === 'coach_3m_2990' ? 'text-[#38BDF8]' : 'text-[#111214]'
+                      liveOfferCode === 'coach_3m_2990' ? 'text-[#C7FF2E]' : 'text-[#0F0F0F]'
                     }`}
                   >
                     {liveOffer.priceHighlight}
@@ -356,7 +355,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                     type="button"
                     disabled={saving}
                     onClick={() => void handleSubmit(true)}
-                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#0057FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0046D1] transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#C7FF2E] px-5 py-2.5 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors whitespace-nowrap"
                   >
                     <span>Guardar y ver Plan Entrenador</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -367,18 +366,18 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
           </section>
 
           {/* SECTION 2: Optional Personal & Work Context Details */}
-          <section className="rounded-[28px] border border-[#E6E8EE] bg-white p-5 sm:p-7 space-y-6">
+          <section className="rounded-[28px] border border-[#E5E5E5] bg-white p-5 sm:p-7 space-y-6">
             <div>
-              <h2 className="font-display text-lg font-bold text-[#111214]">
+              <h2 className="font-display text-lg font-bold text-[#0F0F0F]">
                 2. Tu contexto y foto de perfil (opcional)
               </h2>
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs text-[#808080]">
                 Completa solo lo que desees compartir para personalizar tu espacio y futuras recomendaciones.
               </p>
             </div>
 
             {/* Avatar Photo + Color Row */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center justify-between border-b border-[#F1F2F5] pb-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center justify-between border-b border-[#F4F4F4] pb-5">
               <div className="flex items-center gap-4">
                 <UserAvatar
                   name={user.name}
@@ -388,7 +387,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                   size="lg"
                 />
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-[#111214]">Foto de perfil</p>
+                  <p className="text-xs font-semibold text-[#0F0F0F]">Foto de perfil</p>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       ref={fileInputRef}
@@ -401,7 +400,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                       type="button"
                       disabled={uploadingPhoto}
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F4F5F7] px-3.5 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#E8EAEE] transition-colors"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3.5 py-1.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#E5E5E5] transition-colors"
                     >
                       {uploadingPhoto ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -425,7 +424,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <p className="text-[11px] font-medium text-[#6B7280]">Color de avatar</p>
+                <p className="text-[11px] font-medium text-[#808080]">Color de avatar</p>
                 <div className="flex items-center gap-2">
                   {AVATAR_SWATCHES.map((hex) => (
                     <button
@@ -436,7 +435,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                       style={{ backgroundColor: hex }}
                       className={`h-7 w-7 rounded-full border transition-transform ${
                         avatarColor === hex
-                          ? 'scale-110 ring-2 ring-[#111214] ring-offset-2 border-white'
+                          ? 'scale-110 ring-2 ring-[#0F0F0F] ring-offset-2 border-white'
                           : 'border-black/15'
                       }`}
                     />
@@ -448,7 +447,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
             {/* Basic Context Inputs */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label htmlFor="onb-age" className="mb-1.5 block text-xs font-semibold text-[#374151]">
+                <label htmlFor="onb-age" className="mb-1.5 block text-xs font-semibold text-[#2E2E2E]">
                   Edad (opcional)
                 </label>
                 <input
@@ -460,20 +459,20 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                   placeholder="Ej. 26"
                   value={age}
                   onChange={(e) => setAge(e.target.value)}
-                  className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div className="sm:col-span-2">
                 <label
                   htmlFor="onb-institution"
-                  className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                  className="mb-1.5 block text-xs font-semibold text-[#2E2E2E]"
                 >
                   Lugar donde trabajas o estudias
                 </label>
                 <div className="relative">
                   <Building2
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E929B]"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#808080]"
                     aria-hidden="true"
                   />
                   <input
@@ -482,18 +481,18 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                     placeholder="Ej. Liceo, Universidad de La Frontera, Club Deportivo..."
                     value={institution}
                     onChange={(e) => setInstitution(e.target.value)}
-                    className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] py-2.5 pl-10 pr-4 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                    className="w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] py-2.5 pl-10 pr-4 text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="onb-city" className="mb-1.5 block text-xs font-semibold text-[#374151]">
+                <label htmlFor="onb-city" className="mb-1.5 block text-xs font-semibold text-[#2E2E2E]">
                   Ciudad / Comuna
                 </label>
                 <div className="relative">
                   <MapPin
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E929B]"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#808080]"
                     aria-hidden="true"
                   />
                   <input
@@ -502,7 +501,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                     placeholder="Ej. Temuco"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] py-2.5 pl-10 pr-4 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                    className="w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] py-2.5 pl-10 pr-4 text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -512,7 +511,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               <div>
                 <label
                   htmlFor="onb-specialty"
-                  className="mb-1.5 block text-xs font-semibold text-[#374151]"
+                  className="mb-1.5 block text-xs font-semibold text-[#2E2E2E]"
                 >
                   Especialidad o deporte principal
                 </label>
@@ -522,12 +521,12 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                   placeholder="Ej. Atletismo, Básquetbol, Entrenamiento Funcional, 1° Ciclo..."
                   value={specialty}
                   onChange={(e) => setSpecialty(e.target.value)}
-                  className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="onb-bio" className="mb-1.5 block text-xs font-semibold text-[#374151]">
+                <label htmlFor="onb-bio" className="mb-1.5 block text-xs font-semibold text-[#2E2E2E]">
                   Breve descripción (opcional)
                 </label>
                 <input
@@ -536,15 +535,15 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                   placeholder="Ej. Profesor de EF enfocado en deportes colectivos y vida activa."
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  className="w-full rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             {/* Work Context & Volume for Personalized Offers */}
-            <div className="space-y-4 border-t border-[#F1F2F5] pt-5">
+            <div className="space-y-4 border-t border-[#F4F4F4] pt-5">
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#374151]">
+                <p className="text-xs font-semibold text-[#2E2E2E]">
                   ¿En qué entorno te desempeñas principalmente? (opcional)
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -557,8 +556,8 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                         onClick={() => setWorkContext(active ? null : opt.id)}
                         className={`min-h-[38px] rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                           active
-                            ? 'border-[#111214] bg-[#111214] text-white'
-                            : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563] hover:text-[#111214]'
+                            ? 'border-[#0F0F0F] bg-[#0F0F0F] text-white'
+                            : 'border-[#E5E5E5] bg-[#FAFAFA] text-[#525252] hover:text-[#0F0F0F]'
                         }`}
                       >
                         {opt.label}
@@ -569,7 +568,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#374151]">
+                <p className="text-xs font-semibold text-[#2E2E2E]">
                   ¿Cuántos estudiantes o clientes gestionas aproximadamente? (opcional)
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -582,8 +581,8 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                         onClick={() => setClientVolume(active ? null : opt.id)}
                         className={`min-h-[38px] rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                           active
-                            ? 'border-[#111214] bg-[#111214] text-white'
-                            : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563] hover:text-[#111214]'
+                            ? 'border-[#0F0F0F] bg-[#0F0F0F] text-white'
+                            : 'border-[#E5E5E5] bg-[#FAFAFA] text-[#525252] hover:text-[#0F0F0F]'
                         }`}
                       >
                         {opt.label}
@@ -594,7 +593,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#374151]">
+                <p className="text-xs font-semibold text-[#2E2E2E]">
                   ¿Qué herramientas te gustaría aprovechar más? (opcional · para ofertas a medida)
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -607,14 +606,14 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
                         onClick={() => toggleInterest(opt.id)}
                         className={`flex min-h-[42px] items-center gap-2.5 rounded-2xl border px-3.5 py-2 text-left text-xs font-medium transition-colors ${
                           checked
-                            ? 'border-[#111214] bg-[#F4F5F7] text-[#111214]'
-                            : 'border-[#E5E7EB] bg-white text-[#525866] hover:border-[#D1D5DB]'
+                            ? 'border-[#0F0F0F] bg-[#F4F4F4] text-[#0F0F0F]'
+                            : 'border-[#E5E5E5] bg-white text-[#525252] hover:border-[#D4D4D4]'
                         }`}
                       >
                         <span
                           className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                             checked
-                              ? 'border-[#111214] bg-[#111214] text-[#38BDF8]'
+                              ? 'border-[#0F0F0F] bg-[#0F0F0F] text-[#C7FF2E]'
                               : 'border-[#CBD5E1] bg-white'
                           }`}
                           aria-hidden="true"
@@ -636,7 +635,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               type="button"
               disabled={saving}
               onClick={() => void handleSkip()}
-              className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#E5E7EB] bg-white px-6 py-2.5 text-xs font-semibold text-[#525866] hover:text-[#111214] transition-colors"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#E5E5E5] bg-white px-6 py-2.5 text-xs font-semibold text-[#525252] hover:text-[#0F0F0F] transition-colors"
             >
               Completar después y entrar
             </button>
@@ -646,7 +645,7 @@ export const CompleteProfileWizard: React.FC<CompleteProfileWizardProps> = ({
               data-testid="complete-profile-submit-btn"
               disabled={saving}
               onClick={() => void handleSubmit(false)}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-[#111214] px-7 py-3 text-sm font-semibold text-[#38BDF8] hover:bg-black disabled:opacity-60 transition-colors"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-7 py-3 text-sm font-semibold text-[#C7FF2E] hover:bg-black disabled:opacity-60 transition-colors"
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

@@ -58,20 +58,20 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
     return (
       <section
         data-testid="coverage-map-locked"
-        className="rounded-[26px] border border-[#E6E8EE] bg-white p-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
+        className="rounded-[26px] border border-[#E5E5E5] bg-white p-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
       >
         <div className="flex items-start gap-3.5 max-w-2xl">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] text-[#38BDF8]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F0F0F] text-[#C7FF2E]">
             <Lock className="h-4.5 w-4.5" aria-hidden="true" />
           </span>
           <div>
-            <p className="font-mono text-[11px] font-semibold text-[#503BB0]">
+            <p className="font-mono text-[11px] font-semibold text-[#3B5200]">
               Exclusivo Plan PRO
             </p>
-            <h3 className="font-display text-base font-bold text-[#111214]">
+            <h3 className="font-display text-base font-bold text-[#0F0F0F]">
               Mapa Automático de Cobertura Curricular (OA trabajados vs. pendientes)
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#525866]">
+            <p className="mt-1 text-xs leading-relaxed text-[#525252]">
               Cruza todas tus planificaciones y unidades con las Bases Curriculares MINEDUC de cada nivel, visualiza el porcentaje de cobertura por eje y crea la clase del siguiente OA pendiente en 1 clic.
             </p>
           </div>
@@ -81,7 +81,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
           <button
             type="button"
             onClick={onOpenPricing}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] transition-colors whitespace-nowrap"
           >
             <span>Desbloquear con PRO</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -94,18 +94,18 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
   return (
     <section
       data-testid="coverage-map-panel"
-      className="rounded-[26px] border border-[#ECEEF2] bg-white p-5 sm:p-6 space-y-5"
+      className="rounded-[26px] border border-[#E5E5E5] bg-white p-5 sm:p-6 space-y-5"
     >
       {/* Header + Level Selector */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <Target className="h-4.5 w-4.5 text-[#111214]" aria-hidden="true" />
-            <h3 className="font-display text-base font-bold text-[#111214]">
+            <Target className="h-4.5 w-4.5 text-[#0F0F0F]" aria-hidden="true" />
+            <h3 className="font-display text-base font-bold text-[#0F0F0F]">
               Mapa de Cobertura Curricular MINEDUC
             </h3>
           </div>
-          <p className="mt-0.5 text-xs text-[#6B7280]">
+          <p className="mt-0.5 text-xs text-[#808080]">
             Cruce automático entre tus planificaciones guardadas, tu Carta Gantt y los OA oficiales del nivel.
           </p>
         </div>
@@ -115,7 +115,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
             aria-label="Seleccionar nivel para mapa de cobertura"
             value={selectedLevel}
             onChange={(e) => setSelectedLevel(e.target.value as EducationLevel)}
-            className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FB] px-3.5 py-2 text-xs font-semibold text-[#111214]"
+            className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] px-3.5 py-2 text-xs font-semibold text-[#0F0F0F]"
           >
             {EDUCATION_LEVELS.map((lvl) => (
               <option key={lvl} value={lvl}>
@@ -124,7 +124,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
             ))}
           </select>
 
-          <div className="inline-flex items-center rounded-2xl bg-[#F4F5F7] p-1">
+          <div className="inline-flex items-center rounded-2xl bg-[#F4F4F4] p-1">
             {(
               [
                 ['all', `Todos (${report.totalOAs})`],
@@ -138,8 +138,8 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
                 onClick={() => setFilterMode(mode)}
                 className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   filterMode === mode
-                    ? 'bg-[#111214] text-white'
-                    : 'text-[#6B7280] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'text-[#808080] hover:text-[#0F0F0F]'
                 }`}
               >
                 {label}
@@ -151,9 +151,9 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
 
       {/* Summary & Eje Bars */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-4 rounded-2xl bg-[#111214] p-5 text-white flex flex-col justify-between">
+        <div className="lg:col-span-4 rounded-2xl bg-[#0F0F0F] p-5 text-white flex flex-col justify-between">
           <div>
-            <p className="font-mono text-[11px] text-[#38BDF8]">{selectedLevel}</p>
+            <p className="font-mono text-[11px] text-[#C7FF2E]">{selectedLevel}</p>
             <p className="mt-2 font-display text-4xl font-bold tabular-nums">
               {report.coveragePct}%
             </p>
@@ -163,16 +163,16 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
           </div>
           <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/15">
             <div
-              className="h-full rounded-full bg-[#0057FF] transition-all"
+              className="h-full rounded-full bg-[#C7FF2E] transition-all"
               style={{ width: `${report.coveragePct}%` }}
             />
           </div>
         </div>
 
-        <div className="lg:col-span-8 rounded-2xl bg-[#F6F7F9] p-4 sm:p-5 space-y-3">
-          <p className="text-xs font-semibold text-[#111214]">Avance por eje curricular</p>
+        <div className="lg:col-span-8 rounded-2xl bg-[#F4F4F4] p-4 sm:p-5 space-y-3">
+          <p className="text-xs font-semibold text-[#0F0F0F]">Avance por eje curricular</p>
           {report.byEje.length === 0 ? (
-            <p className="text-xs text-[#6B7280]">
+            <p className="text-xs text-[#808080]">
               No hay OA cargados para este nivel en el catálogo actual.
             </p>
           ) : (
@@ -180,14 +180,14 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
               {report.byEje.map((eje) => (
                 <div key={eje.eje} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#111214] truncate pr-2">{eje.eje}</span>
-                    <span className="font-mono text-[11px] font-semibold text-[#525866] tabular-nums shrink-0">
+                    <span className="font-medium text-[#0F0F0F] truncate pr-2">{eje.eje}</span>
+                    <span className="font-mono text-[11px] font-semibold text-[#525252] tabular-nums shrink-0">
                       {eje.covered}/{eje.total} ({eje.percentage}%)
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-white">
                     <div
-                      className="h-full rounded-full bg-[#111214] transition-all"
+                      className="h-full rounded-full bg-[#0F0F0F] transition-all"
                       style={{ width: `${eje.percentage}%` }}
                     />
                   </div>
@@ -205,24 +205,24 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
             key={item.oa.id}
             className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors ${
               item.covered
-                ? 'border-[#D7F5E3] bg-[#F7FCF9]'
-                : 'border-[#ECEEF2] bg-white hover:border-[#111214]/25'
+                ? 'border-[#F2FFCC] bg-[#F7FCF9]'
+                : 'border-[#E5E5E5] bg-white hover:border-[#0F0F0F]/25'
             }`}
           >
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   {item.covered ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#166534]" aria-hidden="true" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#3B5200]" aria-hidden="true" />
                   ) : (
-                    <CircleDashed className="h-4 w-4 shrink-0 text-[#9CA3AF]" aria-hidden="true" />
+                    <CircleDashed className="h-4 w-4 shrink-0 text-[#808080]" aria-hidden="true" />
                   )}
-                  <span className="font-mono font-bold text-[#111214]">{item.oa.code}</span>
-                  <span className="text-[11px] text-[#6B7280] truncate">· {item.oa.eje}</span>
+                  <span className="font-mono font-bold text-[#0F0F0F]">{item.oa.code}</span>
+                  <span className="text-[11px] text-[#808080] truncate">· {item.oa.eje}</span>
                 </div>
                 <span
                   className={`font-mono text-[11px] font-semibold shrink-0 tabular-nums ${
-                    item.covered ? 'text-[#166534]' : 'text-[#9A6700]'
+                    item.covered ? 'text-[#3B5200]' : 'text-[#9A6700]'
                   }`}
                 >
                   {item.covered
@@ -230,20 +230,20 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
                     : 'Pendiente'}
                 </span>
               </div>
-              <p className="text-xs leading-relaxed text-[#374151] line-clamp-3">
+              <p className="text-xs leading-relaxed text-[#2E2E2E] line-clamp-3">
                 {item.oa.description}
               </p>
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-1 border-t border-black/[0.05]">
-              <span className="truncate text-[11px] text-[#6B7280]">
+              <span className="truncate text-[11px] text-[#808080]">
                 {item.oa.unidadSugerida || 'Unidad sugerida'}
               </span>
               {item.covered && item.linkedPlanIds[0] && onOpenPlan ? (
                 <button
                   type="button"
                   onClick={() => onOpenPlan(item.linkedPlanIds[0])}
-                  className="text-xs font-semibold text-[#111214] hover:underline whitespace-nowrap"
+                  className="text-xs font-semibold text-[#0F0F0F] hover:underline whitespace-nowrap"
                 >
                   Abrir clase →
                 </button>
@@ -253,7 +253,7 @@ export const CurriculumCoveragePanel: React.FC<CurriculumCoveragePanelProps> = (
                     type="button"
                     data-testid={`coverage-create-oa-${item.oa.id}`}
                     onClick={() => onCreatePlanForOA(item.oa)}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-semibold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-semibold text-[#C7FF2E] hover:bg-[#2E2E2E] whitespace-nowrap"
                   >
                     <FilePlus2 className="h-3 w-3" aria-hidden="true" />
                     Crear clase

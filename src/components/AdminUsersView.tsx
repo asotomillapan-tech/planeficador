@@ -78,17 +78,17 @@ function getPaymentStatusDisplay(status: PaymentOrderStatus): {
 } {
   switch (status) {
     case 'paid':
-      return { label: 'Pagado', className: 'text-[#1A6B40]' };
+      return { label: 'Pagado', className: 'text-[#3B5200]' };
     case 'awaiting_review':
       return { label: 'Por aprobar', className: 'text-[#9A6700]' };
     case 'rejected':
       return { label: 'Rechazado', className: 'text-[#B84A47]' };
     case 'cancelled':
-      return { label: 'Cancelado', className: 'text-[#6B7280]' };
+      return { label: 'Cancelado', className: 'text-[#808080]' };
     case 'refunded':
-      return { label: 'Reembolsado', className: 'text-[#6B7280]' };
+      return { label: 'Reembolsado', className: 'text-[#808080]' };
     default:
-      return { label: 'Pendiente', className: 'text-[#503BB0]' };
+      return { label: 'Pendiente', className: 'text-[#3B5200]' };
   }
 }
 
@@ -359,13 +359,13 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   return (
     <div className="space-y-6" data-testid="admin-users-view">
       {/* Dark Admin Header */}
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[28px] bg-[#111214] p-6 text-white">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[28px] bg-[#0F0F0F] p-6 text-white">
         <div className="flex items-center gap-3.5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0057FF] text-white">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#C7FF2E] text-[#0F0F0F]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <p className="font-mono text-[11px] font-semibold text-[#38BDF8]">
+            <p className="font-mono text-[11px] font-semibold text-[#C7FF2E]">
               Panel administrador · Cuentas, pagos y keys
             </p>
             <h2 className="font-display text-xl font-bold">
@@ -376,7 +376,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
         <div className="flex items-center gap-2.5">
           <span className="inline-flex items-center gap-1.5 font-mono text-xs text-white/80">
-            <Database className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+            <Database className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
             <span>{storageEngine === 'turso' ? 'Turso Cloud' : 'SQLite local'}</span>
           </span>
           <button
@@ -391,14 +391,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       </section>
 
       {/* Section Switcher */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-full bg-[#F4F5F7] p-1 w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-full bg-[#F4F4F4] p-1 w-fit">
         <button
           type="button"
           onClick={() => setSection('users')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'users'
-              ? 'bg-[#111214] text-white'
-              : 'text-[#525866] hover:text-[#111214]'
+              ? 'bg-[#0F0F0F] text-white'
+              : 'text-[#525252] hover:text-[#0F0F0F]'
           }`}
         >
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
@@ -410,8 +410,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('payments')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'payments'
-              ? 'bg-[#111214] text-[#38BDF8]'
-              : 'text-[#525866] hover:text-[#111214]'
+              ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+              : 'text-[#525252] hover:text-[#0F0F0F]'
           }`}
         >
           <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
@@ -426,8 +426,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('keys')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'keys'
-              ? 'bg-[#111214] text-[#38BDF8]'
-              : 'text-[#525866] hover:text-[#111214]'
+              ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+              : 'text-[#525252] hover:text-[#0F0F0F]'
           }`}
         >
           <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
@@ -439,8 +439,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('feedback')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'feedback'
-              ? 'bg-[#111214] text-[#38BDF8]'
-              : 'text-[#525866] hover:text-[#111214]'
+              ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+              : 'text-[#525252] hover:text-[#0F0F0F]'
           }`}
         >
           <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -458,8 +458,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           onClick={() => setSection('metrics')}
           className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             section === 'metrics'
-              ? 'bg-[#111214] text-[#38BDF8]'
-              : 'text-[#525866] hover:text-[#111214]'
+              ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+              : 'text-[#525252] hover:text-[#0F0F0F]'
           }`}
         >
           <Activity className="h-3.5 w-3.5" aria-hidden="true" />
@@ -473,7 +473,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       {statusNotice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-2 rounded-2xl bg-[#DCF9E6] px-4 py-3 text-xs font-semibold text-[#1A6B40]"
+          className="flex items-center justify-between gap-2 rounded-2xl bg-[#F2FFCC] px-4 py-3 text-xs font-semibold text-[#3B5200]"
         >
           <span>{statusNotice}</span>
           <button
@@ -494,11 +494,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       )}
 
       {section === 'users' ? (
-        <section className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] px-6 py-4">
+        <section className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F4F4F4] px-6 py-4">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-              <h3 className="font-display text-sm font-bold text-[#111214]">
+              <Users className="h-4 w-4 text-[#808080]" aria-hidden="true" />
+              <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                 Usuarios ({users.length})
               </h3>
             </div>
@@ -524,7 +524,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           </div>
 
           {loading ? (
-            <div className="flex items-center justify-center py-12 text-xs text-[#6B7280] gap-2">
+            <div className="flex items-center justify-center py-12 text-xs text-[#808080] gap-2">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               <span>Cargando cuentas...</span>
             </div>
@@ -532,7 +532,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="bg-[#F6F7F9] text-[#525866]">
+                  <tr className="bg-[#F4F4F4] text-[#525252]">
                     <th className="py-3.5 pl-6 pr-4 font-semibold">Usuario</th>
                     <th className="py-3.5 px-4 font-semibold">Rol</th>
                     <th className="py-3.5 px-4 font-semibold">Plan</th>
@@ -541,28 +541,28 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1F2F5]">
+                <tbody className="divide-y divide-[#F4F4F4]">
                   {users.map((u) => {
                     const isConfirming = confirmDeleteUserId === u.id;
                     const isDeleting = deletingUserId === u.id;
                     return (
-                      <tr key={u.id} className="hover:bg-[#FAFAFB]">
+                      <tr key={u.id} className="hover:bg-[#FAFAFA]">
                         <td className="py-3.5 pl-6 pr-4">
-                          <p className="font-semibold text-[#111214]">{u.name}</p>
-                          <p className="font-mono text-[11px] text-[#6B7280]">{u.email}</p>
+                          <p className="font-semibold text-[#0F0F0F]">{u.name}</p>
+                          <p className="font-mono text-[11px] text-[#808080]">{u.email}</p>
                           {u.handle && (
                             <Link
                               to={publicProfilePath(u.handle)}
-                              className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#6F59DF] hover:underline"
+                              className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#2E2E2E] hover:underline"
                             >
                               <span>{u.handle}</span>
                               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
                             </Link>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 font-medium text-[#525866]">
+                        <td className="py-3.5 px-4 font-medium text-[#525252]">
                           {u.systemRole === 'admin' ? (
-                            <span className="font-semibold text-[#111214]">Admin</span>
+                            <span className="font-semibold text-[#0F0F0F]">Admin</span>
                           ) : (
                             'Usuario'
                           )}
@@ -577,7 +577,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 subscriptionTier: e.target.value as SubscriptionTier,
                               })
                             }
-                            className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1.5 text-xs font-semibold text-[#111214]"
+                            className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1.5 text-xs font-semibold text-[#0F0F0F]"
                           >
                             <option value="free">Base Gratis</option>
                             <option value="plus">Plan PLUS</option>
@@ -585,7 +585,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             <option value="pro">Plan PRO</option>
                           </select>
                           {u.subscriptionRenewsAt && u.subscriptionTier !== 'free' && (
-                            <p className="mt-1 font-mono text-[10px] text-[#6B7280]">
+                            <p className="mt-1 font-mono text-[10px] text-[#808080]">
                               {u.subscriptionAutoRenew ? 'Mensual auto · ' : 'Hasta '}
                               {formatShortDateEs(u.subscriptionRenewsAt)}
                             </p>
@@ -601,7 +601,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 roleMode: e.target.value as UserRoleMode,
                               })
                             }
-                            className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1.5 text-xs font-medium text-[#111214]"
+                            className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1.5 text-xs font-medium text-[#0F0F0F]"
                           >
                             <option value="docente">Docente</option>
                             <option value="estudiante">Estudiante</option>
@@ -610,12 +610,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             )}
                           </select>
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono font-semibold text-[#111214] tabular-nums">
+                        <td className="py-3.5 px-4 text-right font-mono font-semibold text-[#0F0F0F] tabular-nums">
                           {u.plansCount}
                         </td>
                         <td className="py-3.5 pl-4 pr-6 text-right">
                           {u.systemRole === 'admin' || u.id === currentUserId ? (
-                            <span className="text-[11px] text-[#9CA3AF]">Protegida</span>
+                            <span className="text-[11px] text-[#808080]">Protegida</span>
                           ) : isConfirming ? (
                             <div className="inline-flex items-center gap-1.5">
                               <button
@@ -634,7 +634,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 type="button"
                                 disabled={isDeleting}
                                 onClick={() => setConfirmDeleteUserId(null)}
-                                className="inline-flex min-h-[32px] items-center rounded-full bg-[#F4F5F7] px-3 py-1 text-[11px] font-semibold text-[#525866] hover:text-[#111214]"
+                                className="inline-flex min-h-[32px] items-center rounded-full bg-[#F4F4F4] px-3 py-1 text-[11px] font-semibold text-[#525252] hover:text-[#0F0F0F]"
                               >
                                 Cancelar
                               </button>
@@ -662,64 +662,64 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
         <div className="space-y-5" data-testid="admin-payments-panel">
           {/* Summary Strip */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
-              <p className="text-xs text-[#6B7280]">Suscripciones Mercado Pago Chile</p>
+            <div className="rounded-[24px] border border-[#E5E5E5] bg-white p-5">
+              <p className="text-xs text-[#808080]">Suscripciones Mercado Pago Chile</p>
               <p
                 className={`mt-1.5 font-display text-lg font-bold ${
-                  mercadopagoEnabled ? 'text-[#1A6B40]' : 'text-[#9A6700]'
+                  mercadopagoEnabled ? 'text-[#3B5200]' : 'text-[#9A6700]'
                 }`}
               >
                 {mercadopagoEnabled ? 'Cobro mensual listo' : 'Pendiente de token'}
               </p>
-              <p className="mt-1 text-[11px] text-[#6B7280]">
+              <p className="mt-1 text-[11px] text-[#808080]">
                 {mercadopagoEnabled
                   ? 'Cobro mensual o Pack 3 meses (Plus $2.990 · Entrenador $3.490 · Pro $5.490). Recuerda tener activos los eventos de Planes y suscripciones en Webhooks.'
                   : 'Agrega MERCADOPAGO_ACCESS_TOKEN en Secrets y activa Webhooks -> Planes y suscripciones para cobro automático.'}
               </p>
             </div>
-            <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
-              <p className="text-xs text-[#6B7280]">Transferencias por aprobar</p>
-              <p className="mt-1.5 font-display text-2xl font-bold text-[#111214] tabular-nums">
+            <div className="rounded-[24px] border border-[#E5E5E5] bg-white p-5">
+              <p className="text-xs text-[#808080]">Transferencias por aprobar</p>
+              <p className="mt-1.5 font-display text-2xl font-bold text-[#0F0F0F] tabular-nums">
                 {pendingReviewCount}
               </p>
-              <p className="mt-1 text-[11px] text-[#6B7280]">
+              <p className="mt-1 text-[11px] text-[#808080]">
                 Al aprobar, el plan Plus, Entrenador o Pro se activa al instante por 1 o 3 meses según la orden.
               </p>
             </div>
-            <div className="rounded-[24px] border border-[#ECEEF2] bg-white p-5">
-              <p className="text-xs text-[#6B7280]">Recaudación confirmada</p>
-              <p className="mt-1.5 font-display text-2xl font-bold text-[#111214] tabular-nums">
+            <div className="rounded-[24px] border border-[#E5E5E5] bg-white p-5">
+              <p className="text-xs text-[#808080]">Recaudación confirmada</p>
+              <p className="mt-1.5 font-display text-2xl font-bold text-[#0F0F0F] tabular-nums">
                 {formatExactCLP(totalRevenueCLP)} CLP
               </p>
-              <p className="mt-1 text-[11px] text-[#6B7280] tabular-nums">
+              <p className="mt-1 text-[11px] text-[#808080] tabular-nums">
                 {paidOrders.length} suscripción(es) aprobada(s)
               </p>
             </div>
           </section>
 
           {/* Payment Orders Table */}
-          <section className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F2F5] px-6 py-4">
+          <section className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4F4F4] px-6 py-4">
               <div className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-                <h3 className="font-display text-sm font-bold text-[#111214]">
+                <CreditCard className="h-4 w-4 text-[#808080]" aria-hidden="true" />
+                <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                   Suscripciones y pagos ({paymentOrders.length})
                 </h3>
               </div>
-              <span className="text-xs text-[#6B7280]">
+              <span className="text-xs text-[#808080]">
                 Beta mensual: Plus $2.990 · Entrenador $3.490 · Pro $5.490 (Packs 3m: $6.990 / $8.970 / $12.990)
               </span>
             </div>
 
             {paymentOrders.length === 0 ? (
-              <div className="px-6 py-12 text-center text-xs text-[#6B7280]">
+              <div className="px-6 py-12 text-center text-xs text-[#808080]">
                 Aún no hay suscripciones registradas. Cuando un usuario autorice un cobro mensual en Mercado Pago o envíe una transferencia mensual, aparecerá aquí.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-[#F6F7F9] text-[#525866]">
+                    <tr className="bg-[#F4F4F4] text-[#525252]">
                       <th className="py-3.5 pl-6 pr-4 font-semibold">Usuario</th>
                       <th className="py-3.5 px-4 font-semibold">Plan y modalidad</th>
                       <th className="py-3.5 px-4 font-semibold">Referencia / nota</th>
@@ -728,26 +728,26 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Acciones / renovación</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F1F2F5]">
+                  <tbody className="divide-y divide-[#F4F4F4]">
                     {paymentOrders.map((order) => {
                       const statusMeta = getPaymentStatusDisplay(order.status);
                       const canReview =
                         order.status === 'awaiting_review' || order.status === 'pending';
                       return (
-                        <tr key={order.id} className="hover:bg-[#FAFAFB]">
+                        <tr key={order.id} className="hover:bg-[#FAFAFA]">
                           <td className="py-3.5 pl-6 pr-4">
-                            <p className="font-semibold text-[#111214]">
+                            <p className="font-semibold text-[#0F0F0F]">
                               {order.userName || 'Usuario'}
                             </p>
-                            <p className="font-mono text-[11px] text-[#6B7280]">
+                            <p className="font-mono text-[11px] text-[#808080]">
                               {order.userEmail || order.userId}
                             </p>
                           </td>
                           <td className="py-3.5 px-4">
-                            <p className="font-semibold text-[#111214]">
+                            <p className="font-semibold text-[#0F0F0F]">
                               Plan {order.targetTier.toUpperCase()}
                             </p>
-                            <p className="text-[11px] text-[#6B7280]">
+                            <p className="text-[11px] text-[#808080]">
                               {order.provider === 'mercadopago'
                                 ? order.billingMonths === 3
                                   ? 'Mercado Pago · Pack 3 meses'
@@ -758,19 +758,19 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             </p>
                           </td>
                           <td className="py-3.5 px-4">
-                            <p className="font-mono text-[11px] font-semibold text-[#111214]">
+                            <p className="font-mono text-[11px] font-semibold text-[#0F0F0F]">
                               {order.externalReference}
                             </p>
                             {order.referenceNote && (
-                              <p className="mt-0.5 text-[11px] text-[#525866]">
+                              <p className="mt-0.5 text-[11px] text-[#525252]">
                                 {order.referenceNote}
                               </p>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono font-bold text-[#111214] tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-[#0F0F0F] tabular-nums">
                             {formatExactCLP(order.finalAmountCLP)} {order.billingMonths === 3 ? '/ 3m' : '/ mes'}
                             {order.discountPercent > 0 && (
-                              <p className="text-[10px] font-normal text-[#1A6B40]">
+                              <p className="text-[10px] font-normal text-[#3B5200]">
                                 -{order.discountPercent}% ({order.discountCode})
                               </p>
                             )}
@@ -785,7 +785,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                   type="button"
                                   disabled={busyPaymentId === order.id}
                                   onClick={() => void handleResolvePayment(order.id, 'approve')}
-                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#111214] px-3 py-1 text-[11px] font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-50 whitespace-nowrap"
+                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-50 whitespace-nowrap"
                                 >
                                   <Check className="h-3 w-3" aria-hidden="true" />
                                   <span>Aprobar {order.billingMonths === 3 ? '3 meses' : '1 mes'}</span>
@@ -801,7 +801,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 </button>
                               </div>
                             ) : (
-                              <span className="font-mono text-[11px] text-[#8E929B]">
+                              <span className="font-mono text-[11px] text-[#808080]">
                                 {order.nextPaymentDate
                                   ? `Próx. ${formatShortDateEs(order.nextPaymentDate)}`
                                   : order.paidAt
@@ -822,17 +822,17 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       ) : section === 'keys' ? (
         <div className="space-y-6" data-testid="admin-keys-panel">
           {/* Key Generator Form */}
-          <section className="rounded-[28px] border border-[#ECEEF2] bg-white p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#F1F2F5]">
+          <section className="rounded-[28px] border border-[#E5E5E5] bg-white p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#F4F4F4]">
               <div>
-                <h3 className="font-display text-base font-bold text-[#111214]">
+                <h3 className="font-display text-base font-bold text-[#0F0F0F]">
                   Generar nueva Key
                 </h3>
-                <p className="text-xs text-[#6B7280]">
+                <p className="text-xs text-[#808080]">
                   Solo el administrador puede crear códigos de activación directa o descuento para Plus ($2.990), Entrenador ($3.490) y Pro ($5.490).
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#003EB8]">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#3B5200]">
                 <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                 Exclusivo Admin
               </span>
@@ -841,17 +841,17 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             <form onSubmit={(e) => void handleGenerateKey(e)} className="mt-5 space-y-4">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label className="mb-1.5 block text-[11px] font-semibold text-[#525866]">
+                  <label className="mb-1.5 block text-[11px] font-semibold text-[#525252]">
                     Tipo de beneficio
                   </label>
-                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
+                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F4F4F4] p-1">
                     <button
                       type="button"
                       onClick={() => setKind('activate_plan')}
                       className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
                         kind === 'activate_plan'
-                          ? 'bg-[#111214] text-white'
-                          : 'text-[#6B7280] hover:text-[#111214]'
+                          ? 'bg-[#0F0F0F] text-white'
+                          : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
@@ -862,8 +862,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       onClick={() => setKind('discount')}
                       className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
                         kind === 'discount'
-                          ? 'bg-[#111214] text-[#38BDF8]'
-                          : 'text-[#6B7280] hover:text-[#111214]'
+                          ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                          : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
                       <Tag className="h-3.5 w-3.5" aria-hidden="true" />
@@ -873,17 +873,17 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-[11px] font-semibold text-[#525866]">
+                  <label className="mb-1.5 block text-[11px] font-semibold text-[#525252]">
                     Plan destino
                   </label>
-                  <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F4F5F7] p-1">
+                  <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F4F4F4] p-1">
                     <button
                       type="button"
                       onClick={() => setTargetTier('plus')}
                       className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
                         targetTier === 'plus'
-                          ? 'bg-[#9884F4] text-white'
-                          : 'text-[#6B7280] hover:text-[#111214]'
+                          ? 'bg-[#2E2E2E] text-white'
+                          : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
                       PLUS
@@ -893,8 +893,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       onClick={() => setTargetTier('coach')}
                       className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
                         targetTier === 'coach'
-                          ? 'bg-[#0057FF] text-white'
-                          : 'text-[#6B7280] hover:text-[#111214]'
+                          ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                          : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
                       COACH
@@ -904,8 +904,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       onClick={() => setTargetTier('pro')}
                       className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${
                         targetTier === 'pro'
-                          ? 'bg-[#111214] text-[#38BDF8]'
-                          : 'text-[#6B7280] hover:text-[#111214]'
+                          ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                          : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
                       PRO
@@ -917,7 +917,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   <div>
                     <label
                       htmlFor="admin-key-discount"
-                      className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                      className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                     >
                       Porcentaje de descuento (%)
                     </label>
@@ -929,7 +929,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         max={95}
                         value={discountPercent}
                         onChange={(e) => setDiscountPercent(Number(e.target.value))}
-                        className="w-20 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-mono text-xs font-bold text-[#111214]"
+                        className="w-20 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 font-mono text-xs font-bold text-[#0F0F0F]"
                       />
                       <div className="flex gap-1">
                         {[20, 30, 50].map((pct) => (
@@ -939,8 +939,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             onClick={() => setDiscountPercent(pct)}
                             className={`rounded-lg px-2 py-1.5 font-mono text-[11px] font-semibold ${
                               discountPercent === pct
-                                ? 'bg-[#111214] text-white'
-                                : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
+                                ? 'bg-[#0F0F0F] text-white'
+                                : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
                             }`}
                           >
                             {pct}%
@@ -953,9 +953,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   <div>
                     <label
                       htmlFor="admin-key-duration"
-                      className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-[#525866]"
+                      className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-[#525252]"
                     >
-                      <CalendarClock className="h-3.5 w-3.5 text-[#6F59DF]" aria-hidden="true" />
+                      <CalendarClock className="h-3.5 w-3.5 text-[#2E2E2E]" aria-hidden="true" />
                       <span>Duración de la suscripción (meses)</span>
                     </label>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -978,7 +978,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             setDurationMonths(Math.max(1, Math.min(36, Math.round(num))));
                           }
                         }}
-                        className="w-16 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-2 font-mono text-xs font-bold text-[#111214] placeholder:text-[#9CA3AF]"
+                        className="w-16 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-2 font-mono text-xs font-bold text-[#0F0F0F] placeholder:text-[#808080]"
                       />
                       <div className="flex flex-wrap gap-1">
                         {[
@@ -994,8 +994,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             onClick={() => setDurationMonths(preset.value)}
                             className={`rounded-lg px-2 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
                               durationMonths === preset.value
-                                ? 'bg-[#111214] text-[#38BDF8]'
-                                : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
+                                ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                                : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
                             }`}
                           >
                             {preset.label}
@@ -1009,7 +1009,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 <div>
                   <label
                     htmlFor="admin-key-expires"
-                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                   >
                     Fecha límite de canje (opcional)
                   </label>
@@ -1018,7 +1018,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     type="date"
                     value={expiresAt}
                     onChange={(e) => setExpiresAt(e.target.value)}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-mono text-xs text-[#111214]"
+                    className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 font-mono text-xs text-[#0F0F0F]"
                   />
                 </div>
               </div>
@@ -1027,7 +1027,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 <div>
                   <label
                     htmlFor="admin-key-maxuses"
-                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                   >
                     Límite de usos
                   </label>
@@ -1038,14 +1038,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     max={500}
                     value={maxUses}
                     onChange={(e) => setMaxUses(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-mono text-xs font-bold text-[#111214]"
+                    className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 font-mono text-xs font-bold text-[#0F0F0F]"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="admin-key-custom"
-                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                   >
                     Código personalizado (vacío = automático)
                   </label>
@@ -1055,14 +1055,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     value={customCode}
                     onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
                     placeholder="Ej. UFRO-PRO-2026"
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 font-mono text-xs uppercase text-[#111214] placeholder:normal-case placeholder:text-[#9CA3AF]"
+                    className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 font-mono text-xs uppercase text-[#0F0F0F] placeholder:normal-case placeholder:text-[#808080]"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="admin-key-note"
-                    className="mb-1.5 block text-[11px] font-semibold text-[#525866]"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#525252]"
                   >
                     Nota interna (opcional)
                   </label>
@@ -1072,13 +1072,13 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Ej. Beca profesores práctica UFRO"
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 text-xs text-[#111214] placeholder:text-[#9CA3AF]"
+                    className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 text-xs text-[#0F0F0F] placeholder:text-[#808080]"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <p className="text-[11px] text-[#6B7280]">
+                <p className="text-[11px] text-[#808080]">
                   {kind === 'activate_plan'
                     ? durationMonths
                       ? `Al canjear esta key, la cuenta recibirá Plan ${targetTier.toUpperCase()} por ${formatPromoDurationLabel(durationMonths)} y luego volverá a Gratis automáticamente.`
@@ -1089,7 +1089,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   type="submit"
                   disabled={creatingKey}
                   data-testid="admin-generate-key-btn"
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] disabled:opacity-60"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-60"
                 >
                   {creatingKey ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1102,9 +1102,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
             </form>
 
             {lastCreatedKey && (
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#E8F0FF] border border-[#0057FF] px-4 py-3.5">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F2FFCC] border border-[#C7FF2E] px-4 py-3.5">
                 <div className="space-y-0.5">
-                  <p className="text-[11px] font-semibold text-[#003EB8]">
+                  <p className="text-[11px] font-semibold text-[#3B5200]">
                     Key generada y guardada:
                     {lastCreatedKey.kind === 'activate_plan'
                       ? ` Plan ${lastCreatedKey.targetTier.toUpperCase()} · ${formatPromoDurationLabel(lastCreatedKey.durationMonths)}`
@@ -1112,7 +1112,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   </p>
                   <p
                     data-testid="newly-generated-key"
-                    className="font-mono text-base font-bold tracking-wider text-[#111214]"
+                    className="font-mono text-base font-bold tracking-wider text-[#0F0F0F]"
                   >
                     {lastCreatedKey.code}
                   </p>
@@ -1120,11 +1120,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyCode(lastCreatedKey.code)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-bold text-white hover:bg-[#24262C]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-bold text-white hover:bg-[#2E2E2E]"
                 >
                   {copiedCode === lastCreatedKey.code ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                      <Check className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
                       <span>Copiada</span>
                     </>
                   ) : (
@@ -1139,28 +1139,28 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           </section>
 
           {/* Generated Keys List */}
-          <section className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white">
-            <div className="flex items-center justify-between border-b border-[#F1F2F5] px-6 py-4">
+          <section className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white">
+            <div className="flex items-center justify-between border-b border-[#F4F4F4] px-6 py-4">
               <div className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-                <h3 className="font-display text-sm font-bold text-[#111214]">
+                <KeyRound className="h-4 w-4 text-[#808080]" aria-hidden="true" />
+                <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                   Keys emitidas ({codes.length})
                 </h3>
               </div>
-              <span className="text-xs text-[#6B7280]">
+              <span className="text-xs text-[#808080]">
                 Controla usos, vigencia o pausa cualquier código al instante.
               </span>
             </div>
 
             {codes.length === 0 ? (
-              <div className="px-6 py-12 text-center text-xs text-[#6B7280]">
+              <div className="px-6 py-12 text-center text-xs text-[#808080]">
                 Todavía no has generado ninguna key. Crea tu primer código arriba para activar planes o dar descuentos.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-[#F6F7F9] text-[#525866]">
+                    <tr className="bg-[#F4F4F4] text-[#525252]">
                       <th className="py-3.5 pl-6 pr-4 font-semibold">Código</th>
                       <th className="py-3.5 px-4 font-semibold">Beneficio</th>
                       <th className="py-3.5 px-4 font-semibold">Duración</th>
@@ -1170,52 +1170,52 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Acciones</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F1F2F5]">
+                  <tbody className="divide-y divide-[#F4F4F4]">
                     {codes.map((c) => {
                       const depleted = c.usesCount >= c.maxUses;
                       return (
-                        <tr key={c.id} className="hover:bg-[#FAFAFB]">
+                        <tr key={c.id} className="hover:bg-[#FAFAFA]">
                           <td className="py-3.5 pl-6 pr-4">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-[#111214]">{c.code}</span>
+                              <span className="font-mono font-bold text-[#0F0F0F]">{c.code}</span>
                               <button
                                 type="button"
                                 aria-label={`Copiar ${c.code}`}
                                 onClick={() => void handleCopyCode(c.code)}
-                                className="rounded-lg p-1 text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214]"
+                                className="rounded-lg p-1 text-[#808080] hover:bg-[#F4F4F4] hover:text-[#0F0F0F]"
                               >
                                 {copiedCode === c.code ? (
-                                  <Check className="h-3.5 w-3.5 text-[#1F7A4C]" aria-hidden="true" />
+                                  <Check className="h-3.5 w-3.5 text-[#3B5200]" aria-hidden="true" />
                                 ) : (
                                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                                 )}
                               </button>
                             </div>
-                            {c.note && <p className="mt-0.5 text-[11px] text-[#6B7280]">{c.note}</p>}
+                            {c.note && <p className="mt-0.5 text-[11px] text-[#808080]">{c.note}</p>}
                           </td>
-                          <td className="py-3.5 px-4 font-semibold text-[#111214]">
+                          <td className="py-3.5 px-4 font-semibold text-[#0F0F0F]">
                             {c.kind === 'activate_plan'
                               ? `Activa Plan ${c.targetTier.toUpperCase()}`
                               : `-${c.discountPercent}% en ${c.targetTier.toUpperCase()}`}
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-[11px] font-semibold text-[#525866]">
+                          <td className="py-3.5 px-4 font-mono text-[11px] font-semibold text-[#525252]">
                             {c.kind === 'activate_plan'
                               ? formatPromoDurationLabel(c.durationMonths)
                               : '—'}
                           </td>
-                          <td className="py-3.5 px-4 font-mono tabular-nums text-[#111214]">
+                          <td className="py-3.5 px-4 font-mono tabular-nums text-[#0F0F0F]">
                             {c.usesCount} / {c.maxUses}
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-[11px] text-[#6B7280]">
+                          <td className="py-3.5 px-4 font-mono text-[11px] text-[#808080]">
                             {c.expiresAt || 'Sin fecha'}
                           </td>
                           <td className="py-3.5 px-4 font-semibold">
                             <span
                               className={
                                 depleted
-                                  ? 'text-[#6B7280]'
+                                  ? 'text-[#808080]'
                                   : c.isActive
-                                  ? 'text-[#1A6B40]'
+                                  ? 'text-[#3B5200]'
                                   : 'text-[#B84A47]'
                               }
                             >
@@ -1229,7 +1229,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 disabled={busyCodeId === c.id}
                                 aria-label={c.isActive ? `Pausar ${c.code}` : `Reactivar ${c.code}`}
                                 onClick={() => void handleToggleCode(c)}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#111214] hover:bg-[#E8EAEE] disabled:opacity-50"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5] disabled:opacity-50"
                               >
                                 {c.isActive ? (
                                   <Pause className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1260,12 +1260,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       ) : section === 'feedback' ? (
         <section
           data-testid="admin-feedback-panel"
-          className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white"
+          className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F2F5] px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F4F4F4] px-6 py-4">
             <div className="flex items-center gap-2">
-              <MessageSquareText className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
-              <h3 className="font-display text-sm font-bold text-[#111214]">
+              <MessageSquareText className="h-4 w-4 text-[#808080]" aria-hidden="true" />
+              <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                 Sugerencias y reportes de errores ({feedbackItems.length})
               </h3>
             </div>
@@ -1284,8 +1284,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   onClick={() => setFeedbackFilter(f.id)}
                   className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                     feedbackFilter === f.id
-                      ? 'bg-[#111214] text-white'
-                      : 'bg-[#F4F5F7] text-[#525866] hover:bg-[#E8EAEE]'
+                      ? 'bg-[#0F0F0F] text-white'
+                      : 'bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5]'
                   }`}
                 >
                   {f.label}
@@ -1304,19 +1304,19 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
             if (visibleFeedback.length === 0) {
               return (
-                <div className="px-6 py-12 text-center text-xs text-[#6B7280]">
+                <div className="px-6 py-12 text-center text-xs text-[#808080]">
                   No hay sugerencias ni reportes de errores en esta vista.
                 </div>
               );
             }
 
             return (
-              <div className="divide-y divide-[#F1F2F5]">
+              <div className="divide-y divide-[#F4F4F4]">
                 {visibleFeedback.map((item) => {
                   const isBusy = busyFeedbackId === item.id;
                   const draftNote = feedbackNoteDrafts[item.id] ?? item.adminNote ?? '';
                   return (
-                    <article key={item.id} className="p-5 sm:px-6 space-y-3 hover:bg-[#FAFAFB]">
+                    <article key={item.id} className="p-5 sm:px-6 space-y-3 hover:bg-[#FAFAFA]">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -1324,7 +1324,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
                                 item.category === 'error'
                                   ? 'bg-[#FCEEEC] text-[#B84A47]'
-                                  : 'bg-[#F3F0FF] text-[#503BB0]'
+                                  : 'bg-[#F2FFCC] text-[#3B5200]'
                               }`}
                             >
                               {item.category === 'error' ? (
@@ -1334,19 +1334,19 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                               )}
                               <span>{item.category === 'error' ? 'Error' : 'Sugerencia'}</span>
                             </span>
-                            <span className="font-semibold text-[#525866]">{item.section}</span>
-                            <span className="font-mono text-[#8E929B]">
+                            <span className="font-semibold text-[#525252]">{item.section}</span>
+                            <span className="font-mono text-[#808080]">
                               · {item.createdAt.replace('T', ' ').slice(0, 16)}
                             </span>
                           </div>
-                          <h4 className="font-display text-sm font-bold text-[#111214]">
+                          <h4 className="font-display text-sm font-bold text-[#0F0F0F]">
                             {item.subject}
                           </h4>
-                          <p className="text-xs leading-relaxed text-[#374151] whitespace-pre-wrap">
+                          <p className="text-xs leading-relaxed text-[#2E2E2E] whitespace-pre-wrap">
                             {item.description}
                           </p>
-                          <p className="text-[11px] text-[#6B7280]">
-                            Enviado por <span className="font-semibold text-[#111214]">{item.userName}</span> ({item.userEmail}) · Ruta:{' '}
+                          <p className="text-[11px] text-[#808080]">
+                            Enviado por <span className="font-semibold text-[#0F0F0F]">{item.userName}</span> ({item.userEmail}) · Ruta:{' '}
                             <span className="font-mono">{item.pagePath}</span>
                           </p>
                         </div>
@@ -1361,7 +1361,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 status: e.target.value as UserFeedbackStatus,
                               })
                             }
-                            className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-1.5 text-xs font-semibold text-[#111214]"
+                            className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-1.5 text-xs font-semibold text-[#0F0F0F]"
                           >
                             {(Object.keys(FEEDBACK_STATUS_LABELS) as UserFeedbackStatus[]).map(
                               (st) => (
@@ -1394,7 +1394,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             }))
                           }
                           placeholder="Escribe una respuesta o nota visible para el usuario..."
-                          className="min-w-[240px] flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#111214] placeholder:text-[#9CA3AF]"
+                          className="min-w-[240px] flex-1 rounded-xl border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs text-[#0F0F0F] placeholder:text-[#808080]"
                         />
                         <button
                           type="button"
@@ -1402,12 +1402,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           onClick={() =>
                             void handleUpdateFeedback(item.id, { adminNote: draftNote })
                           }
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#24262C] disabled:opacity-40"
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[#0F0F0F] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:opacity-40"
                         >
                           {isBusy ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                           ) : (
-                            <Check className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                            <Check className="h-3.5 w-3.5 text-[#C7FF2E]" aria-hidden="true" />
                           )}
                           <span>Guardar respuesta</span>
                         </button>
@@ -1422,7 +1422,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       ) : (
         <div className="space-y-6" data-testid="admin-metrics-panel">
           {!metrics ? (
-            <div className="rounded-[28px] border border-[#ECEEF2] bg-white p-10 text-center text-xs text-[#6B7280]">
+            <div className="rounded-[28px] border border-[#E5E5E5] bg-white p-10 text-center text-xs text-[#808080]">
               Cargando métricas y monitoreo...
             </div>
           ) : (
@@ -1440,27 +1440,27 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    className="rounded-[24px] border border-[#ECEEF2] bg-white p-5"
+                    className="rounded-[24px] border border-[#E5E5E5] bg-white p-5"
                   >
-                    <p className="text-[11px] font-semibold text-[#6B7280]">{stat.label}</p>
-                    <p className="mt-1.5 font-display text-2xl font-bold text-[#111214] tabular-nums">
+                    <p className="text-[11px] font-semibold text-[#808080]">{stat.label}</p>
+                    <p className="mt-1.5 font-display text-2xl font-bold text-[#0F0F0F] tabular-nums">
                       {stat.value}
                     </p>
                   </div>
                 ))}
               </section>
 
-              <section className="rounded-[28px] border border-[#ECEEF2] bg-white p-6 space-y-4">
+              <section className="rounded-[28px] border border-[#E5E5E5] bg-white p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-display text-sm font-bold text-[#111214]">
+                  <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                     Eventos de producto (últimos 30 días)
                   </h3>
-                  <span className="text-xs text-[#6B7280]">
+                  <span className="text-xs text-[#808080]">
                     Uso real agregado en la nube
                   </span>
                 </div>
                 {Object.keys(metrics.funnelLast30Days).length === 0 ? (
-                  <p className="text-xs text-[#6B7280]">
+                  <p className="text-xs text-[#808080]">
                     Aún no se registran eventos en los últimos 30 días.
                   </p>
                 ) : (
@@ -1473,16 +1473,16 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       return entries.map(([eventName, count]) => (
                         <div key={eventName} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-mono font-semibold text-[#111214]">
+                            <span className="font-mono font-semibold text-[#0F0F0F]">
                               {eventName}
                             </span>
-                            <span className="font-mono font-bold text-[#503BB0] tabular-nums">
+                            <span className="font-mono font-bold text-[#3B5200] tabular-nums">
                               {count}
                             </span>
                           </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F2F5]">
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#F4F4F4]">
                             <div
-                              className="h-full rounded-full bg-[#111214]"
+                              className="h-full rounded-full bg-[#0F0F0F]"
                               style={{ width: `${Math.max(4, (count / maxCount) * 100)}%` }}
                             />
                           </div>
@@ -1493,44 +1493,44 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                 )}
               </section>
 
-              <section className="overflow-hidden rounded-[28px] border border-[#ECEEF2] bg-white">
-                <div className="flex items-center justify-between border-b border-[#F1F2F5] px-6 py-4">
+              <section className="overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white">
+                <div className="flex items-center justify-between border-b border-[#F4F4F4] px-6 py-4">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-[#B84A47]" aria-hidden="true" />
-                    <h3 className="font-display text-sm font-bold text-[#111214]">
+                    <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
                       Registro de errores recientes ({metrics.recentErrors.length})
                     </h3>
                   </div>
-                  <span className="text-xs text-[#6B7280]">Solo visible para administración</span>
+                  <span className="text-xs text-[#808080]">Solo visible para administración</span>
                 </div>
                 {metrics.recentErrors.length === 0 ? (
-                  <div className="px-6 py-10 text-center text-xs text-[#1A6B40] font-medium">
+                  <div className="px-6 py-10 text-center text-xs text-[#3B5200] font-medium">
                     Sin errores registrados recientemente. Todo operando con normalidad.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="bg-[#F6F7F9] text-[#525866]">
+                        <tr className="bg-[#F4F4F4] text-[#525252]">
                           <th className="py-3 pl-6 pr-4 font-semibold">Fecha</th>
                           <th className="py-3 px-4 font-semibold">Origen</th>
                           <th className="py-3 px-4 font-semibold">Ruta</th>
                           <th className="py-3 pl-4 pr-6 font-semibold">Detalle</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F1F2F5]">
+                      <tbody className="divide-y divide-[#F4F4F4]">
                         {metrics.recentErrors.map((errLog) => (
-                          <tr key={errLog.id} className="hover:bg-[#FAFAFB]">
-                            <td className="py-3 pl-6 pr-4 font-mono text-[11px] text-[#6B7280] whitespace-nowrap">
+                          <tr key={errLog.id} className="hover:bg-[#FAFAFA]">
+                            <td className="py-3 pl-6 pr-4 font-mono text-[11px] text-[#808080] whitespace-nowrap">
                               {errLog.createdAt.replace('T', ' ').slice(0, 16)}
                             </td>
                             <td className="py-3 px-4 font-mono font-semibold text-[#B84A47] whitespace-nowrap">
                               {errLog.source}
                             </td>
-                            <td className="py-3 px-4 font-mono text-[11px] text-[#525866]">
+                            <td className="py-3 px-4 font-mono text-[11px] text-[#525252]">
                               {errLog.route || '—'}
                             </td>
-                            <td className="py-3 pl-4 pr-6 text-[#111214]">
+                            <td className="py-3 pl-4 pr-6 text-[#0F0F0F]">
                               <p className="font-medium line-clamp-2">{errLog.message}</p>
                             </td>
                           </tr>

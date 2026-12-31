@@ -51,20 +51,20 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
     >
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl space-y-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0057FF] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C7FF2E] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#0F0F0F]">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Prueba interactiva sin registro
           </span>
-          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111214]">
+          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#0F0F0F]">
             Explora cómo funciona antes de crear tu cuenta
           </h2>
-          <p className="text-sm sm:text-base text-[#525866]">
+          <p className="text-sm sm:text-base text-[#525252]">
             Filtra actividades reales del Banco de Juegos, revisa una planificación MINEDUC completa o mira cómo ve un cliente/apoderado su Portal Privado de Progreso.
           </p>
         </div>
 
         {/* Mode Switcher */}
-        <div className="flex w-full md:w-fit flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl bg-[#F1F2F6] p-1">
+        <div className="flex w-full md:w-fit flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl bg-[#F4F4F4] p-1">
           {(
             [
               ['games', 'Banco de Juegos', Layers],
@@ -80,8 +80,8 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                 onClick={() => setActiveTab(id)}
                 className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-[#111214] text-white shadow-xs'
-                    : 'text-[#525866] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white shadow-xs'
+                    : 'text-[#525252] hover:text-[#0F0F0F]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -93,7 +93,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
       </div>
 
       {/* Interactive Panel Container */}
-      <div className="rounded-[32px] border border-[#E6E8EE] bg-white p-5 sm:p-8 shadow-[0_12px_40px_rgba(17,18,20,0.05)]">
+      <div className="rounded-[32px] border border-[#E5E5E5] bg-white p-5 sm:p-8 shadow-[0_12px_40px_rgba(17,18,20,0.05)]">
         {/* TAB 1: INTERACTIVE EXERCISE BANK */}
         {activeTab === 'games' && (
           <div className="space-y-5">
@@ -104,8 +104,8 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   onClick={() => setRainOnly((v) => !v)}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     rainOnly
-                      ? 'bg-[#111214] text-[#38BDF8]'
-                      : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
+                      ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                      : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
                   }`}
                 >
                   <CloudRain className="h-3.5 w-3.5" aria-hidden="true" />
@@ -116,13 +116,13 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   onClick={() => setNoEquipOnly((v) => !v)}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     noEquipOnly
-                      ? 'bg-[#111214] text-[#38BDF8]'
-                      : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
+                      ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                      : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
                   }`}
                 >
                   Sin material
                 </button>
-                <div className="inline-flex items-center rounded-full bg-[#F4F5F7] p-0.5">
+                <div className="inline-flex items-center rounded-full bg-[#F4F4F4] p-0.5">
                   {(['todos', 'inicio', 'desarrollo', 'cierre'] as const).map((b) => (
                     <button
                       key={b}
@@ -130,8 +130,8 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                       onClick={() => setBlockFilter(b)}
                       className={`min-h-[34px] rounded-full px-3 text-[11px] font-semibold capitalize transition-colors ${
                         blockFilter === b
-                          ? 'bg-white text-[#111214] shadow-xs'
-                          : 'text-[#6B7280] hover:text-[#111214]'
+                          ? 'bg-white text-[#0F0F0F] shadow-xs'
+                          : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
                       {b === 'todos' ? 'Todos' : b}
@@ -139,13 +139,13 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   ))}
                 </div>
               </div>
-              <span className="font-mono text-[11px] text-[#6B7280] tabular-nums">
+              <span className="font-mono text-[11px] text-[#808080] tabular-nums">
                 Mostrando {demoGames.length} actividades de muestra (20 en total)
               </span>
             </div>
 
             {demoGames.length === 0 ? (
-              <div className="rounded-2xl bg-[#F6F7F9] p-6 text-center text-xs text-[#6B7280]">
+              <div className="rounded-2xl bg-[#F4F4F4] p-6 text-center text-xs text-[#808080]">
                 No hay actividades en la muestra gratuita con esa combinación exacta. Prueba quitar un filtro.
               </div>
             ) : (
@@ -153,26 +153,26 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                 {demoGames.map((item) => (
                   <article
                     key={item.id}
-                    className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-4 space-y-2.5 flex flex-col justify-between"
+                    className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-4 space-y-2.5 flex flex-col justify-between"
                   >
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-full bg-[#111214] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#38BDF8]">
+                        <span className="rounded-full bg-[#0F0F0F] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#C7FF2E]">
                           {item.block} · {item.durationMin} min
                         </span>
-                        <span className="font-mono text-[10px] text-[#6B7280]">
+                        <span className="font-mono text-[10px] text-[#808080]">
                           {item.rainSafe ? 'Apto sala/lluvia' : 'Cancha'} ·{' '}
                           {item.equipment === 'sin_material' ? 'Sin material' : 'Con material'}
                         </span>
                       </div>
-                      <h3 className="font-display text-base font-bold text-[#111214]">
+                      <h3 className="font-display text-base font-bold text-[#0F0F0F]">
                         {item.title}
                       </h3>
-                      <p className="text-xs leading-relaxed text-[#525866]">
+                      <p className="text-xs leading-relaxed text-[#525252]">
                         {item.description}
                       </p>
                     </div>
-                    <div className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-[11px] text-[#166534]">
+                    <div className="rounded-xl bg-[#F2FFCC] px-3 py-2 text-[11px] text-[#3B5200]">
                       <strong>Ajuste DUA:</strong> {item.duaTip}
                     </div>
                   </article>
@@ -180,14 +180,14 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F2F5] pt-4">
-              <p className="text-xs text-[#525866]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F4F4F4] pt-4">
+              <p className="text-xs text-[#525252]">
                 En la app puedes insertar cualquiera de estas actividades en <strong>1 clic</strong> directo a Inicio, Desarrollo o Cierre con su adaptación DUA.
               </p>
               <button
                 type="button"
                 onClick={() => onEnterApp({ authMode: 'register' })}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] whitespace-nowrap"
               >
                 <span>Usar Banco de Juegos gratis</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -207,8 +207,8 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   onClick={() => setSelectedTemplateIdx(idx)}
                   className={`min-h-[38px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     selectedTemplateIdx === idx
-                      ? 'bg-[#9884F4] text-white'
-                      : 'bg-[#F4F5F7] text-[#374151] hover:bg-[#E8EAEE]'
+                      ? 'bg-[#2E2E2E] text-white'
+                      : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
                   }`}
                 >
                   {tpl.tag}
@@ -216,27 +216,27 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
               ))}
             </div>
 
-            <div className="rounded-3xl border border-[#ECEEF2] bg-[#FAFBFD] p-5 space-y-4">
+            <div className="rounded-3xl border border-[#E5E5E5] bg-[#FAFAFA] p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0]">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#3B5200]">
                     {activeTemplate.level} · {activeTemplate.oaCodes.join(', ')} · {activeTemplate.durationMinutes} min
                   </span>
-                  <h3 className="mt-1 font-display text-lg sm:text-xl font-bold text-[#111214]">
+                  <h3 className="mt-1 font-display text-lg sm:text-xl font-bold text-[#0F0F0F]">
                     {activeTemplate.title}
                   </h3>
-                  <p className="mt-1 text-xs text-[#525866] leading-relaxed">
+                  <p className="mt-1 text-xs text-[#525252] leading-relaxed">
                     <strong>Objetivo:</strong> {activeTemplate.objetivoClase}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums">
-                  <span className="rounded-lg bg-[#0057FF] px-2.5 py-1 text-white">
+                  <span className="rounded-lg bg-[#C7FF2E] px-2.5 py-1 text-[#0F0F0F]">
                     Inicio {activeTemplate.inicioMinutes}m
                   </span>
-                  <span className="rounded-lg bg-[#111214] px-2.5 py-1 text-white">
+                  <span className="rounded-lg bg-[#0F0F0F] px-2.5 py-1 text-white">
                     Desarrollo {activeTemplate.desarrolloMinutes}m
                   </span>
-                  <span className="rounded-lg bg-[#ECE8FE] px-2.5 py-1 text-[#503BB0]">
+                  <span className="rounded-lg bg-[#F4F4F4] px-2.5 py-1 text-[#3B5200]">
                     Cierre {activeTemplate.cierreMinutes}m
                   </span>
                 </div>
@@ -257,8 +257,8 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                     onClick={() => setSelectedPlanBlock(key)}
                     className={`min-h-[36px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                       selectedPlanBlock === key
-                        ? 'bg-[#111214] text-white'
-                        : 'bg-white text-[#525866] border border-[#ECEEF2]'
+                        ? 'bg-[#0F0F0F] text-white'
+                        : 'bg-white text-[#525252] border border-[#E5E5E5]'
                     }`}
                   >
                     {label}
@@ -266,18 +266,18 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                 ))}
               </div>
 
-              <div className="rounded-2xl bg-white border border-[#ECEEF2] p-4 text-xs sm:text-sm leading-relaxed text-[#374151] whitespace-pre-line">
+              <div className="rounded-2xl bg-white border border-[#E5E5E5] p-4 text-xs sm:text-sm leading-relaxed text-[#2E2E2E] whitespace-pre-line">
                 {selectedPlanBlock === 'inicio' && activeTemplate.inicio}
                 {selectedPlanBlock === 'desarrollo' && activeTemplate.desarrollo}
                 {selectedPlanBlock === 'cierre' && activeTemplate.cierre}
                 {selectedPlanBlock === 'dua' && (
                   <div className="space-y-2.5">
                     <p>
-                      <strong className="text-[#111214]">Adaptaciones DUA:</strong>{' '}
+                      <strong className="text-[#0F0F0F]">Adaptaciones DUA:</strong>{' '}
                       {activeTemplate.adaptacionesDUA}
                     </p>
                     <p>
-                      <strong className="text-[#111214]">Evaluación ({activeTemplate.instrumentoEvaluacion}):</strong>{' '}
+                      <strong className="text-[#0F0F0F]">Evaluación ({activeTemplate.instrumentoEvaluacion}):</strong>{' '}
                       {activeTemplate.evaluacion}
                     </p>
                   </div>
@@ -285,14 +285,14 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F2F5] pt-4">
-              <p className="text-xs text-[#525866]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F4F4F4] pt-4">
+              <p className="text-xs text-[#525252]">
                 Clona cualquiera de las 6 plantillas rápidas en 1 clic, exporta a PDF limpio y genera su rúbrica analítica MINEDUC.
               </p>
               <button
                 type="button"
                 onClick={() => onEnterApp({ authMode: 'register' })}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] whitespace-nowrap"
               >
                 <span>Clonar y editar esta clase</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -305,30 +305,30 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
         {activeTab === 'portal' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-center">
             <div className="lg:col-span-5 space-y-4">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-3 py-1 font-mono text-[10px] font-bold uppercase text-[#166534]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2FFCC] px-3 py-1 font-mono text-[10px] font-bold uppercase text-[#3B5200]">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Enlace privado por WhatsApp · Sin clave
               </span>
-              <h3 className="font-display text-2xl font-bold text-[#111214]">
+              <h3 className="font-display text-2xl font-bold text-[#0F0F0F]">
                 Lo que ve tu cliente o apoderado desde el celular
               </h3>
-              <p className="text-sm text-[#525866] leading-relaxed">
+              <p className="text-sm text-[#525252] leading-relaxed">
                 Comparte asistencia, marcas físicas y carga semanal de entrenamiento en 1 toque. El enlace es de solo lectura, revocable y nunca expone ficha médica, IMC ni mensualidades.
               </p>
-              <ul className="space-y-2 text-xs text-[#374151]">
+              <ul className="space-y-2 text-xs text-[#2E2E2E]">
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" aria-hidden="true" />
+                  <CheckCircle2 className="h-4 w-4 text-[#3B5200] shrink-0" aria-hidden="true" />
                   Plan Entrenador: hasta 30 portales activos simultáneos.
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" aria-hidden="true" />
+                  <CheckCircle2 className="h-4 w-4 text-[#3B5200] shrink-0" aria-hidden="true" />
                   Plan Pro: portales ilimitados con tu logo y colores institucionales.
                 </li>
               </ul>
               <button
                 type="button"
                 onClick={() => onEnterApp({ authMode: 'register' })}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
               >
                 <span>Crear mi primer portal</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -336,10 +336,10 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
             </div>
 
             <div className="lg:col-span-7">
-              <div className="rounded-[28px] border border-[#E6E8EE] bg-[#FAFBFD] p-5 space-y-4">
-                <div className="rounded-2xl bg-[#111214] p-4 text-white flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-[28px] border border-[#E5E5E5] bg-[#FAFAFA] p-5 space-y-4">
+                <div className="rounded-2xl bg-[#0F0F0F] p-4 text-white flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#38BDF8]">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#C7FF2E]">
                       Academia Atletismo Temuco · Portal Privado
                     </p>
                     <p className="mt-0.5 font-display text-lg font-bold">
@@ -352,33 +352,33 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
-                  <div className="rounded-2xl bg-white border border-[#ECEEF2] p-3">
-                    <p className="text-[10px] text-[#6B7280]">Asistencia</p>
-                    <p className="mt-1 font-display text-xl font-bold text-[#111214] tabular-nums">
+                  <div className="rounded-2xl bg-white border border-[#E5E5E5] p-3">
+                    <p className="text-[10px] text-[#808080]">Asistencia</p>
+                    <p className="mt-1 font-display text-xl font-bold text-[#0F0F0F] tabular-nums">
                       94%
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-white border border-[#ECEEF2] p-3">
-                    <p className="text-[10px] text-[#6B7280]">Salto Largo</p>
-                    <p className="mt-1 font-display text-xl font-bold text-[#166534] tabular-nums">
+                  <div className="rounded-2xl bg-white border border-[#E5E5E5] p-3">
+                    <p className="text-[10px] text-[#808080]">Salto Largo</p>
+                    <p className="mt-1 font-display text-xl font-bold text-[#3B5200] tabular-nums">
                       218 cm
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-white border border-[#ECEEF2] p-3">
-                    <p className="text-[10px] text-[#6B7280]">Promedio</p>
-                    <p className="mt-1 font-display text-xl font-bold text-[#503BB0] tabular-nums">
+                  <div className="rounded-2xl bg-white border border-[#E5E5E5] p-3">
+                    <p className="text-[10px] text-[#808080]">Promedio</p>
+                    <p className="mt-1 font-display text-xl font-bold text-[#3B5200] tabular-nums">
                       6,6
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white border border-[#ECEEF2] p-4 space-y-2.5">
+                <div className="rounded-2xl bg-white border border-[#E5E5E5] p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#111214]">
-                      <Activity className="h-3.5 w-3.5 text-[#9884F4]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F0F0F]">
+                      <Activity className="h-3.5 w-3.5 text-[#2E2E2E]" aria-hidden="true" />
                       Carga semanal del grupo (sRPE)
                     </span>
-                    <span className="font-mono text-[10px] text-[#6B7280]">Últimas 4 semanas</span>
+                    <span className="font-mono text-[10px] text-[#808080]">Últimas 4 semanas</span>
                   </div>
                   <div className="grid grid-cols-4 gap-2 items-end pt-1">
                     {[
@@ -388,16 +388,16 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                       { label: 'Sem 4', load: 1240, pct: 92 },
                     ].map((bar) => (
                       <div key={bar.label} className="flex flex-col items-center gap-1">
-                        <span className="font-mono text-[10px] font-bold text-[#111214] tabular-nums">
+                        <span className="font-mono text-[10px] font-bold text-[#0F0F0F] tabular-nums">
                           {bar.load}
                         </span>
-                        <div className="flex h-16 w-full items-end rounded-lg bg-[#F4F5F7] p-1">
+                        <div className="flex h-16 w-full items-end rounded-lg bg-[#F4F4F4] p-1">
                           <div
-                            className="w-full rounded-md bg-[#9884F4]"
+                            className="w-full rounded-md bg-[#2E2E2E]"
                             style={{ height: `${bar.pct}%` }}
                           />
                         </div>
-                        <span className="font-mono text-[10px] text-[#6B7280]">{bar.label}</span>
+                        <span className="font-mono text-[10px] text-[#808080]">{bar.label}</span>
                       </div>
                     ))}
                   </div>

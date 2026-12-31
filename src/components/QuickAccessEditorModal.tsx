@@ -158,19 +158,19 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
           >
             {/* Mobile Drag Handle */}
             <div className="flex justify-center pt-2.5 pb-1 sm:hidden" aria-hidden="true">
-              <span className="h-1.5 w-10 rounded-full bg-[#D7DBE2]" />
+              <span className="h-1.5 w-10 rounded-full bg-[#E5E5E5]" />
             </div>
 
             {/* Header */}
-            <div className="flex items-center justify-between gap-3 border-b border-[#F1F2F5] px-5 py-3.5 sm:py-4">
+            <div className="flex items-center justify-between gap-3 border-b border-[#F4F4F4] px-5 py-3.5 sm:py-4">
               <div className="min-w-0">
                 <h2
                   id="quick-access-editor-title"
-                  className="font-display text-base sm:text-lg font-bold text-[#111214]"
+                  className="font-display text-base sm:text-lg font-bold text-[#0F0F0F]"
                 >
                   Editar accesos rápidos
                 </h2>
-                <p className="text-xs text-[#6B7280] tabular-nums">
+                <p className="text-xs text-[#808080] tabular-nums">
                   {draft.length} de {QUICK_ACCESS_MAX_ITEMS} activos · ordena, agrega o cambia el color
                 </p>
               </div>
@@ -178,7 +178,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                 type="button"
                 aria-label="Cerrar editor de accesos rápidos"
                 onClick={onClose}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -189,14 +189,14 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
               {/* Active Shortcuts (Reorder & Color) */}
               <section aria-label="Accesos activos" className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-[#4B5563]">
+                  <h3 className="text-xs font-bold text-[#525252]">
                     Tus accesos actuales
                   </h3>
                   <button
                     type="button"
                     data-testid="quick-access-reset-btn"
                     onClick={handleReset}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214]"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-[#808080] hover:bg-[#F4F4F4] hover:text-[#0F0F0F]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     Restablecer
@@ -218,7 +218,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                       <div
                         key={pref.id}
                         data-testid={`quick-access-active-${pref.id}`}
-                        className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-2.5 space-y-2"
+                        className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-2.5 space-y-2"
                       >
                         <div className="flex items-center gap-2.5">
                           <button
@@ -235,17 +235,17 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
-                              <p className="font-display text-sm font-semibold text-[#111214] truncate">
+                              <p className="font-display text-sm font-semibold text-[#0F0F0F] truncate">
                                 {label}
                               </p>
                               {locked && (
                                 <Lock
-                                  className="h-3 w-3 shrink-0 text-[#8E929B]"
+                                  className="h-3 w-3 shrink-0 text-[#808080]"
                                   aria-hidden="true"
                                 />
                               )}
                             </div>
-                            <p className="text-[11px] text-[#6B7280] truncate">{subtitle}</p>
+                            <p className="text-[11px] text-[#808080] truncate">{subtitle}</p>
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
@@ -256,7 +256,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                               onClick={() =>
                                 setDraft((prev) => moveQuickAccessItem(prev, pref.id, 'up'))
                               }
-                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-[#E5E7EB] text-[#111214] hover:bg-[#F4F5F7] disabled:opacity-30"
+                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-[#E5E5E5] text-[#0F0F0F] hover:bg-[#F4F4F4] disabled:opacity-30"
                             >
                               <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -267,7 +267,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                               onClick={() =>
                                 setDraft((prev) => moveQuickAccessItem(prev, pref.id, 'down'))
                               }
-                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-[#E5E7EB] text-[#111214] hover:bg-[#F4F5F7] disabled:opacity-30"
+                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-[#E5E5E5] text-[#0F0F0F] hover:bg-[#F4F4F4] disabled:opacity-30"
                             >
                               <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -278,7 +278,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                               onClick={() =>
                                 setDraft((prev) => toggleQuickAccessItem(prev, pref.id))
                               }
-                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-[#E5E7EB] text-[#6B7280] hover:border-[#F5D2D0] hover:bg-[#FCEEEC] hover:text-[#B84A47] disabled:opacity-30"
+                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-[#E5E5E5] text-[#808080] hover:border-[#F5D2D0] hover:bg-[#FCEEEC] hover:text-[#B84A47] disabled:opacity-30"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -287,8 +287,8 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
 
                         {/* Inline Color Picker */}
                         {colorOpen && (
-                          <div className="flex flex-wrap items-center gap-2 border-t border-[#ECEEF2] pt-2 px-1">
-                            <span className="text-[11px] font-medium text-[#6B7280] mr-1">
+                          <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E5E5] pt-2 px-1">
+                            <span className="text-[11px] font-medium text-[#808080] mr-1">
                               Color:
                             </span>
                             {TONE_KEYS.map((toneKey) => {
@@ -307,7 +307,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                                   style={{ backgroundColor: swatch.swatch }}
                                   className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform ${
                                     selected
-                                      ? 'scale-110 border-[#111214] ring-2 ring-[#111214]/20'
+                                      ? 'scale-110 border-[#0F0F0F] ring-2 ring-[#0F0F0F]/20'
                                       : 'border-black/10 hover:scale-105'
                                   }`}
                                 >
@@ -316,7 +316,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                                       className={`h-3.5 w-3.5 ${
                                         toneKey === 'ink' || toneKey === 'coral' || toneKey === 'lavender'
                                           ? 'text-white'
-                                          : 'text-[#111214]'
+                                          : 'text-[#0F0F0F]'
                                       }`}
                                       aria-hidden="true"
                                     />
@@ -335,7 +335,7 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
               {/* Available Shortcuts to Add */}
               {availableToAdd.length > 0 && (
                 <section aria-label="Accesos disponibles para agregar" className="space-y-2.5">
-                  <h3 className="text-xs font-bold text-[#4B5563]">
+                  <h3 className="text-xs font-bold text-[#525252]">
                     Agregar más accesos
                   </h3>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -354,24 +354,24 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                           onClick={() =>
                             setDraft((prev) => toggleQuickAccessItem(prev, entry.id))
                           }
-                          className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-dashed border-[#D7DBE2] bg-white p-3 text-left hover:border-[#111214] hover:bg-[#FAFBFD] disabled:opacity-40 transition-colors"
+                          className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-dashed border-[#E5E5E5] bg-white p-3 text-left hover:border-[#0F0F0F] hover:bg-[#FAFAFA] disabled:opacity-40 transition-colors"
                         >
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F5F7] text-[#111214]">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F4F4] text-[#0F0F0F]">
                             {renderQuickAccessIcon(entry.id, roleMode, 'h-4 w-4')}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="flex items-center gap-1 text-xs font-bold text-[#111214] truncate">
+                            <p className="flex items-center gap-1 text-xs font-bold text-[#0F0F0F] truncate">
                               <span className="truncate">{label}</span>
                               {locked && (
                                 <Lock
-                                  className="h-3 w-3 shrink-0 text-[#8E929B]"
+                                  className="h-3 w-3 shrink-0 text-[#808080]"
                                   aria-hidden="true"
                                 />
                               )}
                             </p>
-                            <p className="text-[11px] text-[#6B7280] truncate">{subtitle}</p>
+                            <p className="text-[11px] text-[#808080] truncate">{subtitle}</p>
                           </div>
-                          <Plus className="h-4 w-4 shrink-0 text-[#111214]" aria-hidden="true" />
+                          <Plus className="h-4 w-4 shrink-0 text-[#0F0F0F]" aria-hidden="true" />
                         </button>
                       );
                     })}
@@ -381,11 +381,11 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
             </div>
 
             {/* Pinned Bottom Action Bar */}
-            <div className="flex items-center justify-between gap-3 border-t border-[#F1F2F5] bg-white px-5 py-3.5 pb-safe">
+            <div className="flex items-center justify-between gap-3 border-t border-[#F4F4F4] bg-white px-5 py-3.5 pb-safe">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full px-5 text-xs font-semibold text-[#525866] hover:bg-[#F4F5F7]"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-full px-5 text-xs font-semibold text-[#525252] hover:bg-[#F4F4F4]"
               >
                 Cancelar
               </button>
@@ -393,9 +393,9 @@ export const QuickAccessEditorModal: React.FC<QuickAccessEditorModalProps> = ({
                 type="button"
                 data-testid="quick-access-save-btn"
                 onClick={handleConfirm}
-                className="inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-full bg-[#111214] px-6 text-xs font-bold text-white hover:bg-[#26282E] active:scale-[0.98] transition-transform"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-full bg-[#0F0F0F] px-6 text-xs font-bold text-white hover:bg-[#2E2E2E] active:scale-[0.98] transition-transform"
               >
-                <Check className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
+                <Check className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
                 Guardar accesos
               </button>
             </div>

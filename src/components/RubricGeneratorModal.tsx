@@ -166,18 +166,18 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-lg overflow-hidden rounded-[28px] border border-[#E8EAF0] bg-white p-6 sm:p-7 shadow-2xl space-y-5"
+          className="w-full max-w-lg overflow-hidden rounded-[28px] border border-[#E5E5E5] bg-white p-6 sm:p-7 shadow-2xl space-y-5"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#9884F4] text-white">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#2E2E2E] text-white">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <p className="font-mono text-[11px] font-semibold text-[#503BB0]">
+                <p className="font-mono text-[11px] font-semibold text-[#3B5200]">
                   Disponible en Plan Plus y Pro
                 </p>
-                <h2 className="font-display text-lg font-bold text-[#111214]">
+                <h2 className="font-display text-lg font-bold text-[#0F0F0F]">
                   Rúbricas Analíticas PDF y Portafolio MBE
                 </h2>
               </div>
@@ -186,25 +186,25 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Cerrar"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F5F7] text-[#111214] hover:bg-[#E8EAEE]"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          <p className="text-xs leading-relaxed text-[#525866]">
+          <p className="text-xs leading-relaxed text-[#525252]">
             Genera rúbricas analíticas MINEDUC de 4 niveles con escala chilena 1,0 a 7,0 lista para imprimir en PDF, y prepara tu Módulo 1 del Portafolio de Evaluación Docente con checklist MBE y guía de reflexión.
           </p>
 
-          <ul className="space-y-2 text-xs text-[#111214]">
+          <ul className="space-y-2 text-xs text-[#0F0F0F]">
             {[
               'Rúbrica analítica editable (Destacado / Logrado / Med. Logrado / Por Lograr)',
               'Tabla automática de notas 1,0 a 7,0 al 50%–70% de exigencia + PDF descargable',
               'Checklist Evaluación Docente Chile (MBE A.1, A.3, A.5, B.1 y B.2)',
               'Estudio de reflexión de secuencia de 3 clases (con apoyo IA en Plan PRO)',
             ].map((item) => (
-              <li key={item} className="flex items-start gap-2 rounded-xl bg-[#F6F7F9] px-3 py-2">
-                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#503BB0]" aria-hidden="true" />
+              <li key={item} className="flex items-start gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#3B5200]" aria-hidden="true" />
                 <span>{item}</span>
               </li>
             ))}
@@ -214,7 +214,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] rounded-full bg-[#F4F5F7] px-4 py-2 text-xs font-semibold text-[#525866] hover:text-[#111214]"
+              className="min-h-[42px] rounded-full bg-[#F4F4F4] px-4 py-2 text-xs font-semibold text-[#525252] hover:text-[#0F0F0F]"
             >
               Volver
             </button>
@@ -224,7 +224,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 onClose();
                 onOpenPricing();
               }}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Ver Plan Plus ($2.990/m) o Pack 3m</span>
@@ -246,16 +246,16 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-[28px] border border-[#E8EAF0] w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
+        className="bg-white rounded-[28px] border border-[#E5E5E5] w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
       >
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 bg-[#F6F7F9] border-b border-[#E8EAF0] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 bg-[#F4F4F4] border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-[11px] font-mono font-semibold text-[#503BB0]">
+            <div className="flex items-center gap-2 text-[11px] font-mono font-semibold text-[#3B5200]">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Evaluación MINEDUC · Escala 1,0–7,0 y Módulo 1 MBE</span>
             </div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#111214] mt-0.5">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F0F0F] mt-0.5">
               {activeTab === 'rubrica'
                 ? 'Generador de Rúbrica Analítica'
                 : 'Asistente de Portafolio · Evaluación Docente'}
@@ -263,15 +263,15 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-full bg-white border border-[#E8EAF0] p-1">
+            <div className="inline-flex rounded-full bg-white border border-[#E5E5E5] p-1">
               <button
                 type="button"
                 data-testid="tab-rubric-studio"
                 onClick={() => setActiveTab('rubrica')}
                 className={`min-h-[34px] rounded-full px-3.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'rubrica'
-                    ? 'bg-[#111214] text-white'
-                    : 'text-[#525866] hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'text-[#525252] hover:text-[#0F0F0F]'
                 }`}
               >
                 Rúbrica Analítica PDF
@@ -282,8 +282,8 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 onClick={() => setActiveTab('portafolio')}
                 className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'portafolio'
-                    ? 'bg-[#9884F4] text-white'
-                    : 'text-[#525866] hover:text-[#111214]'
+                    ? 'bg-[#2E2E2E] text-white'
+                    : 'text-[#525252] hover:text-[#0F0F0F]'
                 }`}
               >
                 <Award className="h-3.5 w-3.5" aria-hidden="true" />
@@ -297,8 +297,8 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 onClick={() => setShowScale((v) => !v)}
                 className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
                   showScale
-                    ? 'bg-[#111214] text-white border-[#111214]'
-                    : 'bg-white text-[#111214] border-[#E8EAF0] hover:bg-[#F6F7F9]'
+                    ? 'bg-[#0F0F0F] text-white border-[#0F0F0F]'
+                    : 'bg-white text-[#0F0F0F] border-[#E5E5E5] hover:bg-[#F4F4F4]'
                 }`}
               >
                 <Calculator className="w-3.5 h-3.5" aria-hidden="true" />
@@ -310,7 +310,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Cerrar ventana"
-              className="w-9 h-9 rounded-full bg-white border border-[#E8EAF0] flex items-center justify-center text-[#111214] hover:bg-[#111214] hover:text-white transition-colors"
+              className="w-9 h-9 rounded-full bg-white border border-[#E5E5E5] flex items-center justify-center text-[#0F0F0F] hover:bg-[#0F0F0F] hover:text-white transition-colors"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -320,20 +320,20 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
         {activeTab === 'rubrica' ? (
           <>
             {/* Controls Strip */}
-            <div className="px-5 sm:px-6 py-4 border-b border-[#E8EAF0] grid grid-cols-1 md:grid-cols-12 gap-3 bg-white">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E5E5E5] grid grid-cols-1 md:grid-cols-12 gap-3 bg-white">
               <div className="md:col-span-7">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#808080] mb-1">
                   Título del instrumento
                 </label>
                 <input
                   type="text"
                   value={rubric.title}
                   onChange={(e) => setRubric((prev) => ({ ...prev, title: e.target.value }))}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#E8EAF0] text-sm font-semibold text-[#111214] focus:outline-none focus:border-[#111214]"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[#E5E5E5] text-sm font-semibold text-[#0F0F0F] focus:outline-none focus:border-[#0F0F0F]"
                 />
               </div>
               <div className="md:col-span-3">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#808080] mb-1">
                   Exigencia nota 4,0 (%)
                 </label>
                 <select
@@ -341,7 +341,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                   onChange={(e) =>
                     setRubric((prev) => ({ ...prev, exigenciaPct: Number(e.target.value) }))
                   }
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#E8EAF0] text-sm font-semibold text-[#111214] bg-white focus:outline-none focus:border-[#111214]"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[#E5E5E5] text-sm font-semibold text-[#0F0F0F] bg-white focus:outline-none focus:border-[#0F0F0F]"
                 >
                   <option value={50}>50% exigencia</option>
                   <option value={55}>55% exigencia</option>
@@ -351,9 +351,9 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 </select>
               </div>
               <div className="md:col-span-2 flex flex-col justify-end">
-                <div className="px-3.5 py-2 rounded-xl bg-[#0057FF]/40 border border-[#BFDBFE] text-center">
+                <div className="px-3.5 py-2 rounded-xl bg-[#C7FF2E]/40 border border-[#BFDBFE] text-center">
                   <div className="text-[10px] font-bold uppercase text-[#565A16]">Puntaje Máx.</div>
-                  <div className="font-display font-extrabold text-base text-[#111214] tabular-nums">
+                  <div className="font-display font-extrabold text-base text-[#0F0F0F] tabular-nums">
                     {maxPoints} pts
                   </div>
                 </div>
@@ -365,10 +365,10 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
               {showScale ? (
                 <div>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display font-bold text-base text-[#111214]">
+                    <h3 className="font-display font-bold text-base text-[#0F0F0F]">
                       Escala de calificaciones chilena ({rubric.exigenciaPct}% de exigencia · {maxPoints} pts)
                     </h3>
-                    <span className="text-xs text-[#6B7280]">
+                    <span className="text-xs text-[#808080]">
                       Nota 4,0 desde {Math.ceil((maxPoints * rubric.exigenciaPct) / 100)} pts
                     </span>
                   </div>
@@ -384,12 +384,12 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                               : 'bg-[#FFF6F6] border-[#F7D4D4]'
                           }`}
                         >
-                          <div className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
+                          <div className="text-[11px] font-semibold text-[#808080] tabular-nums">
                             {row.points} pts
                           </div>
                           <div
                             className={`font-display text-lg font-extrabold tabular-nums ${
-                              passing ? 'text-[#166534]' : 'text-[#B91C1C]'
+                              passing ? 'text-[#3B5200]' : 'text-[#B91C1C]'
                             }`}
                           >
                             {row.grade.toFixed(1).replace('.', ',')}
@@ -404,11 +404,11 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                   {rubric.criteria.map((criterion, index) => (
                     <div
                       key={criterion.id}
-                      className="p-4 rounded-2xl border border-[#E8EAF0] bg-[#FAFBFD] space-y-3"
+                      className="p-4 rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] space-y-3"
                     >
                       <div className="flex flex-wrap items-center gap-3 justify-between">
                         <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                          <span className="w-6 h-6 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold flex items-center justify-center shrink-0">
+                          <span className="w-6 h-6 rounded-full bg-[#0F0F0F] text-[#C7FF2E] text-xs font-bold flex items-center justify-center shrink-0">
                             {index + 1}
                           </span>
                           <input
@@ -416,17 +416,17 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                             value={criterion.indicator}
                             onChange={(e) => updateCriterion(criterion.id, { indicator: e.target.value })}
                             placeholder="Nombre del criterio o indicador de evaluación"
-                            className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-[#E8EAF0] text-sm font-semibold text-[#111214]"
+                            className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E5] text-sm font-semibold text-[#0F0F0F]"
                           />
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-[#6B7280]">4 pts máx.</span>
+                          <span className="text-xs font-semibold text-[#808080]">4 pts máx.</span>
                           <button
                             type="button"
                             onClick={() => removeCriterion(criterion.id)}
                             disabled={rubric.criteria.length <= 1}
                             aria-label="Eliminar criterio"
-                            className="p-1.5 rounded-xl text-[#6B7280] hover:text-[#DC2626] hover:bg-white disabled:opacity-30"
+                            className="p-1.5 rounded-xl text-[#808080] hover:text-[#DC2626] hover:bg-white disabled:opacity-30"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -436,19 +436,19 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
                         {(
                           [
-                            ['destacado', 'Destacado (4)', 'border-[#85E8A8] bg-[#F2FCF5]'],
-                            ['logrado', 'Competente / Logrado (3)', 'border-[#7CD4FA] bg-[#F0FAFF]'],
-                            ['medianamente', 'Básico / Med. Logrado (2)', 'border-[#0057FF] bg-[#FCFDED]'],
+                            ['destacado', 'Destacado (4)', 'border-[#C7FF2E] bg-[#F2FFCC]'],
+                            ['logrado', 'Competente / Logrado (3)', 'border-[#808080] bg-[#F0FAFF]'],
+                            ['medianamente', 'Básico / Med. Logrado (2)', 'border-[#C7FF2E] bg-[#FCFDED]'],
                             ['porLograr', 'Por Mejorar (1)', 'border-[#F26666]/40 bg-[#FFF5F5]'],
                           ] as const
                         ).map(([key, label, tone]) => (
                           <div key={key} className={`p-2.5 rounded-xl border ${tone}`}>
-                            <div className="text-[11px] font-bold text-[#111214] mb-1">{label}</div>
+                            <div className="text-[11px] font-bold text-[#0F0F0F] mb-1">{label}</div>
                             <textarea
                               rows={3}
                               value={criterion[key]}
                               onChange={(e) => updateCriterion(criterion.id, { [key]: e.target.value })}
-                              className="w-full text-xs text-[#2B2D33] bg-white/80 rounded-lg p-2 border border-black/5 focus:outline-none focus:border-[#111214] resize-none"
+                              className="w-full text-xs text-[#2E2E2E] bg-white/80 rounded-lg p-2 border border-black/5 focus:outline-none focus:border-[#0F0F0F] resize-none"
                             />
                           </div>
                         ))}
@@ -459,7 +459,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                   <button
                     type="button"
                     onClick={addCriterion}
-                    className="w-full py-3 rounded-2xl border border-dashed border-[#CBD0DC] text-sm font-semibold text-[#111214] hover:bg-[#F6F7F9] flex items-center justify-center gap-2 transition-colors"
+                    className="w-full py-3 rounded-2xl border border-dashed border-[#D4D4D4] text-sm font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4] flex items-center justify-center gap-2 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                     Agregar criterio de evaluación
@@ -469,15 +469,15 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
             </div>
 
             {/* Footer Actions */}
-            <div className="px-5 sm:px-6 py-4 bg-[#F6F7F9] border-t border-[#E8EAF0] flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-[#6B7280] tabular-nums">
+            <div className="px-5 sm:px-6 py-4 bg-[#F4F4F4] border-t border-[#E5E5E5] flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-[#808080] tabular-nums">
                 {rubric.criteria.length} criterios · {maxPoints} puntos totales · Nota 4,0 al {rubric.exigenciaPct}%
               </span>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handleExportPdf}
-                  className="min-h-[40px] px-4 py-2 rounded-full bg-white border border-[#E8EAF0] text-xs font-bold text-[#111214] hover:bg-[#111214] hover:text-white flex items-center gap-2 transition-colors"
+                  className="min-h-[40px] px-4 py-2 rounded-full bg-white border border-[#E5E5E5] text-xs font-bold text-[#0F0F0F] hover:bg-[#0F0F0F] hover:text-white flex items-center gap-2 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Descargar PDF con escala
@@ -485,7 +485,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                 <button
                   type="button"
                   onClick={handleInsert}
-                  className="min-h-[40px] px-5 py-2 rounded-full bg-[#111214] text-[#38BDF8] text-xs font-bold hover:opacity-90 flex items-center gap-2 transition-opacity"
+                  className="min-h-[40px] px-5 py-2 rounded-full bg-[#0F0F0F] text-[#C7FF2E] text-xs font-bold hover:opacity-90 flex items-center gap-2 transition-opacity"
                 >
                   <Check className="w-3.5 h-3.5" />
                   Insertar en la planificación
@@ -498,24 +498,24 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
           <>
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
               {/* Readiness Score Bar */}
-              <div className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
-                  <p className="font-mono text-[11px] font-semibold text-[#503BB0]">
+                  <p className="font-mono text-[11px] font-semibold text-[#3B5200]">
                     MÓDULO 1 · SECUENCIA DE 3 CLASES (MARCO PARA LA BUENA ENSEÑANZA)
                   </p>
-                  <h3 className="font-display text-base font-bold text-[#111214]">
+                  <h3 className="font-display text-base font-bold text-[#0F0F0F]">
                     Preparación de esta clase: {readiness.readinessPct}% ({readiness.completedCount}/{readiness.totalCount} criterios)
                   </h3>
-                  <p className="text-xs text-[#525866]">
+                  <p className="text-xs text-[#525252]">
                     Evaluamos automáticamente tu planificación actual y puedes marcar verificaciones manuales.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-[#6B7280] whitespace-nowrap">
+                  <span className="text-[11px] font-semibold text-[#808080] whitespace-nowrap">
                     Clase de la secuencia:
                   </span>
-                  <div className="inline-flex rounded-full bg-white border border-[#E5E7EB] p-0.5">
+                  <div className="inline-flex rounded-full bg-white border border-[#E5E5E5] p-0.5">
                     {([1, 2, 3] as const).map((num) => (
                       <button
                         key={num}
@@ -525,8 +525,8 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         }
                         className={`h-8 w-8 rounded-full text-xs font-bold transition-colors ${
                           portfolioDraft.secuenciaClaseNumero === num
-                            ? 'bg-[#111214] text-[#38BDF8]'
-                            : 'text-[#525866] hover:text-[#111214]'
+                            ? 'bg-[#0F0F0F] text-[#C7FF2E]'
+                            : 'text-[#525252] hover:text-[#0F0F0F]'
                         }`}
                       >
                         {num}
@@ -538,7 +538,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
 
               {/* Checklist MBE */}
               <div className="space-y-2.5">
-                <h4 className="font-display text-sm font-bold text-[#111214]">
+                <h4 className="font-display text-sm font-bold text-[#0F0F0F]">
                   Lista de chequeo MBE para Evaluación Docente
                 </h4>
                 <div className="grid grid-cols-1 gap-2.5">
@@ -547,8 +547,8 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                       key={item.id}
                       className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition-colors ${
                         item.checked
-                          ? 'border-[#85E8A8] bg-[#F2FCF5]'
-                          : 'border-[#ECEEF2] bg-white hover:border-[#111214]/25'
+                          ? 'border-[#C7FF2E] bg-[#F2FFCC]'
+                          : 'border-[#E5E5E5] bg-white hover:border-[#0F0F0F]/25'
                       }`}
                     >
                       <input
@@ -563,16 +563,16 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                             },
                           }))
                         }
-                        className="mt-1 h-4 w-4 rounded border-[#CBD0DC] accent-[#111214]"
+                        className="mt-1 h-4 w-4 rounded border-[#D4D4D4] accent-[#0F0F0F]"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] font-bold text-[#503BB0]">
+                          <span className="font-mono text-[10px] font-bold text-[#3B5200]">
                             {item.mbeCriterion}
                           </span>
                           <span
                             className={`text-[10px] font-semibold ${
-                              item.autoPassed ? 'text-[#1A6B40]' : 'text-[#9A6700]'
+                              item.autoPassed ? 'text-[#3B5200]' : 'text-[#9A6700]'
                             }`}
                           >
                             {item.autoPassed
@@ -580,8 +580,8 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                               : 'Falta fortalecer en tu planificación'}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs font-bold text-[#111214]">{item.title}</p>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-[#525866]">
+                        <p className="mt-0.5 text-xs font-bold text-[#0F0F0F]">{item.title}</p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-[#525252]">
                           {item.guidance}
                         </p>
                       </div>
@@ -591,13 +591,13 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
               </div>
 
               {/* Reflection Workspace (Pro unlocks full reflection & AI trigger) */}
-              <div className="space-y-3 rounded-2xl border border-[#ECEEF2] bg-white p-4 sm:p-5">
+              <div className="space-y-3 rounded-2xl border border-[#E5E5E5] bg-white p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h4 className="font-display text-sm font-bold text-[#111214]">
+                    <h4 className="font-display text-sm font-bold text-[#0F0F0F]">
                       Cuaderno de Reflexión Pedagógica (Clase {portfolioDraft.secuenciaClaseNumero} de 3)
                     </h4>
-                    <p className="text-[11px] text-[#6B7280]">
+                    <p className="text-[11px] text-[#808080]">
                       Se guarda automáticamente en tu navegador para copiarlo al portal DocenteMás.
                     </p>
                   </div>
@@ -608,7 +608,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         onClose();
                         onTriggerPortfolioAi();
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C] whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] whitespace-nowrap"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Revisar coherencia con IA PRO</span>
@@ -620,7 +620,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         onClose();
                         onOpenPricing();
                       }}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F4F1FE] px-3.5 py-1.5 text-[11px] font-semibold text-[#503BB0] hover:bg-[#EAE3FD] whitespace-nowrap"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F2FFCC] px-3.5 py-1.5 text-[11px] font-semibold text-[#3B5200] hover:bg-[#F2FFCC] whitespace-nowrap"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Revisión profunda IA en PRO</span>
@@ -630,7 +630,7 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
+                    <label className="mb-1 block text-[11px] font-semibold text-[#525252]">
                       1. Contexto y características del curso
                     </label>
                     <textarea
@@ -640,11 +640,11 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         setPortfolioDraft((prev) => ({ ...prev, contextoGrupo: e.target.value }))
                       }
                       placeholder="Ej. Curso de 32 estudiantes heterogéneo en experiencia motriz, 2 estudiantes con apoyo PIE..."
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#FAFBFD] p-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-2.5 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
+                    <label className="mb-1 block text-[11px] font-semibold text-[#525252]">
                       2. Fundamento de decisiones pedagógicas y DUA
                     </label>
                     <textarea
@@ -657,11 +657,11 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         }))
                       }
                       placeholder="Ej. Se organizó el trabajo en estaciones con dos niveles de complejidad para favorecer la autonomía..."
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#FAFBFD] p-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-2.5 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
+                    <label className="mb-1 block text-[11px] font-semibold text-[#525252]">
                       3. Uso formativo del error y retroalimentación en cancha
                     </label>
                     <textarea
@@ -674,11 +674,11 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         }))
                       }
                       placeholder="Ej. Frente a pases imprecisos, se detuvo brevemente la estación para preguntar por la orientación del pie de apoyo..."
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#FAFBFD] p-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-2.5 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#525866]">
+                    <label className="mb-1 block text-[11px] font-semibold text-[#525252]">
                       4. Reflexión y ajuste para la próxima clase
                     </label>
                     <textarea
@@ -691,21 +691,21 @@ export const RubricGeneratorModal: React.FC<RubricGeneratorModalProps> = ({
                         }))
                       }
                       placeholder="Ej. En la clase siguiente aumentaré 5 minutos la fase de transferencia táctica y mantendré los grupos mixtos..."
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#FAFBFD] p-2.5 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-2.5 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="px-5 sm:px-6 py-4 bg-[#F6F7F9] border-t border-[#E8EAF0] flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-[#6B7280]">
+            <div className="px-5 sm:px-6 py-4 bg-[#F4F4F4] border-t border-[#E5E5E5] flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-[#808080]">
                 Alineado al Marco para la Buena Enseñanza (MINEDUC Chile)
               </span>
               <button
                 type="button"
                 onClick={() => void handleCopyPortfolio()}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#111214] px-5 py-2 text-xs font-bold text-[#38BDF8] hover:bg-[#24262C]"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#0F0F0F] px-5 py-2 text-xs font-bold text-[#C7FF2E] hover:bg-[#2E2E2E]"
               >
                 {copiedPortfolio ? (
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />

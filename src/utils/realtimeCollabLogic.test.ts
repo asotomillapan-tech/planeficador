@@ -96,7 +96,7 @@ test('mergeRealtimeCollabMessage reconciles optimistic tmp-* message and avoids 
     senderId: 'u-1',
     senderName: 'Camila Rojas',
     senderInitials: 'CR',
-    senderColor: '#0057FF',
+    senderColor: '#C7FF2E',
     text: 'Agregué la rúbrica',
     createdAt: '10:00',
     reactions: {},
@@ -124,7 +124,7 @@ test('mergeRealtimeFeedPost prepends new posts and updates existing posts idempo
     authorRole: 'Docente',
     authorInstitution: 'Colegio Demo',
     authorInitials: 'CR',
-    authorColor: '#0057FF',
+    authorColor: '#C7FF2E',
     commentary: 'Post 1',
     likes: 2,
     likedByMe: false,
@@ -154,7 +154,7 @@ test('mergeRealtimeFeedComment replaces optimistic tmp-cmt-* comment and ignores
     authorRole: 'Docente',
     authorInstitution: 'Colegio Demo',
     authorInitials: 'CR',
-    authorColor: '#0057FF',
+    authorColor: '#C7FF2E',
     commentary: 'Resumen',
     likes: 0,
     likedByMe: false,
@@ -165,7 +165,7 @@ test('mergeRealtimeFeedComment replaces optimistic tmp-cmt-* comment and ignores
         authorId: 'u-2',
         authorName: 'Diego Pérez',
         authorInitials: 'DP',
-        authorColor: '#7CD4FA',
+        authorColor: '#808080',
         text: 'Excelente propuesta!',
         createdAt: '10:01',
       },
@@ -179,7 +179,7 @@ test('mergeRealtimeFeedComment replaces optimistic tmp-cmt-* comment and ignores
     authorId: 'u-2',
     authorName: 'Diego Pérez',
     authorInitials: 'DP',
-    authorColor: '#7CD4FA',
+    authorColor: '#808080',
     text: 'Excelente propuesta!',
     createdAt: '10:01',
   };
@@ -195,10 +195,10 @@ test('mergeRealtimeFeedComment replaces optimistic tmp-cmt-* comment and ignores
 test('getRemotePresencePeers and formatTypingUsersLabel format presence indicators cleanly', () => {
   const now = '2026-01-01T10:00:00.000Z';
   const members: CollabPresenceMember[] = [
-    { userId: 'u-1', name: 'Camila Rojas', initials: 'CR', color: '#0057FF', activeField: null, isTyping: true, lastSeenAt: now },
-    { userId: 'u-2', name: 'Diego Pérez', initials: 'DP', color: '#7CD4FA', activeField: 'desarrollo', isTyping: true, lastSeenAt: now },
+    { userId: 'u-1', name: 'Camila Rojas', initials: 'CR', color: '#C7FF2E', activeField: null, isTyping: true, lastSeenAt: now },
+    { userId: 'u-2', name: 'Diego Pérez', initials: 'DP', color: '#808080', activeField: 'desarrollo', isTyping: true, lastSeenAt: now },
     { userId: 'u-3', name: 'Sofía Muñoz', initials: 'SM', color: '#F26666', activeField: null, isTyping: true, lastSeenAt: now },
-    { userId: 'u-4', name: 'Mateo Silva', initials: 'MS', color: '#9884F4', activeField: null, isTyping: false, lastSeenAt: now },
+    { userId: 'u-4', name: 'Mateo Silva', initials: 'MS', color: '#2E2E2E', activeField: null, isTyping: false, lastSeenAt: now },
   ];
 
   const peers = getRemotePresencePeers(members, 'u-1');
@@ -210,7 +210,7 @@ test('getRemotePresencePeers and formatTypingUsersLabel format presence indicato
     formatTypingUsersLabel([
       peers[0],
       peers[1],
-      { userId: 'u-5', name: 'Ana Díaz', initials: 'AD', color: '#85E8A8', activeField: null, isTyping: true, lastSeenAt: now },
+      { userId: 'u-5', name: 'Ana Díaz', initials: 'AD', color: '#C7FF2E', activeField: null, isTyping: true, lastSeenAt: now },
     ]),
     'Diego y 2 más están escribiendo...'
   );

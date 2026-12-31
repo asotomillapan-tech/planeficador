@@ -245,7 +245,7 @@ test('getUnitsForLevel restricts units strictly to the selected level and includ
       linkedPlanIds: [],
       objectivesSummary: '',
       assessmentStrategy: '',
-      color: '#0057FF',
+      color: '#C7FF2E',
       updatedAt: '2026-04-01',
     },
     {
@@ -263,7 +263,7 @@ test('getUnitsForLevel restricts units strictly to the selected level and includ
       linkedPlanIds: [],
       objectivesSummary: '',
       assessmentStrategy: '',
-      color: '#7CD4FA',
+      color: '#808080',
       updatedAt: '2026-04-01',
     },
   ]);

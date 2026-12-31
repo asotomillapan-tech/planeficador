@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BrandLogo } from './components/BrandLogo';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -303,8 +304,8 @@ const MobileMoreSheet = lazy(() =>
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="min-h-[260px] flex items-center justify-center py-12">
-    <div className="inline-flex items-center gap-2.5 rounded-full border border-[#ECEEF2] bg-white px-4 py-2 text-xs font-medium text-[#525866] shadow-xs">
-      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#111214]" aria-hidden="true" />
+    <div className="inline-flex items-center gap-2.5 rounded-full border border-[#E5E5E5] bg-white px-4 py-2 text-xs font-medium text-[#525252] shadow-xs">
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F0F0F]" aria-hidden="true" />
       <span>Cargando vista...</span>
     </div>
   </div>
@@ -721,7 +722,7 @@ export default function App() {
         avatarColor: user.avatarColor,
         avatarUrl: user.avatarUrl || null,
         institutionLogoUrl: user.institutionLogoUrl || null,
-        institutionAccentColor: user.institutionAccentColor || '#111214',
+        institutionAccentColor: user.institutionAccentColor || '#0F0F0F',
         referralCode: user.referralCode || undefined,
       },
     }));
@@ -1668,7 +1669,7 @@ export default function App() {
       institutionName: state.profile.institution || '',
       institutionSubtitle: state.profile.institutionSubtitle || '',
       institutionLogoUrl: state.profile.institutionLogoUrl ?? null,
-      institutionAccentColor: state.profile.institutionAccentColor || '#111214',
+      institutionAccentColor: state.profile.institutionAccentColor || '#0F0F0F',
     }),
     [
       state.profile.institution,
@@ -2300,7 +2301,7 @@ export default function App() {
       avatarColor: nextProfile.avatarColor,
       avatarUrl: nextProfile.avatarUrl ?? null,
       institutionLogoUrl: nextProfile.institutionLogoUrl ?? null,
-      institutionAccentColor: nextProfile.institutionAccentColor || '#111214',
+      institutionAccentColor: nextProfile.institutionAccentColor || '#0F0F0F',
     });
     setAuthUser(user);
     setState((prev) => ({
@@ -2320,7 +2321,7 @@ export default function App() {
         avatarColor: user.avatarColor,
         avatarUrl: user.avatarUrl || null,
         institutionLogoUrl: user.institutionLogoUrl || null,
-        institutionAccentColor: user.institutionAccentColor || '#111214',
+        institutionAccentColor: user.institutionAccentColor || '#0F0F0F',
         referralCode: user.referralCode || prev.profile.referralCode,
         levelsTaught: nextProfile.levelsTaught,
       },
@@ -3069,7 +3070,7 @@ export default function App() {
   );
 
   const renderAppWorkspace = () => (
-    <div className="min-h-screen bg-[#FAFBFD] text-[#111214]">
+    <div className="min-h-screen bg-[#FAFAFA] text-[#0F0F0F]">
       {/* Minimal Top Header (Compact 52px on Android/Mobile, 64px on Desktop) */}
       <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-[52px] sm:h-16 max-w-[1320px] items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-8">
@@ -3077,9 +3078,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigateToTab('home')}
-              className="flex items-center gap-2 text-left focus-visible:outline-2 rounded-lg min-w-0"
+              className="flex items-center gap-2.5 text-left focus-visible:outline-2 rounded-lg min-w-0"
             >
-              <h1 className="font-display text-lg sm:text-[26px] font-bold sm:font-semibold tracking-tight text-[#111214] truncate">
+              <BrandLogo size="sm" />
+              <h1 className="font-display text-lg sm:text-[26px] font-bold sm:font-semibold tracking-tight text-[#0F0F0F] truncate">
                 {state.roleMode === 'entrenador' && activeTab === 'courses'
                   ? 'Planteles'
                   : TAB_TITLES[activeTab]}
@@ -3087,21 +3089,21 @@ export default function App() {
             </button>
             <span
               data-testid="app-beta-badge"
-              className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#503BB0] shrink-0"
+              className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#3B5200] shrink-0"
               title="PlanEFIcador Beta — Chile"
             >
               BETA
             </span>
-            <span className="hidden sm:inline font-display text-base font-normal text-[#8E929B] whitespace-nowrap">
+            <span className="hidden sm:inline font-display text-base font-normal text-[#808080] whitespace-nowrap">
               {formatShortSpanishDate(todayISO)}
             </span>
             {state.roleMode === 'estudiante' && (
-              <span className="hidden md:inline rounded-full bg-[#0057FF] px-2.5 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap">
+              <span className="hidden md:inline rounded-full bg-[#C7FF2E] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F0F0F] whitespace-nowrap">
                 Modo Estudiante
               </span>
             )}
             {state.roleMode === 'entrenador' && (
-              <span className="hidden md:inline rounded-full bg-[#111214] px-2.5 py-0.5 text-[11px] font-semibold text-[#38BDF8] whitespace-nowrap">
+              <span className="hidden md:inline rounded-full bg-[#0F0F0F] px-2.5 py-0.5 text-[11px] font-semibold text-[#C7FF2E] whitespace-nowrap">
                 Modo Entrenador
               </span>
             )}
@@ -3121,7 +3123,7 @@ export default function App() {
                 className={`inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-full px-2.5 sm:px-3 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   !isOnline
                     ? 'bg-[#FFF9E6] text-[#7A5200]'
-                    : 'bg-[#EEF9FF] text-[#0E5B7D] hover:bg-[#DFF3FF]'
+                    : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#F2FFCC]'
                 }`}
               >
                 {!isOnline ? (
@@ -3145,11 +3147,11 @@ export default function App() {
               aria-label="Búsqueda rápida (Ctrl+K)"
               title="Búsqueda global rápida (Ctrl+K)"
               onClick={() => setGlobalSearchOpen(true)}
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-auto items-center justify-center sm:gap-1.5 rounded-full bg-[#F4F5F7] sm:px-3 text-xs font-medium text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors whitespace-nowrap"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-auto items-center justify-center sm:gap-1.5 rounded-full bg-[#F4F4F4] sm:px-3 text-xs font-medium text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F] transition-colors whitespace-nowrap"
             >
               <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden md:inline">Buscar</span>
-              <kbd className="hidden lg:inline rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#6B7280] border border-[#E5E7EB]">
+              <kbd className="hidden lg:inline rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#808080] border border-[#E5E5E5]">
                 ⌘K
               </kbd>
             </button>
@@ -3160,7 +3162,7 @@ export default function App() {
               aria-label="Explicación de esta sección"
               title="Cómo funciona esta sección"
               onClick={() => setActiveFeatureGuide({ tab: activeTab, isFirstVisit: false })}
-              className="hidden sm:flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F5F7] text-[#4B5563] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors"
+              className="hidden sm:flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F] transition-colors"
             >
               <HelpCircle className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -3171,12 +3173,12 @@ export default function App() {
               onClick={() => navigateToTab('pricing')}
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 state.subscriptionTier === 'pro'
-                  ? 'bg-[#111214] text-[#38BDF8] hover:bg-black'
+                  ? 'bg-[#0F0F0F] text-[#C7FF2E] hover:bg-black'
                   : state.subscriptionTier === 'coach'
-                  ? 'bg-[#0057FF] text-white hover:bg-[#0046D1]'
+                  ? 'bg-[#C7FF2E] text-[#0F0F0F] hover:bg-[#B8F01D]'
                   : state.subscriptionTier === 'plus'
-                  ? 'bg-[#9884F4] text-white hover:bg-[#826CEB]'
-                  : 'bg-[#F4F5F7] text-[#111214] hover:bg-[#E7E9EE]'
+                  ? 'bg-[#2E2E2E] text-white hover:bg-[#0F0F0F]'
+                  : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#E5E5E5]'
               }`}
             >
               <Crown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3211,7 +3213,7 @@ export default function App() {
               }}
               aria-label="Enviar sugerencia o notificar error"
               title="Enviar sugerencia o notificar un error"
-              className="hidden sm:inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F5F7] text-[#525866] hover:bg-[#E7E9EE] hover:text-[#111214] transition-colors shrink-0"
+              className="hidden sm:inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F] transition-colors shrink-0"
             >
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -3284,36 +3286,36 @@ export default function App() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 4, scale: 0.97 }}
                     transition={{ duration: 0.16, ease: ROUTE_EASE }}
-                    className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] overflow-y-auto rounded-3xl border border-[#ECEEF2] bg-white p-3 shadow-[0_16px_44px_rgba(17,18,20,0.14)] z-50"
+                    className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] overflow-y-auto rounded-3xl border border-[#E5E5E5] bg-white p-3 shadow-[0_16px_44px_rgba(17,18,20,0.14)] z-50"
                   >
                     <div className="px-3 py-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="font-display text-sm font-bold text-[#111214] truncate">
+                        <p className="font-display text-sm font-bold text-[#0F0F0F] truncate">
                           {state.profile.name}
                         </p>
                         {authUser?.systemRole === 'admin' && (
-                          <span className="rounded-full bg-[#111214] px-2 py-0.5 font-mono text-[10px] font-bold text-[#38BDF8] shrink-0">
+                          <span className="rounded-full bg-[#0F0F0F] px-2 py-0.5 font-mono text-[10px] font-bold text-[#C7FF2E] shrink-0">
                             ADMIN
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-[#6B7280] truncate">
+                      <p className="text-[11px] text-[#808080] truncate">
                         {authUser?.email || state.profile.handle}
                       </p>
                     </div>
 
                     <div className="px-2 pt-2 pb-1">
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#8E929B]">
+                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#808080]">
                         Modo de trabajo
                       </p>
-                      <div className="rounded-2xl bg-[#F4F5F7] p-1 grid grid-cols-3 gap-1">
+                      <div className="rounded-2xl bg-[#F4F4F4] p-1 grid grid-cols-3 gap-1">
                         <button
                           type="button"
                           onClick={() => handleSetRoleMode('docente')}
                           className={`rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${
                             state.roleMode === 'docente'
-                              ? 'bg-[#111214] text-white'
-                              : 'text-[#6B7280] hover:text-[#111214]'
+                              ? 'bg-[#0F0F0F] text-white'
+                              : 'text-[#808080] hover:text-[#0F0F0F]'
                           }`}
                         >
                           Docente
@@ -3323,8 +3325,8 @@ export default function App() {
                           onClick={() => handleSetRoleMode('estudiante')}
                           className={`rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${
                             state.roleMode === 'estudiante'
-                              ? 'bg-[#111214] text-white'
-                              : 'text-[#6B7280] hover:text-[#111214]'
+                              ? 'bg-[#0F0F0F] text-white'
+                              : 'text-[#808080] hover:text-[#0F0F0F]'
                           }`}
                         >
                           Estudiante
@@ -3340,10 +3342,10 @@ export default function App() {
                           onClick={() => handleSetRoleMode('entrenador')}
                           className={`inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${
                             state.roleMode === 'entrenador'
-                              ? 'bg-[#111214] text-[#38BDF8]'
+                              ? 'bg-[#0F0F0F] text-[#C7FF2E]'
                               : !caps.canUseCoachMode
-                              ? 'text-[#9CA3AF] cursor-not-allowed'
-                              : 'text-[#6B7280] hover:text-[#111214]'
+                              ? 'text-[#808080] cursor-not-allowed'
+                              : 'text-[#808080] hover:text-[#0F0F0F]'
                           }`}
                         >
                           {!caps.canUseCoachMode && (
@@ -3361,9 +3363,9 @@ export default function App() {
                           navigateToTab('pricing');
                           setShowProfileMenu(false);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <Crown className="h-4 w-4 text-[#9884F4]" aria-hidden="true" />
+                        <Crown className="h-4 w-4 text-[#2E2E2E]" aria-hidden="true" />
                         Planes y canjear código
                       </button>
                       <button
@@ -3372,17 +3374,17 @@ export default function App() {
                           navigateToTab('profile');
                           setShowProfileMenu(false);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <User className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <User className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Mi perfil público
                       </button>
                       <button
                         type="button"
                         onClick={() => handleStartNewPlan()}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <FilePlus2 className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <FilePlus2 className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Nueva planificación
                       </button>
                       <button
@@ -3391,9 +3393,9 @@ export default function App() {
                           navigateToTab('plans');
                           setShowProfileMenu(false);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <FolderOpen className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <FolderOpen className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Biblioteca ({state.plans.length + state.collabRooms.length})
                       </button>
                       <button
@@ -3402,9 +3404,9 @@ export default function App() {
                           navigateToTab('annual');
                           setShowProfileMenu(false);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <CalendarRange className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <CalendarRange className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Planificación anual ({state.annualUnits.length})
                       </button>
                       <button
@@ -3413,9 +3415,9 @@ export default function App() {
                           navigateToTab('curriculum');
                           setShowProfileMenu(false);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <BookOpen className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <BookOpen className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Bases y Buscador OA
                       </button>
                       <button
@@ -3424,10 +3426,10 @@ export default function App() {
                           navigateToTab('courses');
                           setShowProfileMenu(false);
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
                         <span className="flex items-center gap-3">
-                          <GraduationCap className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                          <GraduationCap className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                           {state.roleMode === 'entrenador' ? 'Planteles y Tests' : 'Mis cursos y nóminas'}
                         </span>
                       </button>
@@ -3438,7 +3440,7 @@ export default function App() {
                             navigateToTab('admin');
                             setShowProfileMenu(false);
                           }}
-                          className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-semibold text-[#003EB8] bg-[#E8F0FF] hover:bg-[#0057FF] hover:text-white transition-colors"
+                          className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-semibold text-[#3B5200] bg-[#F2FFCC] hover:bg-[#C7FF2E] hover:text-[#0F0F0F] transition-colors"
                         >
                           <ShieldCheck className="h-4 w-4 text-current" aria-hidden="true" />
                           Panel Admin (cuentas y keys)
@@ -3450,9 +3452,9 @@ export default function App() {
                           setShowProfileMenu(false);
                           navigate(CHANGE_PASSWORD_ROUTE);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <KeyRound className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <KeyRound className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Cambiar contraseña
                       </button>
                       <button
@@ -3461,9 +3463,9 @@ export default function App() {
                           setShowProfileMenu(false);
                           setShowQuickAccessEditor(true);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <SlidersHorizontal className="h-4 w-4 text-[#503BB0]" aria-hidden="true" />
+                        <SlidersHorizontal className="h-4 w-4 text-[#3B5200]" aria-hidden="true" />
                         Editar accesos rápidos
                       </button>
                       <button
@@ -3472,9 +3474,9 @@ export default function App() {
                           setShowProfileMenu(false);
                           setShowFeedbackModal(true);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <MessageSquarePlus className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <MessageSquarePlus className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Sugerencias o reportar error
                       </button>
                       <button
@@ -3483,9 +3485,9 @@ export default function App() {
                           setShowProfileMenu(false);
                           setShowTutorialsHub(true);
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs font-medium text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <Compass className="h-4 w-4 text-[#6B7280]" aria-hidden="true" />
+                        <Compass className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                         Tutoriales de uso
                       </button>
                       <button
@@ -3498,8 +3500,8 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="mt-2 border-t border-[#F1F2F5] pt-2.5 px-1">
-                      <div className="flex items-center gap-1.5 text-[11px] text-[#6B7280] mb-1.5 px-2">
+                    <div className="mt-2 border-t border-[#F4F4F4] pt-2.5 px-1">
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#808080] mb-1.5 px-2">
                         <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Instalar en móvil o PC</span>
                       </div>
@@ -3552,7 +3554,7 @@ export default function App() {
                 type="button"
                 disabled={syncingQueue}
                 onClick={() => void replayOfflineQueue()}
-                className="min-h-[34px] shrink-0 rounded-full bg-[#111214] px-3.5 py-1 text-[11px] font-bold text-[#38BDF8] hover:bg-[#26282E] disabled:opacity-60 whitespace-nowrap"
+                className="min-h-[34px] shrink-0 rounded-full bg-[#0F0F0F] px-3.5 py-1 text-[11px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-60 whitespace-nowrap"
               >
                 {syncingQueue ? 'Sincronizando...' : 'Sincronizar ahora'}
               </button>
@@ -3563,7 +3565,7 @@ export default function App() {
         {/* Clean Contextual Sub-Bar for Planning Suite (Adapted dynamically by Profile) */}
         {isPlanningSubRoute && (
           <div className="mb-4 sm:mb-5 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar">
-            <div className="inline-flex flex-nowrap items-center gap-1 rounded-full bg-[#F4F5F7] p-1">
+            <div className="inline-flex flex-nowrap items-center gap-1 rounded-full bg-[#F4F4F4] p-1">
               {profileAdaptation.planningSubTabs.map((subId) => {
                 const label =
                   subId === 'planner'
@@ -3585,8 +3587,8 @@ export default function App() {
                     onClick={() => navigateToTab(subId)}
                     className={`min-h-[36px] rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-[#9884F4] text-white'
-                        : 'text-[#525866] hover:text-[#111214]'
+                        ? 'bg-[#2E2E2E] text-white'
+                        : 'text-[#525252] hover:text-[#0F0F0F]'
                     }`}
                   >
                     {label}
@@ -4029,7 +4031,7 @@ export default function App() {
         aria-label="Navegación principal"
         className="hidden lg:block fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-16px)] pb-safe"
       >
-        <div className="flex items-center gap-1 rounded-full border border-black/[0.06] bg-[#F2F3F6]/95 p-1.5 shadow-[0_12px_36px_rgba(17,18,20,0.12)] backdrop-blur-md">
+        <div className="flex items-center gap-1 rounded-full border border-black/[0.06] bg-[#F4F4F4]/95 p-1.5 shadow-[0_12px_36px_rgba(17,18,20,0.12)] backdrop-blur-md">
           {dockItems.map((item) => {
             const Icon = item.icon;
             const active = activeDockId === item.id;
@@ -4046,8 +4048,8 @@ export default function App() {
                   active
                     ? style.activeText
                     : locked
-                    ? 'text-[#111214]/45 hover:text-[#111214]/80 hover:bg-black/[0.04]'
-                    : `text-[#111214]/75 hover:text-[#111214] ${style.hoverBg}`
+                    ? 'text-[#0F0F0F]/45 hover:text-[#0F0F0F]/80 hover:bg-black/[0.04]'
+                    : `text-[#0F0F0F]/75 hover:text-[#0F0F0F] ${style.hoverBg}`
                 }`}
               >
                 {active && (
@@ -4059,7 +4061,7 @@ export default function App() {
                 )}
                 <Icon
                   className={`relative z-10 h-4 w-4 shrink-0 ${
-                    active ? '' : locked ? 'text-[#8E929B]' : style.iconTint
+                    active ? '' : locked ? 'text-[#808080]' : style.iconTint
                   }`}
                   aria-hidden="true"
                 />
@@ -4067,7 +4069,7 @@ export default function App() {
                 {item.id === 'profile' && pendingIncomingFriendsCount > 0 && (
                   <span
                     data-testid="dock-friend-requests-badge"
-                    className="relative z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0057FF] px-1 font-mono text-[10px] font-bold text-white tabular-nums"
+                    className="relative z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C7FF2E] px-1 font-mono text-[10px] font-bold text-[#0F0F0F] tabular-nums"
                   >
                     {pendingIncomingFriendsCount}
                   </span>
@@ -4075,7 +4077,7 @@ export default function App() {
                 {locked && (
                   <Lock
                     className={`relative z-10 h-3 w-3 shrink-0 ${
-                      active ? 'opacity-80' : 'text-[#8E929B]'
+                      active ? 'opacity-80' : 'text-[#808080]'
                     }`}
                     aria-hidden="true"
                   />
@@ -4121,14 +4123,14 @@ export default function App() {
               >
                 <span
                   className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                    active ? `${style.activeBg} ${style.activeText}` : 'text-[#525866]'
+                    active ? `${style.activeBg} ${style.activeText}` : 'text-[#525252]'
                   }`}
                 >
                   <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                 </span>
                 <span
                   className={`text-[10px] leading-tight tracking-tight whitespace-nowrap ${
-                    active ? 'font-bold text-[#111214]' : 'font-medium text-[#6B7280]'
+                    active ? 'font-bold text-[#0F0F0F]' : 'font-medium text-[#808080]'
                   }`}
                 >
                   {tab.label}
@@ -4156,19 +4158,19 @@ export default function App() {
               >
                 <span
                   className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                    active ? 'bg-[#111214] text-[#38BDF8]' : 'text-[#525866]'
+                    active ? 'bg-[#0F0F0F] text-[#C7FF2E]' : 'text-[#525252]'
                   }`}
                 >
                   <Menu className="h-[18px] w-[18px]" aria-hidden="true" />
                   {pendingIncomingFriendsCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0057FF] px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C7FF2E] px-1 font-mono text-[9px] font-bold text-[#0F0F0F] tabular-nums">
                       {pendingIncomingFriendsCount}
                     </span>
                   )}
                 </span>
                 <span
                   className={`text-[10px] leading-tight tracking-tight whitespace-nowrap ${
-                    active ? 'font-bold text-[#111214]' : 'font-medium text-[#6B7280]'
+                    active ? 'font-bold text-[#0F0F0F]' : 'font-medium text-[#808080]'
                   }`}
                 >
                   Más
@@ -4501,8 +4503,8 @@ export default function App() {
           path="/app/*"
           element={
             sessionChecking && !authUser ? (
-              <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3 text-sm text-[#6B7280]">
-                <Loader2 className="h-6 w-6 animate-spin text-[#111214]" aria-hidden="true" />
+              <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3 text-sm text-[#808080]">
+                <Loader2 className="h-6 w-6 animate-spin text-[#0F0F0F]" aria-hidden="true" />
                 <span>Restaurando tu sesión...</span>
               </div>
             ) : !authUser ? (

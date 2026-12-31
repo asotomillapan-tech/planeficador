@@ -286,15 +286,15 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       aria-modal="true"
       aria-label="Búsqueda global rápida"
       data-testid="global-search-modal"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#111214]/45 backdrop-blur-[2px] px-3 sm:px-4 pt-10 sm:pt-20"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#0F0F0F]/45 backdrop-blur-[2px] px-3 sm:px-4 pt-10 sm:pt-20"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl overflow-hidden rounded-[26px] border border-[#E5E7EB] bg-white shadow-[0_24px_64px_rgba(17,18,20,0.22)]">
+      <div className="w-full max-w-2xl overflow-hidden rounded-[26px] border border-[#E5E5E5] bg-white shadow-[0_24px_64px_rgba(17,18,20,0.22)]">
         {/* Search Input */}
-        <div className="flex items-center gap-3 border-b border-[#ECEEF2] px-4 py-3.5">
-          <Search className="h-4.5 w-4.5 shrink-0 text-[#6B7280]" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-[#E5E5E5] px-4 py-3.5">
+          <Search className="h-4.5 w-4.5 shrink-0 text-[#808080]" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
@@ -317,7 +317,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             }}
             placeholder="Ir a una sección o buscar planificaciones, cursos, colegas u OA..."
             data-testid="global-search-input"
-            className="flex-1 bg-transparent text-sm text-[#111214] placeholder:text-[#9CA3AF] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[#0F0F0F] placeholder:text-[#808080] focus:outline-none"
           />
           {query && (
             <button
@@ -327,7 +327,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 inputRef.current?.focus();
               }}
               aria-label="Limpiar búsqueda"
-              className="rounded-lg px-2 py-1 text-[11px] font-medium text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214]"
+              className="rounded-lg px-2 py-1 text-[11px] font-medium text-[#808080] hover:bg-[#F4F4F4] hover:text-[#0F0F0F]"
             >
               Limpiar
             </button>
@@ -336,14 +336,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar búsqueda rápida"
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#111214]"
+            className="flex h-8 w-8 items-center justify-center rounded-xl text-[#808080] hover:bg-[#F4F4F4] hover:text-[#0F0F0F]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Category Filter Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-[#F1F2F5] bg-[#FAFBFD] px-4 py-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-[#F4F4F4] bg-[#FAFAFA] px-4 py-2">
           {FILTER_TABS.map((tab) => {
             const active = categoryFilter === tab.id;
             return (
@@ -353,8 +353,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 onClick={() => setCategoryFilter(tab.id)}
                 className={`min-h-[30px] shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#111214] text-white'
-                    : 'bg-white text-[#525866] border border-[#E5E7EB] hover:border-[#111214]/30 hover:text-[#111214]'
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'bg-white text-[#525252] border border-[#E5E5E5] hover:border-[#0F0F0F]/30 hover:text-[#0F0F0F]'
                 }`}
               >
                 {tab.label}
@@ -367,17 +367,17 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         <div className="max-h-[58vh] overflow-y-auto subtle-scrollbar px-3 py-3">
           {combinedItems.length === 0 ? (
             <div className="py-10 text-center">
-              <p className="text-sm font-semibold text-[#111214]">
+              <p className="text-sm font-semibold text-[#0F0F0F]">
                 Sin coincidencias para &ldquo;{query}&rdquo;
               </p>
-              <p className="mt-1 text-xs text-[#6B7280]">
+              <p className="mt-1 text-xs text-[#808080]">
                 Prueba con un código OA (ej. EF05 OA 01), un curso, un colega o cambia el filtro superior.
               </p>
               {categoryFilter !== 'all' && (
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('all')}
-                  className="mt-3 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-white"
+                  className="mt-3 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-semibold text-white"
                 >
                   Buscar en todas las categorías
                 </button>
@@ -390,8 +390,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 const Icon = meta.icon;
                 return (
                   <div key={category}>
-                    <div className="flex items-center gap-1.5 px-2.5 pb-1.5 text-[11px] font-semibold text-[#6B7280]">
-                      <Icon className="h-3.5 w-3.5 text-[#8E929B]" aria-hidden="true" />
+                    <div className="flex items-center gap-1.5 px-2.5 pb-1.5 text-[11px] font-semibold text-[#808080]">
+                      <Icon className="h-3.5 w-3.5 text-[#808080]" aria-hidden="true" />
                       <span>{meta.label}</span>
                     </div>
                     <div className="space-y-0.5">
@@ -407,8 +407,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                             onClick={() => handleChoose(item)}
                             className={`flex min-h-[46px] w-full items-center justify-between gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${
                               isActive
-                                ? 'bg-[#111214] text-white'
-                                : 'hover:bg-[#F6F7F9] text-[#111214]'
+                                ? 'bg-[#0F0F0F] text-white'
+                                : 'hover:bg-[#F4F4F4] text-[#0F0F0F]'
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -416,8 +416,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                                 <span
                                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${
                                     isActive
-                                      ? 'bg-white/15 text-[#38BDF8]'
-                                      : 'bg-[#F4F5F7] text-[#111214]'
+                                      ? 'bg-white/15 text-[#C7FF2E]'
+                                      : 'bg-[#F4F4F4] text-[#0F0F0F]'
                                   }`}
                                 >
                                   <ItemIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -427,7 +427,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                                 <p className="truncate text-xs font-semibold">{item.title}</p>
                                 <p
                                   className={`mt-0.5 truncate text-[11px] ${
-                                    isActive ? 'text-white/75' : 'text-[#6B7280]'
+                                    isActive ? 'text-white/75' : 'text-[#808080]'
                                   }`}
                                 >
                                   {item.subtitle}
@@ -438,7 +438,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               {item.meta && (
                                 <span
                                   className={`hidden sm:inline font-mono text-[10px] ${
-                                    isActive ? 'text-[#38BDF8]' : 'text-[#8E929B]'
+                                    isActive ? 'text-[#C7FF2E]' : 'text-[#808080]'
                                   }`}
                                 >
                                   {item.meta}
@@ -446,7 +446,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               )}
                               <ArrowRight
                                 className={`h-3.5 w-3.5 ${
-                                  isActive ? 'text-[#38BDF8]' : 'text-[#9CA3AF]'
+                                  isActive ? 'text-[#C7FF2E]' : 'text-[#808080]'
                                 }`}
                                 aria-hidden="true"
                               />
@@ -463,7 +463,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Footer keyboard hints */}
-        <div className="flex items-center justify-between border-t border-[#ECEEF2] bg-[#F9FAFB] px-4 py-2 text-[11px] text-[#6B7280]">
+        <div className="flex items-center justify-between border-t border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2 text-[11px] text-[#808080]">
           <span>↑↓ navegar · Enter abrir · Esc cerrar</span>
           <span className="font-mono tabular-nums">{combinedItems.length} resultados</span>
         </div>

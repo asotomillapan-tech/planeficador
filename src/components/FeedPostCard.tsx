@@ -99,7 +99,7 @@ function RichPostText({
             <Link
               key={`${idx}-${part.value}`}
               to={publicProfilePath(part.handle)}
-              className="font-semibold text-[#111214] underline decoration-[#D4DB3E] decoration-2 underline-offset-2 hover:text-[#3A4009]"
+              className="font-semibold text-[#0F0F0F] underline decoration-[#D4DB3E] decoration-2 underline-offset-2 hover:text-[#3A4009]"
             >
               {part.value}
             </Link>
@@ -111,12 +111,12 @@ function RichPostText({
               key={`${idx}-${part.value}`}
               type="button"
               onClick={() => onSelectTopic(part.topic)}
-              className="font-semibold text-[#1D4ED8] hover:underline"
+              className="font-semibold text-[#2E2E2E] hover:underline"
             >
               {part.value}
             </button>
           ) : (
-            <span key={`${idx}-${part.value}`} className="font-semibold text-[#1D4ED8]">
+            <span key={`${idx}-${part.value}`} className="font-semibold text-[#2E2E2E]">
               {part.value}
             </span>
           );
@@ -165,18 +165,18 @@ function EmbeddedPlanPreview({
   };
 
   return (
-    <div className="rounded-2xl border border-[#E6E8EE] bg-[#F8F9FB] overflow-hidden">
+    <div className="rounded-2xl border border-[#E5E5E5] bg-[#FAFAFA] overflow-hidden">
       {/* Subtle top metadata strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEEF2] bg-white/75 px-4 py-2.5 text-xs text-[#6B7280]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E5E5] bg-white/75 px-4 py-2.5 text-xs text-[#808080]">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-          <BookOpen className="h-3.5 w-3.5 text-[#111214] shrink-0" aria-hidden="true" />
-          <span className="font-semibold text-[#111214]">{contextLabel}</span>
+          <BookOpen className="h-3.5 w-3.5 text-[#0F0F0F] shrink-0" aria-hidden="true" />
+          <span className="font-semibold text-[#0F0F0F]">{contextLabel}</span>
           <span aria-hidden="true">·</span>
           <span>{plan.level}</span>
           {plan.oaCodes.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-[11px] text-[#374151]">
+              <span className="font-mono text-[11px] text-[#2E2E2E]">
                 {plan.oaCodes.slice(0, 2).join(', ')}
               </span>
             </>
@@ -188,7 +188,7 @@ function EmbeddedPlanPreview({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#111214] hover:underline whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F0F0F] hover:underline whitespace-nowrap shrink-0"
         >
           <span>{expanded ? 'Ocultar clase' : 'Ver clase completa'}</span>
           {expanded ? (
@@ -202,30 +202,30 @@ function EmbeddedPlanPreview({
       {/* Main Plan Summary */}
       <div className={compact ? 'p-3.5 space-y-2.5' : 'p-4 space-y-3'}>
         <div>
-          <h3 className="font-display text-base font-bold leading-snug text-[#111214]">
+          <h3 className="font-display text-base font-bold leading-snug text-[#0F0F0F]">
             {plan.title || 'Planificación sin título'}
           </h3>
           {plan.unidad && (
-            <p className="mt-0.5 text-xs text-[#6B7280]">Unidad: {plan.unidad}</p>
+            <p className="mt-0.5 text-xs text-[#808080]">Unidad: {plan.unidad}</p>
           )}
         </div>
 
         {plan.objetivoClase && (
-          <p className="text-xs sm:text-[13px] leading-[1.65] text-[#374151] whitespace-pre-line">
+          <p className="text-xs sm:text-[13px] leading-[1.65] text-[#2E2E2E] whitespace-pre-line">
             {plan.objetivoClase}
           </p>
         )}
 
         {/* Visual 3-phase timing proportion bar */}
         <div className="space-y-1.5 pt-0.5">
-          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
             <div
-              className="bg-[#111214]"
+              className="bg-[#0F0F0F]"
               style={{ width: `${inicioPct}%` }}
               title={`Inicio: ${blocks.inicio} min`}
             />
             <div
-              className="bg-[#16A34A]"
+              className="bg-[#3B5200]"
               style={{ width: `${desarrolloPct}%` }}
               title={`Desarrollo: ${blocks.desarrollo} min`}
             />
@@ -235,7 +235,7 @@ function EmbeddedPlanPreview({
               title={`Cierre: ${blocks.cierre} min`}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B7280] tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#808080] tabular-nums">
             <span>Inicio {blocks.inicio} min</span>
             <span>Desarrollo {blocks.desarrollo} min</span>
             <span>Cierre {blocks.cierre} min</span>
@@ -249,17 +249,17 @@ function EmbeddedPlanPreview({
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden border-t border-[#E6E8EE] pt-3 space-y-3 text-xs sm:text-[13px] text-[#374151]"
+              className="overflow-hidden border-t border-[#E5E5E5] pt-3 space-y-3 text-xs sm:text-[13px] text-[#2E2E2E]"
             >
               {plan.inicio && (
                 <div>
-                  <p className="font-semibold text-[#111214]">Inicio ({blocks.inicio} min)</p>
+                  <p className="font-semibold text-[#0F0F0F]">Inicio ({blocks.inicio} min)</p>
                   <p className="mt-1 whitespace-pre-line leading-[1.7]">{plan.inicio}</p>
                 </div>
               )}
               {plan.desarrollo && (
                 <div>
-                  <p className="font-semibold text-[#111214]">
+                  <p className="font-semibold text-[#0F0F0F]">
                     Desarrollo ({blocks.desarrollo} min)
                   </p>
                   <p className="mt-1 whitespace-pre-line leading-[1.7]">{plan.desarrollo}</p>
@@ -267,19 +267,19 @@ function EmbeddedPlanPreview({
               )}
               {plan.cierre && (
                 <div>
-                  <p className="font-semibold text-[#111214]">Cierre ({blocks.cierre} min)</p>
+                  <p className="font-semibold text-[#0F0F0F]">Cierre ({blocks.cierre} min)</p>
                   <p className="mt-1 whitespace-pre-line leading-[1.7]">{plan.cierre}</p>
                 </div>
               )}
               {plan.evaluacion && (
                 <div>
-                  <p className="font-semibold text-[#111214]">Evaluación</p>
+                  <p className="font-semibold text-[#0F0F0F]">Evaluación</p>
                   <p className="mt-1 whitespace-pre-line leading-[1.7]">{plan.evaluacion}</p>
                 </div>
               )}
               {plan.adaptacionesDUA && (
                 <div>
-                  <p className="font-semibold text-[#111214]">Inclusión / DUA</p>
+                  <p className="font-semibold text-[#0F0F0F]">Inclusión / DUA</p>
                   <p className="mt-1 whitespace-pre-line leading-[1.7]">{plan.adaptacionesDUA}</p>
                 </div>
               )}
@@ -288,11 +288,11 @@ function EmbeddedPlanPreview({
         </AnimatePresence>
 
         {/* Plan Quick Actions */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ECEEF2] pt-2.5">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E5E5] pt-2.5">
           <button
             type="button"
             onClick={() => exportPlanToPDF(plan)}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#111214] hover:bg-[#F3F4F6] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4] transition-colors whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>PDF</span>
@@ -304,8 +304,8 @@ function EmbeddedPlanPreview({
               onClick={handleCloneClick}
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 cloned
-                  ? 'bg-[#16A34A] text-white'
-                  : 'bg-[#111214] text-white hover:bg-[#26282E]'
+                  ? 'bg-[#3B5200] text-white'
+                  : 'bg-[#0F0F0F] text-white hover:bg-[#2E2E2E]'
               }`}
             >
               {cloned ? (
@@ -338,7 +338,7 @@ function QuotedPostBox({
 }) {
   const originProfileUrl = origin.authorHandle ? publicProfilePath(origin.authorHandle) : null;
   return (
-    <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-2.5">
+    <div className="rounded-2xl border border-[#E5E5E5] bg-white p-3.5 space-y-2.5">
       <div className="flex items-center gap-2 min-w-0">
         <UserAvatar
           name={origin.authorName}
@@ -351,27 +351,27 @@ function QuotedPostBox({
           {originProfileUrl ? (
             <Link
               to={originProfileUrl}
-              className="font-semibold text-[#111214] hover:underline truncate"
+              className="font-semibold text-[#0F0F0F] hover:underline truncate"
             >
               {origin.authorName}
             </Link>
           ) : (
-            <span className="font-semibold text-[#111214] truncate">{origin.authorName}</span>
+            <span className="font-semibold text-[#0F0F0F] truncate">{origin.authorName}</span>
           )}
           {origin.authorHandle && (
-            <span className="font-mono text-[11px] text-[#6B7280] truncate">
+            <span className="font-mono text-[11px] text-[#808080] truncate">
               {origin.authorHandle}
             </span>
           )}
-          <span className="text-[#9CA3AF]" aria-hidden="true">
+          <span className="text-[#808080]" aria-hidden="true">
             ·
           </span>
-          <span className="text-[#6B7280]">{origin.createdAt}</span>
+          <span className="text-[#808080]">{origin.createdAt}</span>
         </div>
       </div>
 
       {origin.commentary && (
-        <p className="text-xs sm:text-[13px] leading-[1.6] text-[#272A30] whitespace-pre-line">
+        <p className="text-xs sm:text-[13px] leading-[1.6] text-[#2E2E2E] whitespace-pre-line">
           <RichPostText text={origin.commentary} onSelectTopic={onSelectTopic} />
         </p>
       )}
@@ -541,11 +541,11 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   };
 
   return (
-    <article className="px-4 py-4 sm:px-5 sm:py-5 hover:bg-[#FAFBFD]/60 transition-colors">
+    <article className="px-4 py-4 sm:px-5 sm:py-5 hover:bg-[#FAFAFA]/60 transition-colors">
       {/* Twitter-style Repost Banner */}
       {isSimpleRepost && (
-        <div className="mb-2 ml-9 flex items-center gap-1.5 text-xs font-medium text-[#6B7280]">
-          <Repeat2 className="h-3.5 w-3.5 text-[#16A34A] shrink-0" aria-hidden="true" />
+        <div className="mb-2 ml-9 flex items-center gap-1.5 text-xs font-medium text-[#808080]">
+          <Repeat2 className="h-3.5 w-3.5 text-[#3B5200] shrink-0" aria-hidden="true" />
           {reposterProfileUrl ? (
             <Link to={reposterProfileUrl} className="hover:underline">
               {isMyPost ? 'Reposteaste esto' : `Reposteado por ${post.authorName}`}
@@ -593,29 +593,29 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                 {authorProfileUrl ? (
                   <Link
                     to={authorProfileUrl}
-                    className="font-display text-sm font-bold text-[#111214] hover:underline truncate max-w-[200px] sm:max-w-none"
+                    className="font-display text-sm font-bold text-[#0F0F0F] hover:underline truncate max-w-[200px] sm:max-w-none"
                   >
                     {displayAuthor.name}
                   </Link>
                 ) : (
-                  <span className="font-display text-sm font-bold text-[#111214] truncate">
+                  <span className="font-display text-sm font-bold text-[#0F0F0F] truncate">
                     {displayAuthor.name}
                   </span>
                 )}
                 {displayAuthor.handle && (
-                  <span className="font-mono text-xs text-[#6B7280] truncate">
+                  <span className="font-mono text-xs text-[#808080] truncate">
                     {displayAuthor.handle}
                   </span>
                 )}
-                <span className="text-xs text-[#9CA3AF]" aria-hidden="true">
+                <span className="text-xs text-[#808080]" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-xs text-[#6B7280] whitespace-nowrap">
+                <span className="text-xs text-[#808080] whitespace-nowrap">
                   {displayAuthor.createdAt}
                 </span>
               </div>
               {displayAuthor.institution && (
-                <p className="text-xs text-[#6B7280] truncate">{displayAuthor.institution}</p>
+                <p className="text-xs text-[#808080] truncate">{displayAuthor.institution}</p>
               )}
             </div>
 
@@ -627,8 +627,8 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                   onClick={() => void onToggleFollow(displayAuthor.id)}
                   className={`inline-flex min-h-[32px] items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                     isFollowingAuthor
-                      ? 'border border-[#E5E7EB] bg-white text-[#111214] hover:border-[#111214]'
-                      : 'bg-[#111214] text-white hover:bg-[#26282E]'
+                      ? 'border border-[#E5E5E5] bg-white text-[#0F0F0F] hover:border-[#0F0F0F]'
+                      : 'bg-[#0F0F0F] text-white hover:bg-[#2E2E2E]'
                   }`}
                 >
                   {isFollowingAuthor ? (
@@ -649,7 +649,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onStartCollabWithFriend(displayAuthor.id)}
-                  className="hidden sm:inline-flex min-h-[32px] items-center rounded-full border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-[#111214] hover:border-[#111214] transition-colors whitespace-nowrap"
+                  className="hidden sm:inline-flex min-h-[32px] items-center rounded-full border border-[#E5E5E5] bg-white px-2.5 py-1 text-xs font-semibold text-[#0F0F0F] hover:border-[#0F0F0F] transition-colors whitespace-nowrap"
                 >
                   Colaborar
                 </button>
@@ -661,7 +661,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                   onClick={() => setConfirmDelete(true)}
                   aria-label="Eliminar publicación"
                   title="Eliminar publicación"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#8E929B] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#808080] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -682,7 +682,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                     type="button"
                     disabled={deleting}
                     onClick={() => setConfirmDelete(false)}
-                    className="rounded-full bg-white px-2 py-0.5 font-semibold text-[#525866] hover:text-[#111214]"
+                    className="rounded-full bg-white px-2 py-0.5 font-semibold text-[#525252] hover:text-[#0F0F0F]"
                   >
                     No
                   </button>
@@ -693,7 +693,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
 
           {/* Commentary Text with clickable #topics and @mentions */}
           {displayCommentary && (
-            <p className="text-[14px] sm:text-[15px] leading-[1.6] text-[#111214] whitespace-pre-line break-words">
+            <p className="text-[14px] sm:text-[15px] leading-[1.6] text-[#0F0F0F] whitespace-pre-line break-words">
               <RichPostText text={displayCommentary} onSelectTopic={onSelectTopic} />
             </p>
           )}
@@ -707,12 +707,12 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                     key={topic}
                     type="button"
                     onClick={() => onSelectTopic(topic)}
-                    className="font-medium text-[#1D4ED8] hover:underline"
+                    className="font-medium text-[#2E2E2E] hover:underline"
                   >
                     #{topic}
                   </button>
                 ) : (
-                  <span key={topic} className="font-medium text-[#1D4ED8]">
+                  <span key={topic} className="font-medium text-[#2E2E2E]">
                     #{topic}
                   </span>
                 )
@@ -742,14 +742,14 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           {quoteOpen && (
             <form
               onSubmit={(e) => void handleQuoteSubmit(e)}
-              className="rounded-2xl border border-[#D1D5DB] bg-[#F8F9FB] p-3 space-y-2.5"
+              className="rounded-2xl border border-[#D4D4D4] bg-[#FAFAFA] p-3 space-y-2.5"
             >
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#111214]">Citar esta publicación</span>
+                <span className="font-semibold text-[#0F0F0F]">Citar esta publicación</span>
                 <button
                   type="button"
                   onClick={() => setQuoteOpen(false)}
-                  className="text-[#6B7280] hover:text-[#111214]"
+                  className="text-[#808080] hover:text-[#0F0F0F]"
                   aria-label="Cerrar cita"
                 >
                   <X className="h-4 w-4" />
@@ -761,16 +761,16 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                 value={quoteText}
                 onChange={(e) => setQuoteText(e.target.value)}
                 placeholder="Agrega tu comentario o adaptación en cancha... (puedes usar #temas)"
-                className="w-full resize-none rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs sm:text-sm text-[#111214] focus:border-[#111214] focus:outline-none"
+                className="w-full resize-none rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-xs sm:text-sm text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
               />
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[#6B7280] tabular-nums">
+                <span className="text-[11px] text-[#808080] tabular-nums">
                   {quoteText.length}/600
                 </span>
                 <button
                   type="submit"
                   disabled={reposting || !quoteText.trim()}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#111214] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#26282E] disabled:opacity-40"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:opacity-40"
                 >
                   {reposting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>Publicar cita</span>
@@ -788,8 +788,8 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                 onClick={() => setCommentsOpen((prev) => !prev)}
                 className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                   commentsOpen
-                    ? 'bg-[#EEF2FF] text-[#1D4ED8]'
-                    : 'text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111214]'
+                    ? 'bg-[#F2FFCC] text-[#2E2E2E]'
+                    : 'text-[#808080] hover:bg-[#F4F4F4] hover:text-[#0F0F0F]'
                 }`}
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -805,8 +805,8 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                     onClick={() => setRepostMenuOpen((prev) => !prev)}
                     className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                       post.repostedByMe
-                        ? 'bg-[#ECFDF5] text-[#15803D]'
-                        : 'text-[#6B7280] hover:bg-[#ECFDF5] hover:text-[#15803D]'
+                        ? 'bg-[#F2FFCC] text-[#3B5200]'
+                        : 'text-[#808080] hover:bg-[#F2FFCC] hover:text-[#3B5200]'
                     }`}
                   >
                     {reposting ? (
@@ -818,13 +818,13 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                   </button>
 
                   {repostMenuOpen && (
-                    <div className="absolute left-0 top-full z-20 mt-1 w-48 rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-lg">
+                    <div className="absolute left-0 top-full z-20 mt-1 w-48 rounded-2xl border border-[#E5E5E5] bg-white p-1.5 shadow-lg">
                       <button
                         type="button"
                         onClick={() => void handleSimpleRepost()}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <Repeat2 className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                        <Repeat2 className="h-3.5 w-3.5 text-[#3B5200]" aria-hidden="true" />
                         <span>{post.repostedByMe ? 'Quitar repost' : 'Repostear'}</span>
                       </button>
                       <button
@@ -833,9 +833,9 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                           setRepostMenuOpen(false);
                           setQuoteOpen((prev) => !prev);
                         }}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111214] hover:bg-[#F4F5F7]"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#0F0F0F] hover:bg-[#F4F4F4]"
                       >
-                        <Quote className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
+                        <Quote className="h-3.5 w-3.5 text-[#525252]" aria-hidden="true" />
                         <span>Citar publicación</span>
                       </button>
                     </div>
@@ -851,7 +851,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                   className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                     post.likedByMe
                       ? 'bg-[#FCEEEC] text-[#DC2626]'
-                      : 'text-[#6B7280] hover:bg-[#FCEEEC] hover:text-[#DC2626]'
+                      : 'text-[#808080] hover:bg-[#FCEEEC] hover:text-[#DC2626]'
                   }`}
                 >
                   <Heart
@@ -866,7 +866,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
 
           {/* Read-only stats line for anonymous public profile visitors */}
           {readOnly && (
-            <div className="flex items-center gap-4 pt-1 text-xs text-[#6B7280] tabular-nums">
+            <div className="flex items-center gap-4 pt-1 text-xs text-[#808080] tabular-nums">
               <span className="inline-flex items-center gap-1">
                 <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 {post.comments.length}
@@ -884,9 +884,9 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
 
           {/* Inline Comments Thread */}
           {!readOnly && commentsOpen && (
-            <div className="space-y-3 border-t border-[#F1F2F5] pt-3">
+            <div className="space-y-3 border-t border-[#F4F4F4] pt-3">
               {post.comments.length === 0 ? (
-                <p className="text-xs text-[#8E929B]">
+                <p className="text-xs text-[#808080]">
                   Aún no hay respuestas. Inicia la conversación con tus colegas.
                 </p>
               ) : (
@@ -900,12 +900,12 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                         avatarUrl={cmt.authorAvatarUrl}
                         size="xs"
                       />
-                      <div className="flex-1 rounded-2xl bg-[#F6F7F9] px-3.5 py-2 text-xs">
+                      <div className="flex-1 rounded-2xl bg-[#F4F4F4] px-3.5 py-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#111214]">{cmt.authorName}</span>
-                          <span className="text-[11px] text-[#8E929B]">{cmt.createdAt}</span>
+                          <span className="font-semibold text-[#0F0F0F]">{cmt.authorName}</span>
+                          <span className="text-[11px] text-[#808080]">{cmt.createdAt}</span>
                         </div>
-                        <p className="mt-0.5 text-[#374151] whitespace-pre-wrap leading-relaxed">
+                        <p className="mt-0.5 text-[#2E2E2E] whitespace-pre-wrap leading-relaxed">
                           <RichPostText text={cmt.text} onSelectTopic={onSelectTopic} />
                         </p>
                       </div>
@@ -962,12 +962,12 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                       }
                     }}
                     placeholder="Responde... usa @usuario o #tema"
-                    className="flex-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F9] px-4 py-2 text-xs text-[#111214] focus:border-[#111214] focus:bg-white focus:outline-none"
+                    className="flex-1 rounded-full border border-[#E5E5E5] bg-[#F4F4F4] px-4 py-2 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!commentDraft.trim()}
-                    className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#26282E] disabled:opacity-40 whitespace-nowrap"
+                    className="rounded-full bg-[#0F0F0F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2E] disabled:opacity-40 whitespace-nowrap"
                   >
                     Responder
                   </button>

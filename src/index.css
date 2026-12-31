@@ -4,17 +4,19 @@
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-brand: #0057FF;
-  --color-brand-hover: #0046D1;
-  --color-brand-soft: #E8F0FF;
-  --color-brand-cyan: #06B6D4;
-  --color-brand-bio: #10B981;
+  --color-brand: #C7FF2E;
+  --color-brand-hover: #B8F01D;
+  --color-brand-soft: #F2FFCC;
+  --color-brand-ink: #3B5200;
+  --color-obsidian: #0F0F0F;
+  --color-charcoal: #2E2E2E;
+  --color-midgray: #808080;
 }
 
 @layer base {
   html, body {
     font-family: var(--font-sans);
-    color: #0B0F17;
+    color: #0F0F0F;
     background-color: #ffffff;
     scroll-behavior: smooth;
     overflow-x: clip;
@@ -38,7 +40,7 @@
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #0057FF;
+    outline: 2px solid #0F0F0F;
     outline-offset: 2px;
   }
 
@@ -66,7 +68,7 @@
 
 .subtle-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: #d7dbe2 transparent;
+  scrollbar-color: #cccccc transparent;
 }
 
 .subtle-scrollbar::-webkit-scrollbar {
@@ -79,17 +81,17 @@
 }
 
 .subtle-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #d7dbe2;
+  background-color: #cccccc;
   border-radius: 9999px;
 }
 
 .bg-hatch-subtle {
   background-image: repeating-linear-gradient(
     -45deg,
-    #f5f6f8,
-    #f5f6f8 7px,
-    #ebedf2 7px,
-    #ebedf2 14px
+    #f7f7f7,
+    #f7f7f7 7px,
+    #ededed 7px,
+    #ededed 14px
   );
 }
 
