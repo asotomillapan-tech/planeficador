@@ -167,7 +167,7 @@ function drawPageFooters(doc: jsPDF, subtitle: string, branding?: InstitutionalB
   const hasCustomInstitution = Boolean(branding?.institutionName?.trim());
   const brandLabel = hasCustomInstitution
     ? `${branding!.institutionName!.trim()} · PlanEFIcador`
-    : 'Planificado en PlanEFIcador Beta · planeficador.cl';
+    : 'Planificado en PlanEFIcador Beta · planeficador.planeficador.workers.dev';
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     const pageW = doc.internal.pageSize.getWidth();

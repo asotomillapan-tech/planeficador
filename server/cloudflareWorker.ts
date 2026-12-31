@@ -24,6 +24,7 @@ export interface CloudflareWorkerEnv extends ApiEnv {
   MERCADOPAGO_WEBHOOK_SECRET?: string;
   PAYMENT_BANK_INFO?: string;
   RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
 }
@@ -106,6 +107,7 @@ export default {
           MERCADOPAGO_WEBHOOK_SECRET: env.MERCADOPAGO_WEBHOOK_SECRET,
           PAYMENT_BANK_INFO: env.PAYMENT_BANK_INFO,
           RESEND_API_KEY: env.RESEND_API_KEY,
+          BREVO_API_KEY: env.BREVO_API_KEY,
           EMAIL_FROM: env.EMAIL_FROM,
           GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
         },
@@ -144,6 +146,7 @@ export default {
         await ensureDatabaseReady(db, env);
         await runDailySubscriptionMaintenance(db, {
           RESEND_API_KEY: env.RESEND_API_KEY,
+          BREVO_API_KEY: env.BREVO_API_KEY,
           EMAIL_FROM: env.EMAIL_FROM,
           APP_URL: env.APP_URL,
           MERCADOPAGO_ACCESS_TOKEN: env.MERCADOPAGO_ACCESS_TOKEN,
