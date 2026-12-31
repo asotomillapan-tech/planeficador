@@ -783,6 +783,7 @@ export interface FriendConnection {
   followersCount?: number;
   isFollowing?: boolean;
   followsMe?: boolean;
+  suggestionReason?: string;
   updatedAt?: string;
 }
 

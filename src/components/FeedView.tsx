@@ -1,14 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowUp,
   BellPlus,
   BookOpen,
   Check,
   FilePlus2,
+  Flame,
   Hash,
   Loader2,
+  RefreshCw,
   Search,
   Send,
+  Sparkles,
   TrendingUp,
   UserCheck,
   UserPlus,
@@ -21,13 +25,14 @@ import {
   LessonPlan,
   TeacherProfile,
 } from '../types';
-import { searchUsersByName } from '../services/socialClient';
+import { fetchCommunityFeedLive, searchUsersByName } from '../services/socialClient';
 import {
   FeedFilterMode,
   SUGGESTED_FEED_TOPICS,
   extractTrendingTopics,
   filterFeedPosts,
   groupFriendsByStatus,
+  rankFeedPosts,
 } from '../utils/socialLogic';
 import { publicProfilePath } from '../utils/routingAndOnboarding';
 import { MentionCandidate } from '../utils/mentionsLogic';
@@ -59,19 +64,39 @@ interface FeedViewProps {
   onOpenProfile: () => void;
   onCreateFirstPlan: () => void;
   onStartCollabWithFriend: (friendId: string) => void;
+  onApplyLiveFeedPosts?: (posts: FeedPost[]) => void;
 }
 
-const PRIMARY_TABS: Array<{ id: FeedFilterMode; label: string }> = [
+const PRIMARY_TABS: Array<{ id: FeedFilterMode; label: string; isHot?: boolean }> = [
   { id: 'all', label: 'Para ti' },
+  { id: 'trending', label: 'Tendencias', isHot: true },
   { id: 'following', label: 'Siguiendo' },
-  { id: 'plans', label: 'Planificaciones' },
   { id: 'friends', label: 'Amigos' },
+  { id: 'plans', label: 'Planificaciones' },
 ];
 
 const CONTEXT_SUBFILTERS: Array<{ id: FeedFilterMode; label: string }> = [
   { id: 'escolar', label: 'Escolar' },
   { id: 'parvularia', label: 'Parvularia' },
   { id: 'academia', label: 'Academia' },
+];
+
+const COMPOSER_STARTERS: Array<{ label: string; text: string; topic: string }> = [
+  {
+    label: 'Bitácora de cancha',
+    text: 'Hoy en clase probé esta dinámica y funcionó increíble: ',
+    topic: 'JuegosMotores',
+  },
+  {
+    label: 'Consulta a colegas',
+    text: 'Colegas, ¿qué variante recomiendan para trabajar ',
+    topic: 'Evaluación',
+  },
+  {
+    label: 'Adaptación DUA',
+    text: 'Comparto una adaptación inclusiva que aplicamos hoy en patio: ',
+    topic: 'DUA',
+  },
 ];
 
 export const FeedView: React.FC<FeedViewProps> = ({
@@ -95,6 +120,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onOpenProfile,
   onCreateFirstPlan,
   onStartCollabWithFriend,
+  onApplyLiveFeedPosts,
 }) => {
   const [filter, setFilter] = useState<FeedFilterMode>('all');
   const [activeTopic, setActiveTopic] = useState('');
@@ -114,6 +140,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [rawPeopleResults, setRawPeopleResults] = useState<FriendConnection[]>([]);
   const [loadingPeople, setLoadingPeople] = useState(false);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+
+  // Silent live feed refresh without page reload
+  const [pendingLivePosts, setPendingLivePosts] = useState<FeedPost[] | null>(null);
+  const [pendingNewCount, setPendingNewCount] = useState(0);
+  const [refreshingFeed, setRefreshingFeed] = useState(false);
+  const latestPostsRef = useRef<FeedPost[]>(posts);
+  latestPostsRef.current = posts;
 
   const attachedPlan = useMemo(
     () => plans.find((p) => p.id === attachedPlanId) ?? null,
@@ -221,19 +254,104 @@ export const FeedView: React.FC<FeedViewProps> = ({
     return pool.filter((t) => t.topic.toLowerCase().includes(q)).slice(0, 8);
   }, [searchQuery, trendingTopics]);
 
-  const filteredPosts = useMemo(
-    () =>
-      filterFeedPosts(
-        posts,
-        filter,
-        searchQuery,
-        connectedFriends.map((f) => f.id),
-        profile.id,
-        followingIds,
-        activeTopic
-      ),
-    [posts, filter, searchQuery, connectedFriends, profile.id, followingIds, activeTopic]
+  const checkLiveFeed = useCallback(
+    async (applyImmediately = false) => {
+      if (!onApplyLiveFeedPosts) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (applyImmediately) setRefreshingFeed(true);
+      try {
+        const current = latestPostsRef.current;
+        const headId = applyImmediately ? null : current[0]?.id ?? null;
+        const res = await fetchCommunityFeedLive(headId);
+        if (res.unchanged || !Array.isArray(res.posts)) return;
+
+        if (applyImmediately || current.length === 0) {
+          onApplyLiveFeedPosts(res.posts);
+          setPendingLivePosts(null);
+          setPendingNewCount(0);
+          return;
+        }
+
+        const existingIds = new Set(current.map((p) => p.id));
+        const unseenNew = res.posts.filter(
+          (p) => !existingIds.has(p.id) && p.authorId !== profile.id
+        );
+        if (unseenNew.length > 0) {
+          setPendingLivePosts(res.posts);
+          setPendingNewCount(unseenNew.length);
+        } else {
+          // Silently update engagement counts / comments without jumping scroll
+          onApplyLiveFeedPosts(res.posts);
+        }
+      } catch {
+        // Silent background feed check
+      } finally {
+        if (applyImmediately) setRefreshingFeed(false);
+      }
+    },
+    [onApplyLiveFeedPosts, profile.id]
   );
+
+  useEffect(() => {
+    if (!onApplyLiveFeedPosts) return;
+    let active = true;
+    const intervalId = window.setInterval(() => {
+      if (!active) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void checkLiveFeed(false);
+    }, 30_000);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkLiveFeed(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [onApplyLiveFeedPosts, checkLiveFeed]);
+
+  const handleRevealPendingPosts = () => {
+    if (pendingLivePosts && onApplyLiveFeedPosts) {
+      onApplyLiveFeedPosts(pendingLivePosts);
+    }
+    setPendingLivePosts(null);
+    setPendingNewCount(0);
+  };
+
+  const filteredPosts = useMemo(() => {
+    const connectedIds = connectedFriends.map((f) => f.id);
+    const filtered = filterFeedPosts(
+      posts,
+      filter,
+      searchQuery,
+      connectedIds,
+      profile.id,
+      followingIds,
+      activeTopic
+    );
+    return rankFeedPosts(filtered, filter, {
+      connectedFriendIds: connectedIds,
+      followingIds,
+      myProfileId: profile.id,
+      mySpecialty: profile.specialty,
+      myInstitution: profile.institution,
+    });
+  }, [
+    posts,
+    filter,
+    searchQuery,
+    connectedFriends,
+    profile.id,
+    profile.specialty,
+    profile.institution,
+    followingIds,
+    activeTopic,
+  ]);
 
   const myPostsCount = useMemo(
     () => posts.filter((p) => p.authorId === profile.id).length,
@@ -339,12 +457,18 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       key={tab.id}
                       type="button"
                       onClick={() => setFilter(tab.id)}
-                      className={`relative px-3.5 py-3 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`relative inline-flex items-center gap-1.5 px-3.5 py-3 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         isActive
                           ? 'text-[#0F0F0F]'
                           : 'text-[#808080] hover:text-[#0F0F0F]'
                       }`}
                     >
+                      {tab.isHot && (
+                        <Flame
+                          className={`h-3.5 w-3.5 ${isActive ? 'text-[#3B5200]' : 'text-[#808080]'}`}
+                          aria-hidden="true"
+                        />
+                      )}
                       <span>{tab.label}</span>
                       {isActive && (
                         <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0F0F0F]" />
@@ -354,13 +478,72 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 })}
               </div>
 
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onApplyLiveFeedPosts && (
+                  <button
+                    type="button"
+                    onClick={() => void checkLiveFeed(true)}
+                    disabled={refreshingFeed}
+                    title="Actualizar publicaciones en vivo"
+                    aria-label="Actualizar publicaciones"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#808080] hover:bg-[#F4F4F4] hover:text-[#0F0F0F] disabled:opacity-50 transition-colors"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${refreshingFeed ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#525252] hover:text-[#0F0F0F] whitespace-nowrap shrink-0 py-2"
+                >
+                  <span>Mis posts ({myPostsCount})</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Horizontal Topics & Trending Bar (accessible on Mobile & Desktop) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2.5 border-t border-[#F4F4F4]">
               <button
                 type="button"
-                onClick={onOpenProfile}
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#525252] hover:text-[#0F0F0F] whitespace-nowrap shrink-0 py-2"
+                onClick={() => setActiveTopic('')}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  !activeTopic
+                    ? 'bg-[#0F0F0F] text-white'
+                    : 'bg-[#F4F4F4] text-[#525252] hover:text-[#0F0F0F]'
+                }`}
               >
-                <span>Mis posts ({myPostsCount})</span>
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                <span>Todos</span>
               </button>
+              {trendingTopics.slice(0, 8).map((item) => {
+                const isSelected = activeTopic.toLowerCase() === item.topic.toLowerCase();
+                return (
+                  <button
+                    key={item.topic}
+                    type="button"
+                    onClick={() => handleSelectTopic(item.topic)}
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                        : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
+                    }`}
+                  >
+                    <span>#{item.topic}</span>
+                    {item.count > 0 && (
+                      <span
+                        className={`font-mono text-[10px] tabular-nums ${
+                          isSelected ? 'text-[#2E2E2E]' : 'text-[#808080]'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Secondary Context Filter when browsing Planificaciones */}
@@ -425,6 +608,27 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   placeholder="¿Qué funcionó hoy en cancha o sala? Comparte un tip, pregunta o clase usando #temas..."
                   className="w-full resize-none bg-transparent text-sm sm:text-[15px] leading-relaxed text-[#0F0F0F] placeholder:text-[#808080] focus:outline-none"
                 />
+
+                {/* 1-Click Quick Social Starters */}
+                {!composerText.trim() && !attachedPlan && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {COMPOSER_STARTERS.map((starter) => (
+                      <button
+                        key={starter.label}
+                        type="button"
+                        onClick={() => {
+                          setComposerText(starter.text);
+                          setSelectedTopics((prev) =>
+                            prev.includes(starter.topic) ? prev : [...prev.slice(0, 4), starter.topic]
+                          );
+                        }}
+                        className="rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#525252] hover:border-[#0F0F0F] hover:text-[#0F0F0F] transition-colors"
+                      >
+                        + {starter.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {/* Attached Plan Preview Chip */}
                 {attachedPlan && (
@@ -709,6 +913,37 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
           )}
 
+          {/* Live New Posts Banner (X/Twitter-style without page reload) */}
+          {pendingNewCount > 0 && (
+            <div className="border-b border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2.5 flex justify-center">
+              <button
+                type="button"
+                data-testid="feed-reveal-new-posts"
+                onClick={handleRevealPendingPosts}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#C7FF2E] px-4 py-1.5 text-xs font-bold text-[#0F0F0F] shadow-sm hover:brightness-95 transition-all"
+              >
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  Ver {pendingNewCount}{' '}
+                  {pendingNewCount === 1 ? 'nueva publicación' : 'nuevas publicaciones'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Tendencias Context Strip */}
+          {filter === 'trending' && !isSearching && (
+            <div className="border-b border-[#E5E5E5] bg-[#F2FFCC]/60 px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[#0F0F0F] font-semibold">
+                <Flame className="h-3.5 w-3.5 text-[#3B5200] shrink-0" aria-hidden="true" />
+                <span>Tendencias en la comunidad de Educación Física</span>
+              </div>
+              <span className="text-[11px] text-[#3B5200] hidden sm:inline">
+                Ordenado por actividad e interacción
+              </span>
+            </div>
+          )}
+
           {/* Feed Posts Stream */}
           {searchScope === 'profiles' && isSearching ? (
             <div className="p-8 text-center text-xs text-[#808080]">
@@ -981,6 +1216,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           <p className="text-[11px] text-[#808080] truncate">
                             {person.handle} · {person.followersCount ?? 0} seg.
                           </p>
+                          {person.suggestionReason && !isSearching && (
+                            <span className="mt-0.5 inline-block rounded-full bg-[#F4F4F4] px-2 py-0.5 text-[10px] font-semibold text-[#525252]">
+                              {person.suggestionReason}
+                            </span>
+                          )}
                         </div>
                       </Link>
                     </div>

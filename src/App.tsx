@@ -176,6 +176,7 @@ import {
   deleteEventFromCloud,
   fetchAnnualUnitsFromCloud,
   fetchCollabRoomByIdFromCloud,
+  fetchCollabRoomLiveFromCloud,
   fetchCollabRoomsFromCloud,
   fetchCollabSectionCommentsFromCloud,
   fetchCollabVersionsFromCloud,
@@ -189,6 +190,7 @@ import {
   saveCourseToCloud,
   saveEventToCloud,
   sendCollabMessageToCloud,
+  sendCollabRoomPresenceToCloud,
   togglePinCollabMessageInCloud,
   toggleReactCollabMessageInCloud,
   toggleResolveCollabSectionCommentInCloud,
@@ -457,6 +459,11 @@ export default function App() {
     roomId: '',
     field: null,
   });
+  const roomLiveCursorRef = useRef<Record<string, string>>({});
+  const activePresenceRoomRef = useRef<string | null>(null);
+  const presenceHeartbeatTimerRef = useRef<number | null>(null);
+  const realtimeStatusRef = useRef<RealtimeConnectionState>(realtimeStatus);
+  realtimeStatusRef.current = realtimeStatus;
   const latestStateRef = useRef<AppState>(state);
   latestStateRef.current = state;
 
@@ -977,23 +984,83 @@ export default function App() {
     }
   }, []);
 
-  const handleJoinPresenceRoom = useCallback((roomId: string | null) => {
-    if (roomId) {
-      realtimeConnRef.current?.joinRoom(roomId);
-    } else {
-      locallyFocusedFieldRef.current = { roomId: '', field: null };
-      realtimeConnRef.current?.leaveRoom();
-    }
-  }, []);
+  const pushHttpPresence = useCallback(
+    (roomId: string, opts: { isTyping?: boolean; activeField?: string | null; leaving?: boolean }) => {
+      if (!authUser || !isOnline || roomId.startsWith('room-')) return;
+      if (realtimeStatusRef.current === 'connected' && !opts.leaving) return;
+      void sendCollabRoomPresenceToCloud(roomId, opts)
+        .then((presence) => {
+          if (!opts.leaving) {
+            setRoomPresenceByRoom((prev) => ({ ...prev, [roomId]: presence }));
+          }
+        })
+        .catch(() => {
+          // Silent presence fallback
+        });
+    },
+    [authUser, isOnline]
+  );
 
-  const handleCollabFocusField = useCallback((roomId: string, field: string | null) => {
-    locallyFocusedFieldRef.current = { roomId, field };
-    realtimeConnRef.current?.sendFocusField(roomId, field);
-  }, []);
+  const handleJoinPresenceRoom = useCallback(
+    (roomId: string | null) => {
+      const previousRoomId = activePresenceRoomRef.current;
+      if (presenceHeartbeatTimerRef.current !== null) {
+        window.clearInterval(presenceHeartbeatTimerRef.current);
+        presenceHeartbeatTimerRef.current = null;
+      }
+      if (previousRoomId && previousRoomId !== roomId) {
+        pushHttpPresence(previousRoomId, { leaving: true });
+      }
+      activePresenceRoomRef.current = roomId;
 
-  const handleCollabTypingChange = useCallback((roomId: string, isTyping: boolean) => {
-    realtimeConnRef.current?.sendTyping(roomId, isTyping);
-  }, []);
+      if (roomId) {
+        realtimeConnRef.current?.joinRoom(roomId);
+        pushHttpPresence(roomId, {
+          activeField: locallyFocusedFieldRef.current.roomId === roomId
+            ? locallyFocusedFieldRef.current.field
+            : null,
+          isTyping: false,
+        });
+        presenceHeartbeatTimerRef.current = window.setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+          if (realtimeStatusRef.current === 'connected') return;
+          const activeId = activePresenceRoomRef.current;
+          if (!activeId) return;
+          pushHttpPresence(activeId, {
+            activeField: locallyFocusedFieldRef.current.roomId === activeId
+              ? locallyFocusedFieldRef.current.field
+              : null,
+          });
+        }, 14_000);
+      } else {
+        locallyFocusedFieldRef.current = { roomId: '', field: null };
+        realtimeConnRef.current?.leaveRoom();
+      }
+    },
+    [pushHttpPresence]
+  );
+
+  const handleCollabFocusField = useCallback(
+    (roomId: string, field: string | null) => {
+      locallyFocusedFieldRef.current = { roomId, field };
+      realtimeConnRef.current?.sendFocusField(roomId, field);
+      pushHttpPresence(roomId, { activeField: field });
+    },
+    [pushHttpPresence]
+  );
+
+  const handleCollabTypingChange = useCallback(
+    (roomId: string, isTyping: boolean) => {
+      realtimeConnRef.current?.sendTyping(roomId, isTyping);
+      pushHttpPresence(roomId, {
+        isTyping,
+        activeField: locallyFocusedFieldRef.current.roomId === roomId
+          ? locallyFocusedFieldRef.current.field
+          : null,
+      });
+    },
+    [pushHttpPresence]
+  );
 
   // Global Ctrl+K / Cmd+K quick search shortcut
   useEffect(() => {
@@ -1500,12 +1567,19 @@ export default function App() {
   const handleLogout = useCallback(async () => {
     setShowProfileMenu(false);
     setShowAlertsMenu(false);
+    if (presenceHeartbeatTimerRef.current !== null) {
+      window.clearInterval(presenceHeartbeatTimerRef.current);
+      presenceHeartbeatTimerRef.current = null;
+    }
+    activePresenceRoomRef.current = null;
+    roomLiveCursorRef.current = {};
     setNotifications(EMPTY_NOTIFICATIONS_SNAPSHOT);
     await logoutSession();
     clearLocalWorkspaceState();
     saveOfflineQueue([]);
     setOfflineQueue([]);
     setCollections([]);
+    setRoomPresenceByRoom({});
     setRoomVersionsByRoom({});
     setRoomCommentsByRoom({});
     const clean = createInitialSeedState();
@@ -2918,6 +2992,7 @@ export default function App() {
     if (authUser && isOnline && !roomId.startsWith('room-')) {
       void sendCollabMessageToCloud(roomId, text, sectionTag, replyTo?.id)
         .then((savedMessage) => {
+          delete roomLiveCursorRef.current[roomId];
           setState((prev) => ({
             ...prev,
             collabRooms: prev.collabRooms.map((room) =>
@@ -2953,6 +3028,7 @@ export default function App() {
     if (authUser && isOnline && !roomId.startsWith('room-') && !messageId.startsWith('tmp-')) {
       void togglePinCollabMessageInCloud(roomId, messageId)
         .then(({ isPinned }) => {
+          delete roomLiveCursorRef.current[roomId];
           setState((prev) => ({
             ...prev,
             collabRooms: prev.collabRooms.map((room) =>
@@ -2995,6 +3071,7 @@ export default function App() {
     if (authUser && isOnline && !roomId.startsWith('room-') && !messageId.startsWith('tmp-')) {
       void toggleReactCollabMessageInCloud(roomId, messageId, emoji)
         .then(({ reactions }) => {
+          delete roomLiveCursorRef.current[roomId];
           setState((prev) => ({
             ...prev,
             collabRooms: prev.collabRooms.map((room) =>
@@ -3023,7 +3100,11 @@ export default function App() {
       ),
     }));
     if (authUser && isOnline && !roomId.startsWith('room-') && !messageId.startsWith('tmp-')) {
-      void deleteCollabMessageFromCloud(roomId, messageId).catch(() => {});
+      void deleteCollabMessageFromCloud(roomId, messageId)
+        .then(() => {
+          delete roomLiveCursorRef.current[roomId];
+        })
+        .catch(() => {});
     }
   };
 
@@ -3031,21 +3112,54 @@ export default function App() {
     async (roomId: string, options?: { skipPlanOverwrite?: boolean }) => {
       if (!authUser || !isOnline || roomId.startsWith('room-')) return;
       try {
-        const remoteRoom = await fetchCollabRoomByIdFromCloud(roomId);
+        const since = roomLiveCursorRef.current[roomId];
+        const live = await fetchCollabRoomLiveFromCloud(roomId, {
+          since,
+          includePlan: !options?.skipPlanOverwrite,
+        });
+
+        if (Array.isArray(live.presence)) {
+          setRoomPresenceByRoom((prev) => ({ ...prev, [roomId]: live.presence }));
+        }
+
+        if (live.updatedAt) {
+          roomLiveCursorRef.current[roomId] = live.updatedAt;
+        }
+
+        if (live.unchanged) return;
+
         setState((prev) => ({
           ...prev,
-          collabRooms: prev.collabRooms.map((room) =>
-            room.id === roomId
-              ? {
-                  ...remoteRoom,
-                  plan: options?.skipPlanOverwrite ? room.plan : remoteRoom.plan,
-                  messages: mergeCollabMessagesIdempotent(room.messages, remoteRoom.messages),
-                }
-              : room
-          ),
+          collabRooms: prev.collabRooms.map((room) => {
+            if (room.id !== roomId) return room;
+            // Authoritatively adopt remote messages (captures additions, reactions, pins, and deletions)
+            // while keeping any in-flight optimistic tmp-* messages until their POST resolves.
+            let nextMessages = room.messages;
+            if (Array.isArray(live.messages)) {
+              const pendingLocal = room.messages.filter(
+                (m) =>
+                  m.id.startsWith('tmp-') &&
+                  !live.messages!.some(
+                    (r) => r.senderId === m.senderId && r.text === m.text
+                  )
+              );
+              nextMessages = [...live.messages, ...pendingLocal];
+            }
+            return {
+              ...room,
+              title: live.title || room.title,
+              collaboratorIds: Array.isArray(live.collaboratorIds)
+                ? live.collaboratorIds
+                : room.collaboratorIds,
+              lastActivity: live.lastActivity || room.lastActivity,
+              plan:
+                !options?.skipPlanOverwrite && live.plan ? live.plan : room.plan,
+              messages: nextMessages,
+            };
+          }),
         }));
       } catch {
-        // Silent background polling fallback
+        // Silent background live-sync fallback
       }
     },
     [authUser, isOnline]
@@ -3660,6 +3774,9 @@ export default function App() {
                     onOpenProfile={() => navigateToTab('profile')}
                     onCreateFirstPlan={() => handleStartNewPlan()}
                     onStartCollabWithFriend={handleStartCollabWithFriend}
+                    onApplyLiveFeedPosts={(livePosts) =>
+                      setState((prev) => ({ ...prev, feedPosts: livePosts }))
+                    }
                   />
                 }
               />

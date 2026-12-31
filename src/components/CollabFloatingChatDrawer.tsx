@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   History,
   MessageSquare,
   Pin,
@@ -138,13 +139,17 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
   const [replyingTo, setReplyingTo] = useState<CollabChatMessage | null>(null);
   const [syncingChat, setSyncingChat] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [hasNewBelow, setHasNewBelow] = useState(false);
 
   const chatStreamRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const lastRoomIdRef = useRef(room.id);
   const seenMsgCountRef = useRef(room.messages.length);
+  const isNearBottomRef = useRef(true);
+  const lastActivityTsRef = useRef(Date.now());
   const typingActiveRef = useRef(false);
   const typingTimeoutRef = useRef<number | null>(null);
+  const syncInFlightRef = useRef(false);
 
   const remotePeers = useMemo(
     () => getRemotePresencePeers(roomPresence, profile.id),
@@ -210,16 +215,35 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
     [room.messages, chatFilter, chatSearchQuery]
   );
 
+  const scrollToBottom = (smooth = false) => {
+    const el = chatStreamRef.current;
+    if (!el) return;
+    if (smooth && typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+    isNearBottomRef.current = true;
+    setHasNewBelow(false);
+  };
+
   // Reset unread count when switching rooms or opening drawer
   useEffect(() => {
     if (lastRoomIdRef.current !== room.id) {
       lastRoomIdRef.current = room.id;
       seenMsgCountRef.current = room.messages.length;
+      lastActivityTsRef.current = Date.now();
+      isNearBottomRef.current = true;
       setUnreadCount(0);
+      setHasNewBelow(false);
       setReplyingTo(null);
       setChatFilter('all');
       setChatSearchQuery('');
       return;
+    }
+
+    if (room.messages.length > seenMsgCountRef.current) {
+      lastActivityTsRef.current = Date.now();
     }
 
     if (isOpen && activeTab === 'chat') {
@@ -236,13 +260,75 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
     }
   }, [room.id, room.messages, isOpen, activeTab, profile.id]);
 
-  // Auto-scroll to newest messages when chat drawer is open
+  // Smart WhatsApp/Instagram-style auto-scroll: follow bottom if user is near bottom or just sent a message
   useEffect(() => {
     if (!isOpen || activeTab !== 'chat') return;
-    if (chatStreamRef.current) {
-      chatStreamRef.current.scrollTop = chatStreamRef.current.scrollHeight;
+    const latestMsg = room.messages[room.messages.length - 1];
+    const sentByMe = latestMsg?.senderId === profile.id;
+    if (isNearBottomRef.current || sentByMe) {
+      scrollToBottom(false);
+    } else if (latestMsg) {
+      setHasNewBelow(true);
     }
-  }, [room.messages.length, isOpen, activeTab]);
+  }, [room.messages.length, isOpen, activeTab, profile.id]);
+
+  // Automatic live sync for collaborative chat (instant push via WS on Node, adaptive 2.5s live sync on Cloudflare Workers)
+  useEffect(() => {
+    if (!onSyncRoom || room.id.startsWith('room-')) return;
+    let cancelled = false;
+    let timer: number | null = null;
+
+    const runSync = async () => {
+      if (cancelled || syncInFlightRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      syncInFlightRef.current = true;
+      try {
+        await onSyncRoom(room.id, { skipPlanOverwrite: false });
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const wsLive = realtimeStatus === 'connected';
+      const idleMs = Date.now() - lastActivityTsRef.current;
+      const delayMs = wsLive
+        ? isOpen
+          ? 20_000
+          : 35_000
+        : isOpen && activeTab === 'chat'
+        ? idleMs > 90_000
+          ? 5_000
+          : 2_500
+        : 8_000;
+      timer = window.setTimeout(async () => {
+        await runSync();
+        scheduleNext();
+      }, delayMs);
+    };
+
+    // Immediate sync when opening the drawer or switching rooms
+    if (isOpen) {
+      void runSync();
+    }
+    scheduleNext();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        lastActivityTsRef.current = Date.now();
+        void runSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [room.id, isOpen, activeTab, realtimeStatus, onSyncRoom]);
 
   // Escape key closes drawer when open
   useEffect(() => {
@@ -280,6 +366,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
   }, [room.id, onTypingChange]);
 
   const handleChatTextChange = (nextValue: string) => {
+    lastActivityTsRef.current = Date.now();
     setChatText(nextValue);
     if (!onTypingChange) return;
     if (!nextValue.trim()) {
@@ -322,6 +409,9 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
   const handleSendChat = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!chatText.trim()) return;
+    lastActivityTsRef.current = Date.now();
+    isNearBottomRef.current = true;
+    setHasNewBelow(false);
     emitTypingStop();
     onSendMessage(
       room.id,
@@ -430,7 +520,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
           role="dialog"
           aria-label={`Chat colaborativo de ${room.title}`}
           data-testid="collab-floating-chat-drawer"
-          className="fixed bottom-20 right-3 sm:right-4 lg:bottom-6 lg:right-6 z-50 flex w-[min(calc(100vw-1.5rem),420px)] h-[min(74vh,640px)] flex-col overflow-hidden rounded-[26px] border border-[#DCE0E8] bg-[#F4F4F4] shadow-[0_24px_64px_-16px_rgba(17,18,20,0.32)]"
+          className="fixed bottom-20 right-3 sm:right-4 lg:bottom-6 lg:right-6 z-50 flex w-[min(calc(100vw-1.5rem),420px)] h-[min(74vh,640px)] flex-col overflow-hidden rounded-[26px] border border-[#E5E5E5] bg-[#F4F4F4] shadow-[0_24px_64px_-16px_rgba(15,15,15,0.32)]"
         >
           {/* Drawer Top Bar */}
           <div className="border-b border-[#E5E5E5] bg-white px-4 pt-3 pb-2.5 space-y-2.5 shrink-0">
@@ -441,6 +531,23 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                   <h3 className="font-display text-sm font-bold text-[#0F0F0F] truncate">
                     {room.title}
                   </h3>
+                  {typeof navigator === 'undefined' || navigator.onLine ? (
+                    <span
+                      title={
+                        realtimeStatus === 'connected'
+                          ? 'Conectado en tiempo real (WebSocket)'
+                          : 'Sincronización en vivo automática'
+                      }
+                      className="inline-flex items-center gap-1 rounded-full bg-[#F2FFCC] px-2 py-0.5 text-[10px] font-bold text-[#3B5200] shrink-0"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#3B5200] animate-pulse" />
+                      En vivo
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] px-2 py-0.5 text-[10px] font-bold text-[#808080] shrink-0">
+                      Sin conexión
+                    </span>
+                  )}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#808080]">
                   <span>{room.collaboratorIds.length + 1} integrantes</span>
@@ -450,7 +557,7 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
                     </span>
                   )}
                   {realtimeStatus === 'reconnecting' && (
-                    <span className="font-semibold text-[#92400E]">· Reconectando...</span>
+                    <span className="font-semibold text-[#525252]">· Reconectando...</span>
                   )}
                 </div>
               </div>
@@ -637,225 +744,251 @@ export const CollabFloatingChatDrawer: React.FC<CollabFloatingChatDrawerProps> =
               )}
 
               {/* Messages Stream */}
-              <div ref={chatStreamRef} className="flex-1 overflow-y-auto p-3.5 space-y-3">
-                {filteredMessages.length === 0 ? (
-                  <div className="py-10 text-center space-y-2">
-                    <p className="text-xs font-medium text-[#525252]">
-                      {room.messages.length === 0
-                        ? 'Escribe el primer mensaje para coordinar esta planificación con tu equipo.'
-                        : 'No hay mensajes que coincidan con este filtro.'}
-                    </p>
-                    {room.messages.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setChatFilter('all');
-                          setChatSearchQuery('');
-                        }}
-                        className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#0F0F0F] border border-[#E5E5E5]"
-                      >
-                        Mostrar todos
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  filteredMessages.map((msg) => {
-                    const isMine = msg.senderId === profile.id;
-                    const reactionEntries = Object.entries(msg.reactions || {}).filter(
-                      ([, ids]) => Array.isArray(ids) && ids.length > 0
-                    );
-                    const canJumpToField = Boolean(
-                      onJumpToSection &&
-                        msg.sectionTag &&
-                        JUMPABLE_SECTIONS.has(msg.sectionTag.toLowerCase())
-                    );
+              <div className="relative flex-1 min-h-0 flex flex-col">
+                <div
+                  ref={chatStreamRef}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+                    const near = dist <= 96;
+                    isNearBottomRef.current = near;
+                    if (near && hasNewBelow) setHasNewBelow(false);
+                  }}
+                  className="flex-1 overflow-y-auto p-3.5 space-y-3"
+                >
+                  {filteredMessages.length === 0 ? (
+                    <div className="py-10 text-center space-y-2">
+                      <p className="text-xs font-medium text-[#525252]">
+                        {room.messages.length === 0
+                          ? 'Escribe el primer mensaje para coordinar esta planificación con tu equipo.'
+                          : 'No hay mensajes que coincidan con este filtro.'}
+                      </p>
+                      {room.messages.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChatFilter('all');
+                            setChatSearchQuery('');
+                          }}
+                          className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#0F0F0F] border border-[#E5E5E5]"
+                        >
+                          Mostrar todos
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    filteredMessages.map((msg) => {
+                      const isMine = msg.senderId === profile.id;
+                      const isPending = msg.id.startsWith('tmp-');
+                      const reactionEntries = Object.entries(msg.reactions || {}).filter(
+                        ([, ids]) => Array.isArray(ids) && ids.length > 0
+                      );
+                      const canJumpToField = Boolean(
+                        onJumpToSection &&
+                          msg.sectionTag &&
+                          JUMPABLE_SECTIONS.has(msg.sectionTag.toLowerCase())
+                      );
 
-                    return (
-                      <div
-                        key={msg.id}
-                        data-testid="collab-chat-message"
-                        className={`group flex items-end gap-2 ${isMine ? 'flex-row-reverse' : ''}`}
-                      >
-                        <UserAvatar
-                          name={msg.senderName}
-                          initials={msg.senderInitials}
-                          color={msg.senderColor}
-                          avatarUrl={msg.senderAvatarUrl || (isMine ? profile.avatarUrl : undefined)}
-                          size="xs"
-                        />
-                        <div className={`max-w-[85%] space-y-1 ${isMine ? 'items-end' : 'items-start'}`}>
-                          <div
-                            className={`rounded-2xl px-3.5 py-2.5 text-xs ${
-                              isMine
-                                ? 'bg-[#0F0F0F] text-white'
-                                : 'bg-white text-[#0F0F0F] border border-[#E5E5E5]'
-                            } ${msg.isPinned ? 'ring-2 ring-[#C7FF2E]' : ''}`}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className={`text-[10px] font-bold ${
-                                    isMine ? 'text-[#C7FF2E]' : 'text-[#525252]'
-                                  }`}
-                                >
-                                  {isMine ? 'Tú' : getDisplayFirstName(msg.senderName)}
-                                </span>
-                                {msg.sectionTag && (
-                                  <button
-                                    type="button"
-                                    disabled={!canJumpToField}
-                                    onClick={() => canJumpToField && onJumpToSection?.(msg.sectionTag!)}
-                                    title={
-                                      canJumpToField
-                                        ? `Ir al bloque ${msg.sectionTag} en el planificador`
-                                        : msg.sectionTag
-                                    }
-                                    className={`rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${
-                                      isMine
-                                        ? 'bg-white/15 text-[#C7FF2E] hover:bg-white/25'
-                                        : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#C7FF2E] hover:text-[#0F0F0F]'
+                      return (
+                        <div
+                          key={msg.id}
+                          data-testid="collab-chat-message"
+                          className={`group flex items-end gap-2 ${isMine ? 'flex-row-reverse' : ''} ${
+                            isPending ? 'opacity-80' : ''
+                          }`}
+                        >
+                          <UserAvatar
+                            name={msg.senderName}
+                            initials={msg.senderInitials}
+                            color={msg.senderColor}
+                            avatarUrl={msg.senderAvatarUrl || (isMine ? profile.avatarUrl : undefined)}
+                            size="xs"
+                          />
+                          <div className={`max-w-[85%] space-y-1 ${isMine ? 'items-end' : 'items-start'}`}>
+                            <div
+                              className={`rounded-2xl px-3.5 py-2.5 text-xs ${
+                                isMine
+                                  ? 'bg-[#0F0F0F] text-white'
+                                  : 'bg-white text-[#0F0F0F] border border-[#E5E5E5]'
+                              } ${msg.isPinned ? 'ring-2 ring-[#C7FF2E]' : ''}`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className={`text-[10px] font-bold ${
+                                      isMine ? 'text-[#C7FF2E]' : 'text-[#525252]'
                                     }`}
                                   >
-                                    #{msg.sectionTag}
-                                  </button>
-                                )}
-                                {msg.isPinned && (
-                                  <Pin
-                                    className={`h-3 w-3 shrink-0 ${
-                                      isMine ? 'text-[#C7FF2E]' : 'text-[#3B5200]'
-                                    }`}
-                                    aria-label="Acuerdo fijado"
-                                  />
-                                )}
-                              </div>
-                              <span
-                                className={`text-[10px] shrink-0 ${
-                                  isMine ? 'text-white/60' : 'text-[#808080]'
-                                }`}
-                              >
-                                {msg.createdAt}
-                              </span>
-                            </div>
-
-                            {msg.replyToSnippet && (
-                              <div
-                                className={`mb-1.5 rounded-xl border-l-2 px-2.5 py-1 text-[11px] ${
-                                  isMine
-                                    ? 'border-[#C7FF2E] bg-white/10 text-white/80'
-                                    : 'border-[#0F0F0F] bg-[#F4F4F4] text-[#525252]'
-                                }`}
-                              >
-                                <p className="text-[10px] font-bold">
-                                  {msg.replyToAuthor ? getDisplayFirstName(msg.replyToAuthor) : 'Respuesta'}
-                                </p>
-                                <p className="line-clamp-2">{msg.replyToSnippet}</p>
-                              </div>
-                            )}
-
-                            <p className="leading-relaxed whitespace-pre-line break-words">
-                              <MentionText text={msg.text} onDarkBg={isMine} />
-                            </p>
-
-                            {reactionEntries.length > 0 && (
-                              <div className="mt-2 flex flex-wrap gap-1">
-                                {reactionEntries.map(([emoji, userIds]) => {
-                                  const reacted = userIds.includes(profile.id);
-                                  return (
+                                    {isMine ? 'Tú' : getDisplayFirstName(msg.senderName)}
+                                  </span>
+                                  {msg.sectionTag && (
                                     <button
-                                      key={emoji}
                                       type="button"
-                                      disabled={!onToggleReactMessage || msg.id.startsWith('tmp-')}
-                                      onClick={() =>
-                                        onToggleReactMessage?.(
-                                          room.id,
-                                          msg.id,
-                                          emoji as CollabReactionEmoji
-                                        )
+                                      disabled={!canJumpToField}
+                                      onClick={() => canJumpToField && onJumpToSection?.(msg.sectionTag!)}
+                                      title={
+                                        canJumpToField
+                                          ? `Ir al bloque ${msg.sectionTag} en el planificador`
+                                          : msg.sectionTag
                                       }
-                                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                                        reacted
-                                          ? 'bg-[#C7FF2E] text-[#0F0F0F]'
-                                          : isMine
-                                          ? 'bg-white/15 text-white hover:bg-white/25'
-                                          : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
+                                      className={`rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${
+                                        isMine
+                                          ? 'bg-white/15 text-[#C7FF2E] hover:bg-white/25'
+                                          : 'bg-[#F4F4F4] text-[#0F0F0F] hover:bg-[#C7FF2E] hover:text-[#0F0F0F]'
                                       }`}
                                     >
-                                      <span>{emoji}</span>
-                                      <span className="font-mono tabular-nums">{userIds.length}</span>
+                                      #{msg.sectionTag}
                                     </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-
-                          {!msg.id.startsWith('tmp-') && (
-                            <div
-                              className={`flex flex-wrap items-center gap-1 px-1 ${
-                                isMine ? 'justify-end' : 'justify-start'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                aria-label="Responder mensaje"
-                                onClick={() => {
-                                  setReplyingTo(msg);
-                                  chatInputRef.current?.focus();
-                                }}
-                                className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium text-[#808080] hover:bg-white hover:text-[#0F0F0F] transition-colors"
-                              >
-                                <Reply className="h-3 w-3" aria-hidden="true" />
-                                <span>Responder</span>
-                              </button>
-
-                              {onTogglePinMessage && (
-                                <button
-                                  type="button"
-                                  aria-label={msg.isPinned ? 'Desfijar acuerdo' : 'Fijar acuerdo'}
-                                  onClick={() => onTogglePinMessage(room.id, msg.id)}
-                                  className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                                    msg.isPinned
-                                      ? 'bg-[#F2FFCC] text-[#3B5200]'
-                                      : 'text-[#808080] hover:bg-white hover:text-[#0F0F0F]'
+                                  )}
+                                  {msg.isPinned && (
+                                    <Pin
+                                      className={`h-3 w-3 shrink-0 ${
+                                        isMine ? 'text-[#C7FF2E]' : 'text-[#3B5200]'
+                                      }`}
+                                      aria-label="Acuerdo fijado"
+                                    />
+                                  )}
+                                </div>
+                                <span
+                                  className={`text-[10px] shrink-0 ${
+                                    isMine ? 'text-white/60' : 'text-[#808080]'
                                   }`}
                                 >
-                                  <Pin className="h-3 w-3" aria-hidden="true" />
-                                  <span>{msg.isPinned ? 'Fijado' : 'Fijar'}</span>
-                                </button>
-                              )}
+                                  {isPending ? 'Enviando...' : msg.createdAt}
+                                </span>
+                              </div>
 
-                              {onToggleReactMessage && (
-                                <div className="inline-flex items-center gap-0.5">
-                                  {ALLOWED_COLLAB_REACTIONS.map((emoji) => (
-                                    <button
-                                      key={emoji}
-                                      type="button"
-                                      aria-label={`Reaccionar con ${emoji}`}
-                                      onClick={() => onToggleReactMessage(room.id, msg.id, emoji)}
-                                      className="rounded-full px-1 py-0.5 text-[11px] opacity-70 hover:opacity-100 hover:bg-white transition-all"
-                                    >
-                                      {emoji}
-                                    </button>
-                                  ))}
+                              {msg.replyToSnippet && (
+                                <div
+                                  className={`mb-1.5 rounded-xl border-l-2 px-2.5 py-1 text-[11px] ${
+                                    isMine
+                                      ? 'border-[#C7FF2E] bg-white/10 text-white/80'
+                                      : 'border-[#0F0F0F] bg-[#F4F4F4] text-[#525252]'
+                                  }`}
+                                >
+                                  <p className="text-[10px] font-bold">
+                                    {msg.replyToAuthor ? getDisplayFirstName(msg.replyToAuthor) : 'Respuesta'}
+                                  </p>
+                                  <p className="line-clamp-2">{msg.replyToSnippet}</p>
                                 </div>
                               )}
 
-                              {isMine && onDeleteMessage && (
-                                <button
-                                  type="button"
-                                  aria-label="Eliminar mi mensaje"
-                                  onClick={() => onDeleteMessage(room.id, msg.id)}
-                                  className="inline-flex items-center rounded-full p-1 text-[#808080] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
-                                >
-                                  <Trash2 className="h-3 w-3" aria-hidden="true" />
-                                </button>
+                              <p className="leading-relaxed whitespace-pre-line break-words">
+                                <MentionText text={msg.text} onDarkBg={isMine} />
+                              </p>
+
+                              {reactionEntries.length > 0 && (
+                                <div className="mt-2 flex flex-wrap gap-1">
+                                  {reactionEntries.map(([emoji, userIds]) => {
+                                    const reacted = userIds.includes(profile.id);
+                                    return (
+                                      <button
+                                        key={emoji}
+                                        type="button"
+                                        disabled={!onToggleReactMessage || isPending}
+                                        onClick={() =>
+                                          onToggleReactMessage?.(
+                                            room.id,
+                                            msg.id,
+                                            emoji as CollabReactionEmoji
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                          reacted
+                                            ? 'bg-[#C7FF2E] text-[#0F0F0F]'
+                                            : isMine
+                                            ? 'bg-white/15 text-white hover:bg-white/25'
+                                            : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
+                                        }`}
+                                      >
+                                        <span>{emoji}</span>
+                                        <span className="font-mono tabular-nums">{userIds.length}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
                               )}
                             </div>
-                          )}
+
+                            {!isPending && (
+                              <div
+                                className={`flex flex-wrap items-center gap-1 px-1 ${
+                                  isMine ? 'justify-end' : 'justify-start'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label="Responder mensaje"
+                                  onClick={() => {
+                                    setReplyingTo(msg);
+                                    chatInputRef.current?.focus();
+                                  }}
+                                  className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium text-[#808080] hover:bg-white hover:text-[#0F0F0F] transition-colors"
+                                >
+                                  <Reply className="h-3 w-3" aria-hidden="true" />
+                                  <span>Responder</span>
+                                </button>
+
+                                {onTogglePinMessage && (
+                                  <button
+                                    type="button"
+                                    aria-label={msg.isPinned ? 'Desfijar acuerdo' : 'Fijar acuerdo'}
+                                    onClick={() => onTogglePinMessage(room.id, msg.id)}
+                                    className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                      msg.isPinned
+                                        ? 'bg-[#F2FFCC] text-[#3B5200]'
+                                        : 'text-[#808080] hover:bg-white hover:text-[#0F0F0F]'
+                                    }`}
+                                  >
+                                    <Pin className="h-3 w-3" aria-hidden="true" />
+                                    <span>{msg.isPinned ? 'Fijado' : 'Fijar'}</span>
+                                  </button>
+                                )}
+
+                                {onToggleReactMessage && (
+                                  <div className="inline-flex items-center gap-0.5">
+                                    {ALLOWED_COLLAB_REACTIONS.map((emoji) => (
+                                      <button
+                                        key={emoji}
+                                        type="button"
+                                        aria-label={`Reaccionar con ${emoji}`}
+                                        onClick={() => onToggleReactMessage(room.id, msg.id, emoji)}
+                                        className="rounded-full px-1 py-0.5 text-[11px] opacity-70 hover:opacity-100 hover:bg-white transition-all"
+                                      >
+                                        {emoji}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+
+                                {isMine && onDeleteMessage && (
+                                  <button
+                                    type="button"
+                                    aria-label="Eliminar mi mensaje"
+                                    onClick={() => onDeleteMessage(room.id, msg.id)}
+                                    className="inline-flex items-center rounded-full p-1 text-[#808080] hover:bg-[#FCEEEC] hover:text-[#B84A47] transition-colors"
+                                  >
+                                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })
+                  )}
+                </div>
+
+                {hasNewBelow && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToBottom(true)}
+                    className="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-[#0F0F0F] px-3.5 py-1.5 text-[11px] font-bold text-[#C7FF2E] shadow-lg hover:bg-[#2E2E2E] transition-all"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Nuevos mensajes</span>
+                  </button>
                 )}
               </div>
 

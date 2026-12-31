@@ -139,6 +139,20 @@ export async function fetchCommunityFeed(): Promise<FeedPost[]> {
   return data.posts ?? [];
 }
 
+export async function fetchCommunityFeedLive(
+  headId?: string | null,
+  signal?: AbortSignal
+): Promise<{ unchanged: boolean; latestPostId: string | null; posts?: FeedPost[] }> {
+  const qs = headId ? `?headId=${encodeURIComponent(headId)}` : '';
+  const res = await fetch(`/api/social/feed${qs}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    signal,
+  });
+  return parseJson<{ unchanged: boolean; latestPostId: string | null; posts?: FeedPost[] }>(res);
+}
+
 export async function publishPlanToTursoFeed(
   plan: LessonPlan,
   commentary: string,

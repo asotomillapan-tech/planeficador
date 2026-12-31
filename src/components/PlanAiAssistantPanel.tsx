@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -82,6 +82,8 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
   const [realtimeLoading, setRealtimeLoading] = useState(false);
   const [realtimeResult, setRealtimeResult] = useState<GeminiRealtimeResult | null>(null);
   const [realtimeError, setRealtimeError] = useState('');
+  const planActionAbortRef = useRef<AbortController | null>(null);
+  const realtimeAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -97,8 +99,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
     };
   }, [subscriptionTier]);
 
-  // Reset Gemini results when switching to a different collaborative plan
+  // Reset Gemini results and cancel stale requests when switching to a different collaborative plan
   useEffect(() => {
+    planActionAbortRef.current?.abort();
+    realtimeAbortRef.current?.abort();
     setReviewResult(null);
     setSuggestionsResult(null);
     setCorrectionResult(null);
@@ -106,6 +110,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
     setGeminiError('');
     setRealtimeError('');
     setLastGeminiCostNote('');
+    return () => {
+      planActionAbortRef.current?.abort();
+      realtimeAbortRef.current?.abort();
+    };
   }, [plan.id]);
 
   const matchingOAs = useMemo(() => {
@@ -140,6 +148,14 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
     flashApplied(`Mejora aplicada en ${sug.fieldLabel}`);
   };
 
+  const formatCostNote = (label: string, cached?: boolean, tokensCharged?: number) => {
+    if (cached) return `${label} · Caché instantáneo (0 tokens consumidos).`;
+    if (typeof tokensCharged === 'number' && tokensCharged > 0) {
+      return `${label} · IA en vivo (${formatTokenCount(tokensCharged)} tokens).`;
+    }
+    return `${label}.`;
+  };
+
   const handleGeminiAction = async (action: 'review' | 'suggest' | 'correct') => {
     if (!caps.canUseBasicGemini) {
       setGeminiError('Activa Plus o Pro para utilizar el Asistente Pedagógico IA.');
@@ -149,6 +165,10 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
       setGeminiError('Marca primero la casilla de autorización para analizar el borrador con el Asistente IA.');
       return;
     }
+
+    planActionAbortRef.current?.abort();
+    const controller = new AbortController();
+    planActionAbortRef.current = controller;
 
     setGeminiError('');
     setGeminiLoading(action);
@@ -160,11 +180,14 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           roleMode,
           plan,
           referenceOAs: matchingOAs,
+          signal: controller.signal,
         });
         setReviewResult(res.data);
         setActiveAIPanel('review');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote('Revisión curricular IA completada.');
+        setLastGeminiCostNote(
+          formatCostNote('Revisión curricular lista', res.cached, res.tokensCharged)
+        );
       } else if (action === 'suggest') {
         const res = await runGeminiPlanAction({
           action: 'suggest',
@@ -172,11 +195,14 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           roleMode,
           plan,
           referenceOAs: matchingOAs,
+          signal: controller.signal,
         });
         setSuggestionsResult(res.data);
         setActiveAIPanel('suggest');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote('Sugerencias pedagógicas IA generadas.');
+        setLastGeminiCostNote(
+          formatCostNote('Sugerencias pedagógicas listas', res.cached, res.tokensCharged)
+        );
       } else {
         const res = await runGeminiPlanAction({
           action: 'correct',
@@ -184,23 +210,33 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
           roleMode,
           plan,
           referenceOAs: matchingOAs,
+          signal: controller.signal,
         });
         setCorrectionResult(res.data);
         setActiveAIPanel('correct');
         if (res.usage) setAiTokenUsage(res.usage);
-        setLastGeminiCostNote('Corrección de redacción completada.');
+        setLastGeminiCostNote(
+          formatCostNote('Corrección de redacción lista', res.cached, res.tokensCharged)
+        );
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setGeminiError(
         err instanceof Error ? err.message : 'No fue posible consultar al Asistente IA.'
       );
     } finally {
-      setGeminiLoading(null);
+      if (planActionAbortRef.current === controller) {
+        setGeminiLoading(null);
+      }
     }
   };
 
   const triggerRealtimePulse = useCallback(async () => {
     if (!caps.canUseRealtimeGemini || !geminiAuthorized) return;
+    realtimeAbortRef.current?.abort();
+    const controller = new AbortController();
+    realtimeAbortRef.current = controller;
+
     setRealtimeLoading(true);
     setRealtimeError('');
     try {
@@ -210,15 +246,22 @@ export const PlanAiAssistantPanel: React.FC<PlanAiAssistantPanelProps> = ({
         plan,
         referenceOAs: matchingOAs,
         activeField: 'desarrollo',
+        signal: controller.signal,
       });
       setRealtimeResult(res.data);
       if (res.usage) setAiTokenUsage(res.usage);
+      setLastGeminiCostNote(
+        formatCostNote('Pulso rápido IA actualizado', res.cached, res.tokensCharged)
+      );
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setRealtimeError(
         err instanceof Error ? err.message : 'No se pudo obtener el pulso IA.'
       );
     } finally {
-      setRealtimeLoading(false);
+      if (realtimeAbortRef.current === controller) {
+        setRealtimeLoading(false);
+      }
     }
   }, [caps.canUseRealtimeGemini, geminiAuthorized, roleMode, plan, matchingOAs]);
 
