@@ -637,26 +637,26 @@ export const LiveCourtModeModal: React.FC<LiveCourtModeModalProps> = ({
                           key={st.id}
                           type="button"
                           onClick={() => toggleStudentPresent(st.id)}
-                          className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors ${
+                          className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-left transition-colors ${
                             isPresent
-                              ? 'bg-[#1D2B22] border border-[#34D399]/35 text-white'
+                              ? 'bg-[#1B1B1B] border border-[#C7FF2E]/40 text-white'
                               : 'bg-white/[0.04] border border-white/10 text-white/60'
                           }`}
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold">{st.name}</p>
+                            <p className="truncate text-sm font-semibold">{st.name}</p>
                             {st.notes && (
-                              <p className="truncate text-[10px] text-[#C7FF2E]/85">{st.notes}</p>
+                              <p className="truncate text-xs text-[#C7FF2E]/90">{st.notes}</p>
                             )}
                           </div>
                           <span
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
                               isPresent
                                 ? 'bg-[#C7FF2E] text-[#0F0F0F]'
-                                : 'bg-white/10 text-white/70'
+                                : 'bg-white/10 text-white/75'
                             }`}
                           >
-                            {isPresent && <Check className="h-3 w-3" aria-hidden="true" />}
+                            {isPresent && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                             {isPresent ? 'Presente' : 'Ausente'}
                           </span>
                         </button>

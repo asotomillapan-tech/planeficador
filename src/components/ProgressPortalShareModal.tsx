@@ -439,7 +439,7 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
                       href={whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#22C55E] px-3.5 py-2 text-xs font-bold text-white hover:brightness-95 whitespace-nowrap"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#C7FF2E] px-4 py-2 text-xs font-bold text-[#0F0F0F] hover:bg-[#B8F01D] transition-colors whitespace-nowrap"
                     >
                       <MessageCircle className="h-4 w-4" aria-hidden="true" />
                       Enviar por WhatsApp
@@ -449,7 +449,7 @@ export const ProgressPortalShareModal: React.FC<ProgressPortalShareModalProps> =
                     href={latestActiveUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E5E5] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F0F0F] hover:border-[#0F0F0F] whitespace-nowrap"
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E5E5] bg-white px-4 py-2 text-xs font-semibold text-[#0F0F0F] hover:border-[#0F0F0F] transition-colors whitespace-nowrap"
                   >
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     Abrir vista previa

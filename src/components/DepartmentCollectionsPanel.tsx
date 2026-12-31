@@ -56,11 +56,11 @@ interface DepartmentCollectionsPanelProps {
 }
 
 const FOLDER_COLORS = [
-  { hex: '#0F0F0F', label: 'Carbón' },
-  { hex: '#3B5200', label: 'Lavanda' },
-  { hex: '#1E6B52', label: 'Esmeralda' },
-  { hex: '#C2591A', label: 'Terracota' },
-  { hex: '#2E2E2E', label: 'Cobalto' },
+  { hex: '#0F0F0F', label: 'Obsidian' },
+  { hex: '#3B5200', label: 'Volt Oscuro' },
+  { hex: '#2E2E2E', label: 'Charcoal' },
+  { hex: '#525252', label: 'Grafito' },
+  { hex: '#808080', label: 'Gris Medio' },
 ];
 
 export const DepartmentCollectionsPanel: React.FC<DepartmentCollectionsPanelProps> = ({

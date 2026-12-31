@@ -464,9 +464,15 @@ export async function sendTransactionalEmail(
 function buildEmailLayout(title: string, bodyHtml: string): string {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e5e5; border-radius: 20px; overflow: hidden;">
-      <div style="background: #C7FF2E; padding: 24px 28px; color: #0F0F0F;">
-        <div style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: #2E2E2E;">PlanEFIcador</div>
-        <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25; color: #0F0F0F;">${escapeHtml(title)}</h1>
+      <div style="background: #0F0F0F; padding: 24px 28px; color: #FFFFFF;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
+          <tr>
+            <td style="width: 34px; height: 34px; background: #C7FF2E; border-radius: 10px; text-align: center; vertical-align: middle; font-weight: 900; font-style: italic; font-size: 20px; line-height: 34px; color: #2E2E2E;">P</td>
+            <td style="padding-left: 10px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: #FFFFFF;">PlanEFIcador</td>
+            <td style="padding-left: 8px;"><span style="display: inline-block; background: #C7FF2E; color: #0F0F0F; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; letter-spacing: 0.06em;">BETA</span></td>
+          </tr>
+        </table>
+        <h1 style="margin: 14px 0 0; font-size: 22px; line-height: 1.25; color: #FFFFFF;">${escapeHtml(title)}</h1>
       </div>
       <div style="padding: 26px 28px; color: #2E2E2E; font-size: 15px; line-height: 1.6;">
         ${bodyHtml}

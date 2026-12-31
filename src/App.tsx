@@ -23,12 +23,14 @@ import {
   Menu,
   MessageSquare,
   MessageSquarePlus,
+  Moon,
   RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Sun,
   User,
   Users,
 } from 'lucide-react';
@@ -64,6 +66,12 @@ import {
   loadAppState,
   saveAppState,
 } from './utils/storage';
+import {
+  WorkspaceThemeMode,
+  applyThemeModeToDocument,
+  loadThemeMode,
+  saveThemeMode,
+} from './utils/themeMode';
 import { createInitialSeedState } from './data/seedData';
 import { getUpcomingExamReminders } from './utils/curriculumLogic';
 import {
@@ -405,6 +413,19 @@ export default function App() {
   );
   const [plannerCollabRoomId, setPlannerCollabRoomId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [themeMode, setThemeMode] = useState<WorkspaceThemeMode>(() => loadThemeMode());
+  const toggleThemeMode = useCallback(() => {
+    setThemeMode((prev) => {
+      const next: WorkspaceThemeMode = prev === 'dark' ? 'light' : 'dark';
+      saveThemeMode(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    applyThemeModeToDocument(themeMode);
+  }, [themeMode]);
+
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -3184,7 +3205,7 @@ export default function App() {
   );
 
   const renderAppWorkspace = () => (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#0F0F0F]">
+    <div data-workspace-root className="min-h-screen bg-[#FAFAFA] text-[#0F0F0F]">
       {/* Minimal Top Header (Compact 52px on Android/Mobile, 64px on Desktop) */}
       <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-[52px] sm:h-16 max-w-[1320px] items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-8">
@@ -3268,6 +3289,21 @@ export default function App() {
               <kbd className="hidden lg:inline rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#808080] border border-[#E5E5E5]">
                 ⌘K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              data-testid="theme-mode-toggle"
+              aria-label={themeMode === 'dark' ? 'Cambiar a modo claro editorial' : 'Cambiar a modo oscuro nocturno'}
+              title={themeMode === 'dark' ? 'Modo claro editorial' : 'Modo oscuro nocturno'}
+              onClick={toggleThemeMode}
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] hover:bg-[#E5E5E5] hover:text-[#0F0F0F] transition-colors"
+            >
+              {themeMode === 'dark' ? (
+                <Sun className="h-4 w-4 text-[#C7FF2E]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
 
             <button
@@ -3638,8 +3674,8 @@ export default function App() {
             data-testid="offline-court-status-banner"
             className={`mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-4 py-2.5 text-xs ${
               !isOnline
-                ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#78350F]'
-                : 'border-[#BAE6FD] bg-[#F0F9FF] text-[#0C4A6E]'
+                ? 'border-[#E5E5E5] bg-[#2E2E2E] text-white'
+                : 'border-[#C7FF2E] bg-[#F2FFCC] text-[#0F0F0F]'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">

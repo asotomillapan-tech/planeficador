@@ -102,7 +102,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                 <button
                   type="button"
                   onClick={() => setRainOnly((v) => !v)}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     rainOnly
                       ? 'bg-[#0F0F0F] text-[#C7FF2E]'
                       : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
@@ -114,7 +114,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                 <button
                   type="button"
                   onClick={() => setNoEquipOnly((v) => !v)}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     noEquipOnly
                       ? 'bg-[#0F0F0F] text-[#C7FF2E]'
                       : 'bg-[#F4F4F4] text-[#2E2E2E] hover:bg-[#E5E5E5]'
@@ -122,16 +122,16 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                 >
                   Sin material
                 </button>
-                <div className="inline-flex items-center rounded-full bg-[#F4F4F4] p-0.5">
+                <div className="inline-flex items-center rounded-full bg-[#F4F4F4] p-1">
                   {(['todos', 'inicio', 'desarrollo', 'cierre'] as const).map((b) => (
                     <button
                       key={b}
                       type="button"
                       onClick={() => setBlockFilter(b)}
-                      className={`min-h-[34px] rounded-full px-3 text-[11px] font-semibold capitalize transition-colors ${
+                      className={`min-h-[38px] rounded-full px-3.5 text-xs font-semibold capitalize transition-colors ${
                         blockFilter === b
                           ? 'bg-white text-[#0F0F0F] shadow-xs'
-                          : 'text-[#808080] hover:text-[#0F0F0F]'
+                          : 'text-[#525252] hover:text-[#0F0F0F]'
                       }`}
                     >
                       {b === 'todos' ? 'Todos' : b}
@@ -139,7 +139,7 @@ export const LandingInteractiveDemo: React.FC<LandingInteractiveDemoProps> = ({
                   ))}
                 </div>
               </div>
-              <span className="font-mono text-[11px] text-[#808080] tabular-nums">
+              <span className="font-mono text-xs text-[#525252] tabular-nums">
                 Mostrando {demoGames.length} actividades de muestra (20 en total)
               </span>
             </div>

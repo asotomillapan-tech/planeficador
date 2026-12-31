@@ -218,19 +218,19 @@ function EmbeddedPlanPreview({
 
         {/* Visual 3-phase timing proportion bar */}
         <div className="space-y-1.5 pt-0.5">
-          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#E5E5E5]">
             <div
-              className="bg-[#0F0F0F]"
+              className="bg-[#C7FF2E]"
               style={{ width: `${inicioPct}%` }}
               title={`Inicio: ${blocks.inicio} min`}
             />
             <div
-              className="bg-[#3B5200]"
+              className="bg-[#0F0F0F]"
               style={{ width: `${desarrolloPct}%` }}
               title={`Desarrollo: ${blocks.desarrollo} min`}
             />
             <div
-              className="bg-[#64748B]"
+              className="bg-[#808080]"
               style={{ width: `${cierrePct}%` }}
               title={`Cierre: ${blocks.cierre} min`}
             />

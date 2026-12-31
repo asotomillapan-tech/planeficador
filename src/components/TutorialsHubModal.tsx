@@ -237,8 +237,8 @@ export const TutorialsHubModal: React.FC<TutorialsHubModalProps> = ({
               >
                 {resetDone ? (
                   <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                    <span className="text-emerald-700 font-semibold">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#3B5200]" aria-hidden="true" />
+                    <span className="text-[#3B5200] font-semibold">
                       Avisos de primera visita reactivados
                     </span>
                   </>
