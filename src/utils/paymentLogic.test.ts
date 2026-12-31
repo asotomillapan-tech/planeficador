@@ -170,3 +170,60 @@ test('Mercado Pago status mapping, signature parsing, and transfer note sanitiza
     'Transferencia BancoEstado #9821'
   );
 });
+
+test('Mercado Pago checkout URL, HTTPS back_url, return URL parsing, and API error formatting handle real-world edge cases', async () => {
+  const {
+    resolveMercadoPagoCheckoutUrl,
+    normalizeMercadoPagoBackUrl,
+    parseMercadoPagoReturnParams,
+    formatMercadoPagoApiError,
+  } = await import('./paymentLogic.ts');
+
+  // Sandbox TEST- token prefers sandbox_init_point; production APP_USR- prefers init_point
+  assert.equal(
+    resolveMercadoPagoCheckoutUrl(
+      { init_point: 'https://mp.cl/prod', sandbox_init_point: 'https://sandbox.mp.cl/test' },
+      'TEST-123456'
+    ),
+    'https://sandbox.mp.cl/test'
+  );
+  assert.equal(
+    resolveMercadoPagoCheckoutUrl(
+      { init_point: 'https://mp.cl/prod', sandbox_init_point: 'https://sandbox.mp.cl/test' },
+      'APP_USR-123456'
+    ),
+    'https://mp.cl/prod'
+  );
+
+  // Non-HTTPS localhost origin falls back to valid HTTPS Workers URL for Mercado Pago /preapproval
+  assert.equal(
+    normalizeMercadoPagoBackUrl('http://localhost:3000', 'ord_abc'),
+    'https://planeficador.planeficador.workers.dev/app/planes?subscription_return=1&order_id=ord_abc'
+  );
+  assert.equal(
+    normalizeMercadoPagoBackUrl('https://planeficador.cl/', 'ord_abc'),
+    'https://planeficador.cl/app/planes?subscription_return=1&order_id=ord_abc'
+  );
+
+  // Glued "?preapproval_id=" query string from Mercado Pago redirect
+  const glued = parseMercadoPagoReturnParams('?subscription_return=1&order_id=ord_123?preapproval_id=2c938084');
+  assert.equal(glued.orderId, 'ord_123');
+  assert.equal(glued.preapprovalId, '2c938084');
+  assert.equal(glued.hasReturnSignal, true);
+
+  // Preapproval-only return (when MP strips order_id)
+  const preOnly = parseMercadoPagoReturnParams('?preapproval_id=2c938084999');
+  assert.equal(preOnly.orderId, undefined);
+  assert.equal(preOnly.preapprovalId, '2c938084999');
+  assert.equal(preOnly.hasReturnSignal, true);
+
+  // Friendly Spanish diagnostics for common MP errors
+  assert.ok(
+    formatMercadoPagoApiError(400, JSON.stringify({ message: 'Cannot operate between same user' }))
+      .includes('mismo correo')
+  );
+  assert.ok(
+    formatMercadoPagoApiError(401, JSON.stringify({ message: 'invalid_token' }))
+      .includes('MERCADOPAGO_ACCESS_TOKEN')
+  );
+});

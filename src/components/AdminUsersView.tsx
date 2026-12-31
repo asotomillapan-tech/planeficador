@@ -53,7 +53,7 @@ import {
 } from '../services/codesClient';
 import {
   fetchAdminPaymentOrders,
-  resolveAdminPaymentOrder,
+  syncAdminPaymentOrder,
 } from '../services/paymentsClient';
 import {
   deleteAdminFeedback,
@@ -228,14 +228,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
     }
   };
 
-  const handleResolvePayment = async (orderId: string, action: 'approve' | 'reject') => {
+  const handleSyncPayment = async (orderId: string) => {
     setBusyPaymentId(orderId);
     setError(null);
     setStatusNotice(null);
     try {
-      const res = await resolveAdminPaymentOrder(orderId, action);
+      const res = await syncAdminPaymentOrder(orderId);
       setPaymentOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
-      if (action === 'approve') {
+      if (res.order.status === 'paid') {
         setUsers((prev) =>
           prev.map((u) =>
             u.id === res.order.userId
@@ -246,7 +246,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       }
       setStatusNotice(res.message);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo actualizar el pago.');
+      setError(err instanceof Error ? err.message : 'No se pudo sincronizar con Mercado Pago.');
     } finally {
       setBusyPaymentId(null);
     }
@@ -352,7 +352,9 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   const detectedTestUsersCount = users.filter(
     (u) => u.systemRole !== 'admin' && isTestAccountEmail(u.email)
   ).length;
-  const pendingReviewCount = paymentOrders.filter((o) => o.status === 'awaiting_review').length;
+  const pendingMpCount = paymentOrders.filter(
+    (o) => o.provider === 'mercadopago' && o.status === 'pending'
+  ).length;
   const paidOrders = paymentOrders.filter((o) => o.status === 'paid');
   const totalRevenueCLP = paidOrders.reduce((acc, o) => acc + o.finalAmountCLP, 0);
 
@@ -417,7 +419,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
           <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
           <span>
             Pagos ({paymentOrders.length}
-            {pendingReviewCount > 0 ? ` · ${pendingReviewCount} por revisar` : ''})
+            {pendingMpCount > 0 ? ` · ${pendingMpCount} pend.` : ''})
           </span>
         </button>
         <button
@@ -678,12 +680,12 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               </p>
             </div>
             <div className="rounded-[24px] border border-[#E5E5E5] bg-white p-5">
-              <p className="text-xs text-[#808080]">Transferencias por aprobar</p>
+              <p className="text-xs text-[#808080]">Suscripciones MP pendientes</p>
               <p className="mt-1.5 font-display text-2xl font-bold text-[#0F0F0F] tabular-nums">
-                {pendingReviewCount}
+                {pendingMpCount}
               </p>
               <p className="mt-1 text-[11px] text-[#808080]">
-                Al aprobar, el plan Plus, Entrenador o Pro se activa al instante por 1 o 3 meses según la orden.
+                Se activan automáticamente vía webhook de Mercado Pago o sincronizando manualmente desde la tabla.
               </p>
             </div>
             <div className="rounded-[24px] border border-[#E5E5E5] bg-white p-5">
@@ -703,7 +705,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               <div className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-[#808080]" aria-hidden="true" />
                 <h3 className="font-display text-sm font-bold text-[#0F0F0F]">
-                  Suscripciones y pagos ({paymentOrders.length})
+                  Suscripciones Mercado Pago ({paymentOrders.length})
                 </h3>
               </div>
               <span className="text-xs text-[#808080]">
@@ -713,7 +715,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
             {paymentOrders.length === 0 ? (
               <div className="px-6 py-12 text-center text-xs text-[#808080]">
-                Aún no hay suscripciones registradas. Cuando un usuario autorice un cobro mensual en Mercado Pago o envíe una transferencia mensual, aparecerá aquí.
+                Aún no hay suscripciones registradas. Cuando un usuario autorice un cobro mensual o Pack 3 meses en Mercado Pago, aparecerá aquí.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -722,8 +724,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     <tr className="bg-[#F4F4F4] text-[#525252]">
                       <th className="py-3.5 pl-6 pr-4 font-semibold">Usuario</th>
                       <th className="py-3.5 px-4 font-semibold">Plan y modalidad</th>
-                      <th className="py-3.5 px-4 font-semibold">Referencia / nota</th>
-                      <th className="py-3.5 px-4 font-semibold text-right">Monto mensual</th>
+                      <th className="py-3.5 px-4 font-semibold">Referencia MP</th>
+                      <th className="py-3.5 px-4 font-semibold text-right">Monto</th>
                       <th className="py-3.5 px-4 font-semibold">Estado</th>
                       <th className="py-3.5 pl-4 pr-6 font-semibold text-right">Acciones / renovación</th>
                     </tr>
@@ -731,8 +733,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   <tbody className="divide-y divide-[#F4F4F4]">
                     {paymentOrders.map((order) => {
                       const statusMeta = getPaymentStatusDisplay(order.status);
-                      const canReview =
-                        order.status === 'awaiting_review' || order.status === 'pending';
+                      const canSyncMp =
+                        order.provider === 'mercadopago' && order.status === 'pending';
                       return (
                         <tr key={order.id} className="hover:bg-[#FAFAFA]">
                           <td className="py-3.5 pl-6 pr-4">
@@ -752,18 +754,16 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                                 ? order.billingMonths === 3
                                   ? 'Mercado Pago · Pack 3 meses'
                                   : 'Mercado Pago · Mensual auto'
-                                : order.billingMonths === 3
-                                ? 'Transferencia · 3 meses'
-                                : 'Transferencia · 1 mes'}
+                                : 'Registro histórico'}
                             </p>
                           </td>
                           <td className="py-3.5 px-4">
                             <p className="font-mono text-[11px] font-semibold text-[#0F0F0F]">
                               {order.externalReference}
                             </p>
-                            {order.referenceNote && (
-                              <p className="mt-0.5 text-[11px] text-[#525252]">
-                                {order.referenceNote}
+                            {order.providerPreapprovalId && (
+                              <p className="mt-0.5 font-mono text-[11px] text-[#525252]">
+                                MP: {order.providerPreapprovalId.slice(0, 18)}
                               </p>
                             )}
                           </td>
@@ -779,27 +779,19 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             {statusMeta.label}
                           </td>
                           <td className="py-3.5 pl-4 pr-6 text-right">
-                            {canReview ? (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={busyPaymentId === order.id}
-                                  onClick={() => void handleResolvePayment(order.id, 'approve')}
-                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#0F0F0F] px-3 py-1 text-[11px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-50 whitespace-nowrap"
-                                >
-                                  <Check className="h-3 w-3" aria-hidden="true" />
-                                  <span>Aprobar {order.billingMonths === 3 ? '3 meses' : '1 mes'}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busyPaymentId === order.id}
-                                  onClick={() => void handleResolvePayment(order.id, 'reject')}
-                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#FCEEEC] px-3 py-1 text-[11px] font-semibold text-[#B84A47] hover:bg-[#FADFD9] disabled:opacity-50 whitespace-nowrap"
-                                >
-                                  <X className="h-3 w-3" aria-hidden="true" />
-                                  <span>Rechazar</span>
-                                </button>
-                              </div>
+                            {canSyncMp ? (
+                              <button
+                                type="button"
+                                disabled={busyPaymentId === order.id}
+                                onClick={() => void handleSyncPayment(order.id)}
+                                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#0F0F0F] px-3.5 py-1 text-[11px] font-bold text-[#C7FF2E] hover:bg-[#2E2E2E] disabled:opacity-50 whitespace-nowrap"
+                              >
+                                <RefreshCw
+                                  className={`h-3 w-3 ${busyPaymentId === order.id ? 'animate-spin' : ''}`}
+                                  aria-hidden="true"
+                                />
+                                <span>Sincronizar MP</span>
+                              </button>
                             ) : (
                               <span className="font-mono text-[11px] text-[#808080]">
                                 {order.nextPaymentDate

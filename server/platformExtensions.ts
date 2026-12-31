@@ -769,7 +769,13 @@ export async function runDailySubscriptionMaintenance(
       try {
         const mpRes = await fetch(
           `https://api.mercadopago.com/preapproval/${encodeURIComponent(preapprovalId)}`,
-          { headers: { Authorization: `Bearer ${mpToken}` } }
+          {
+            headers: {
+              Authorization: `Bearer ${mpToken}`,
+              Accept: 'application/json',
+            },
+            signal: AbortSignal.timeout(10000),
+          }
         );
         if (!mpRes.ok) continue;
         const mpData = (await mpRes.json()) as { status?: string; next_payment_date?: string };
