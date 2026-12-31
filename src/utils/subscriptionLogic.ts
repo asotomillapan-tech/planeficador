@@ -10,6 +10,8 @@ export interface PlanCapabilities {
   regularPriceAmountCLP: number;
   promo3mPriceAmountCLP: number;
   promo3mMonthlyEquivalentCLP: number;
+  annualPriceAmountCLP: number;
+  annualMonthlyEquivalentCLP: number;
   launchBadge: string | null;
   promoPeriodNote: string | null;
   monthlyPriceUSD: string;
@@ -48,6 +50,8 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     regularPriceAmountCLP: 0,
     promo3mPriceAmountCLP: 0,
     promo3mMonthlyEquivalentCLP: 0,
+    annualPriceAmountCLP: 0,
+    annualMonthlyEquivalentCLP: 0,
     launchBadge: null,
     promoPeriodNote: null,
     monthlyPriceUSD: '$0 / mes',
@@ -84,8 +88,10 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     regularPriceAmountCLP: 4990,
     promo3mPriceAmountCLP: 6990,
     promo3mMonthlyEquivalentCLP: 2330,
+    annualPriceAmountCLP: 24990,
+    annualMonthlyEquivalentCLP: 2083,
     launchBadge: 'Beta · -40%',
-    promoPeriodNote: 'Pack 3 meses: $6.990 ($2.330/mes)',
+    promoPeriodNote: 'Anual: $24.990/año (enero y febrero gratis)',
     monthlyPriceUSD: '~$3 USD / mes',
     targetAudience: 'Profesores de establecimiento y estudiantes avanzados',
     canUseFeed: true,
@@ -120,8 +126,10 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     regularPriceAmountCLP: 5990,
     promo3mPriceAmountCLP: 8970,
     promo3mMonthlyEquivalentCLP: 2990,
+    annualPriceAmountCLP: 29990,
+    annualMonthlyEquivalentCLP: 2499,
     launchBadge: 'Beta · -42%',
-    promoPeriodNote: 'Pack 3 meses: $8.970 ($2.990/mes)',
+    promoPeriodNote: 'Anual: $29.990/año (2+ meses gratis)',
     monthlyPriceUSD: '~$3.5 USD / mes',
     targetAudience: 'Entrenadores personales, clubes y academias deportivas',
     canUseFeed: true,
@@ -156,8 +164,10 @@ export const PLAN_CATALOG: Record<SubscriptionTier, PlanCapabilities> = {
     regularPriceAmountCLP: 9990,
     promo3mPriceAmountCLP: 12990,
     promo3mMonthlyEquivalentCLP: 4330,
+    annualPriceAmountCLP: 44990,
+    annualMonthlyEquivalentCLP: 3749,
     launchBadge: 'Beta · -45%',
-    promoPeriodNote: 'Pack 3 meses: $12.990 ($4.330/mes)',
+    promoPeriodNote: 'Anual: $44.990/año (enero y febrero gratis)',
     monthlyPriceUSD: '~$5.5 USD / mes',
     targetAudience: 'Docentes + Entrenadores todo-en-uno y alto rendimiento',
     canUseFeed: true,

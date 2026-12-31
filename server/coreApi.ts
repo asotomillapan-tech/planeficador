@@ -72,6 +72,7 @@ import {
   mapMercadoPagoStatus,
   normalizeMercadoPagoBackUrl,
   parseMercadoPagoSignatureHeader,
+  ANNUAL_LAUNCH_PRICE_CLP,
   resolveMercadoPagoCheckoutUrl,
   validateCheckoutTarget,
 } from '../src/utils/paymentLogic.ts';
@@ -1394,7 +1395,12 @@ async function reconcileOrderWithMercadoPagoPreapproval(
             name: String(uRow.name || 'Docente'),
             tier: targetTier,
             amountCLP: recurringAmount || expectedAmount,
-            billingLabel: billingMonths === 3 ? 'Pack 3 meses Mercado Pago' : 'Suscripción mensual Mercado Pago',
+            billingLabel:
+              billingMonths >= 12
+                ? 'Plan Anual Mercado Pago (12 meses)'
+                : billingMonths === 3
+                ? 'Pack 3 meses Mercado Pago'
+                : 'Suscripción mensual Mercado Pago',
           }).catch(() => {});
         }
 
@@ -1537,7 +1543,12 @@ async function reconcileOrderWithMercadoPago(
             name: String(uRow.name || 'Docente'),
             tier: targetTier,
             amountCLP: paidAmount || expectedAmount,
-            billingLabel: billingMonths === 3 ? 'Pack 3 meses Mercado Pago' : 'Pago Mercado Pago',
+            billingLabel:
+              billingMonths >= 12
+                ? 'Plan Anual Mercado Pago (12 meses)'
+                : billingMonths === 3
+                ? 'Pack 3 meses Mercado Pago'
+                : 'Pago Mercado Pago',
           }).catch(() => {});
         }
       }
@@ -3935,6 +3946,9 @@ export async function handleApiRequest(
           promo3mPlus: PROMO_3M_LAUNCH_PRICE_CLP.plus,
           promo3mCoach: PROMO_3M_LAUNCH_PRICE_CLP.coach,
           promo3mPro: PROMO_3M_LAUNCH_PRICE_CLP.pro,
+          annualPlus: ANNUAL_LAUNCH_PRICE_CLP.plus,
+          annualCoach: ANNUAL_LAUNCH_PRICE_CLP.coach,
+          annualPro: ANNUAL_LAUNCH_PRICE_CLP.pro,
         },
       });
     }
@@ -3960,10 +3974,15 @@ export async function handleApiRequest(
 
       const body = await readJsonBody(request);
       const billingCycle: PaymentBillingCycle =
-        body.billingCycle === 'quarterly_3m' ? 'quarterly_3m' : 'monthly';
+        body.billingCycle === 'annual'
+          ? 'annual'
+          : body.billingCycle === 'quarterly_3m'
+          ? 'quarterly_3m'
+          : 'monthly';
       const allowSameTierRenewal = Boolean(
         (!user.subscriptionAutoRenew && user.subscriptionRenewsAt) ||
-          billingCycle === 'quarterly_3m'
+          billingCycle === 'quarterly_3m' ||
+          billingCycle === 'annual'
       );
       const targetCheck = validateCheckoutTarget(user.subscriptionTier, body.targetTier, {
         allowSameTierRenewal,
@@ -3971,9 +3990,14 @@ export async function handleApiRequest(
       if (!targetCheck.valid) {
         return jsonResponse({ error: targetCheck.reason }, 400);
       }
-      const billingMonths = billingCycle === 'quarterly_3m' ? 3 : 1;
+      const billingMonths =
+        billingCycle === 'annual' ? 12 : billingCycle === 'quarterly_3m' ? 3 : 1;
       const billingMode: PaymentBillingMode =
-        billingCycle === 'quarterly_3m' ? 'recurring_3m' : 'recurring_monthly';
+        billingCycle === 'annual'
+          ? 'recurring_annual'
+          : billingCycle === 'quarterly_3m'
+          ? 'recurring_3m'
+          : 'recurring_monthly';
 
       const accessToken = getConfiguredMercadoPagoToken(ctx.env);
       if (!accessToken) {
@@ -4217,10 +4241,15 @@ export async function handleApiRequest(
       });
       const freshUser = mapUserRow(freshUserRes.rows[0] as unknown as Record<string, unknown>);
 
-      const cycleText = order.billingMonths === 3 ? 'Pack 3 meses' : 'Suscripción mensual';
+      const cycleText =
+        order.billingMonths >= 12
+          ? 'Plan Anual (12 meses)'
+          : order.billingMonths === 3
+          ? 'Pack 3 meses'
+          : 'Suscripción mensual';
       const message =
         order.status === 'paid'
-          ? `¡${cycleText} confirmada! Tu Plan ${order.targetTier.toUpperCase()} ya está activo.`
+          ? `¡${cycleText} confirmado! Tu Plan ${order.targetTier.toUpperCase()} ya está activo.`
           : order.status === 'cancelled'
           ? 'La suscripción fue cancelada en Mercado Pago. Puedes iniciarla nuevamente cuando quieras.'
           : order.status === 'rejected'

@@ -6,6 +6,7 @@ import type {
   SubscriptionTier,
 } from '../types.ts';
 import {
+  ANNUAL_TOTAL_PRICE_CLP,
   BASE_MONTHLY_PRICE_CLP,
   PROMO_3M_TOTAL_PRICE_CLP,
   REGULAR_MONTHLY_PRICE_CLP,
@@ -15,11 +16,19 @@ import {
 
 export const MIN_CHECKOUT_AMOUNT_CLP = 100;
 export const PROMO_3M_ACCESS_MONTHS = 3;
+export const ANNUAL_ACCESS_MONTHS = 12;
+export const ANNUAL_FREE_SUMMER_MONTHS = 2; // Enero y febrero incluidos gratis (año escolar Chile: mar-dic)
 
 export const PROMO_3M_LAUNCH_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
   plus: PROMO_3M_TOTAL_PRICE_CLP.plus,   // $6.990 por 3 meses ($2.330 / mes)
   coach: PROMO_3M_TOTAL_PRICE_CLP.coach, // $8.970 por 3 meses ($2.990 / mes)
   pro: PROMO_3M_TOTAL_PRICE_CLP.pro,     // $12.990 por 3 meses ($4.330 / mes)
+};
+
+export const ANNUAL_LAUNCH_PRICE_CLP: Record<PaidSubscriptionTier, number> = {
+  plus: ANNUAL_TOTAL_PRICE_CLP.plus,   // $24.990 por 12 meses ($2.083 / mes)
+  coach: ANNUAL_TOTAL_PRICE_CLP.coach, // $29.990 por 12 meses ($2.499 / mes)
+  pro: ANNUAL_TOTAL_PRICE_CLP.pro,     // $44.990 por 12 meses ($3.749 / mes)
 };
 
 export interface CheckoutQuote {
@@ -30,6 +39,7 @@ export interface CheckoutQuote {
   launchMonthlyCLP: number;
   basePeriodCLP: number;
   pack3mSavingsCLP: number;
+  annualSavingsCLP: number;
   betaSavingsMonthlyCLP: number;
   launchDiscountPercent: number;
   promoDiscountPercent: number;
@@ -43,7 +53,7 @@ export interface MercadoPagoPreapprovalPayload {
   external_reference: string;
   payer_email: string;
   auto_recurring: {
-    frequency: 1 | 3;
+    frequency: 1 | 3 | 12;
     frequency_type: 'months';
     transaction_amount: number;
     currency_id: 'CLP';
@@ -66,9 +76,19 @@ export function computeCheckoutQuote(params: {
   promoDiscountPercent?: number | null;
   promoDiscountCode?: string | null;
 }): CheckoutQuote {
-  const isQuarterly3m = params.billingCycle === 'quarterly_3m' || params.billingMonths === 3;
-  const billingCycle: PaymentBillingCycle = isQuarterly3m ? 'quarterly_3m' : 'monthly';
-  const billingMonths = isQuarterly3m ? PROMO_3M_ACCESS_MONTHS : 1;
+  const isAnnual = params.billingCycle === 'annual' || params.billingMonths === 12;
+  const isQuarterly3m =
+    !isAnnual && (params.billingCycle === 'quarterly_3m' || params.billingMonths === 3);
+  const billingCycle: PaymentBillingCycle = isAnnual
+    ? 'annual'
+    : isQuarterly3m
+    ? 'quarterly_3m'
+    : 'monthly';
+  const billingMonths = isAnnual
+    ? ANNUAL_ACCESS_MONTHS
+    : isQuarterly3m
+    ? PROMO_3M_ACCESS_MONTHS
+    : 1;
   const regularMonthlyCLP = REGULAR_MONTHLY_PRICE_CLP[params.targetTier];
   const launchMonthlyCLP = BASE_MONTHLY_PRICE_CLP[params.targetTier];
   const rawPromo =
@@ -76,13 +96,15 @@ export function computeCheckoutQuote(params: {
       ? Math.max(0, Math.min(95, Math.round(params.promoDiscountPercent)))
       : 0;
 
-  const basePeriodCLP = isQuarterly3m
+  const basePeriodCLP = isAnnual
+    ? ANNUAL_LAUNCH_PRICE_CLP[params.targetTier]
+    : isQuarterly3m
     ? PROMO_3M_LAUNCH_PRICE_CLP[params.targetTier]
     : launchMonthlyCLP;
 
   const discountedAmount =
     rawPromo > 0
-      ? isQuarterly3m
+      ? isAnnual || isQuarterly3m
         ? Math.max(MIN_CHECKOUT_AMOUNT_CLP, Math.round((basePeriodCLP * (100 - rawPromo)) / 100))
         : calculateDiscountedCLP(params.targetTier, rawPromo)
       : basePeriodCLP;
@@ -90,6 +112,9 @@ export function computeCheckoutQuote(params: {
   const finalAmountCLP = Math.max(MIN_CHECKOUT_AMOUNT_CLP, discountedAmount);
   const pack3mSavingsCLP = isQuarterly3m
     ? Math.max(0, launchMonthlyCLP * PROMO_3M_ACCESS_MONTHS - basePeriodCLP)
+    : 0;
+  const annualSavingsCLP = isAnnual
+    ? Math.max(0, launchMonthlyCLP * ANNUAL_ACCESS_MONTHS - basePeriodCLP)
     : 0;
   const betaSavingsMonthlyCLP = Math.max(0, regularMonthlyCLP - launchMonthlyCLP);
   const effectiveMonthlyCLP = Math.round(finalAmountCLP / billingMonths);
@@ -102,6 +127,7 @@ export function computeCheckoutQuote(params: {
     launchMonthlyCLP,
     basePeriodCLP,
     pack3mSavingsCLP,
+    annualSavingsCLP,
     betaSavingsMonthlyCLP,
     launchDiscountPercent: computeLaunchSavingsPercent(params.targetTier),
     promoDiscountPercent: rawPromo,
@@ -144,14 +170,15 @@ export function buildMercadoPagoPreapprovalPayload(params: {
   backUrl: string;
   promoDiscountPercent?: number;
 }): MercadoPagoPreapprovalPayload {
-  const isQuarterly3m = params.billingCycle === 'quarterly_3m';
+  const isAnnual = params.billingCycle === 'annual';
+  const isQuarterly3m = !isAnnual && params.billingCycle === 'quarterly_3m';
   const planLabel =
     params.targetTier === 'pro'
       ? 'PRO'
       : params.targetTier === 'coach'
       ? 'ENTRENADOR'
       : 'PLUS';
-  const cycleLabel = isQuarterly3m ? 'Pack 3 meses' : 'Mensual';
+  const cycleLabel = isAnnual ? 'Plan Anual' : isQuarterly3m ? 'Pack 3 meses' : 'Mensual';
   const discountSuffix =
     params.promoDiscountPercent && params.promoDiscountPercent > 0
       ? ` (-${params.promoDiscountPercent}%)`
@@ -165,7 +192,7 @@ export function buildMercadoPagoPreapprovalPayload(params: {
     external_reference: params.externalReference.trim(),
     payer_email: params.payerEmail.trim().toLowerCase(),
     auto_recurring: {
-      frequency: isQuarterly3m ? 3 : 1,
+      frequency: isAnnual ? 12 : isQuarterly3m ? 3 : 1,
       frequency_type: 'months',
       transaction_amount: Math.max(MIN_CHECKOUT_AMOUNT_CLP, Math.round(params.monthlyAmountCLP)),
       currency_id: 'CLP',

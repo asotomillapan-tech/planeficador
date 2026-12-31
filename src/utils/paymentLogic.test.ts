@@ -234,7 +234,7 @@ test('Mercado Pago checkout URL, HTTPS back_url, return URL parsing, and API err
 
 test('buildMercadoPagoPreapprovalPayload always keeps reason within Mercado Pago 60-character and 60-byte limit', () => {
   const tiers = ['plus', 'coach', 'pro'] as const;
-  const cycles = ['monthly', 'quarterly_3m'] as const;
+  const cycles = ['monthly', 'quarterly_3m', 'annual'] as const;
   const promos = [undefined, 0, 20, 95] as const;
 
   for (const targetTier of tiers) {
@@ -261,3 +261,65 @@ test('buildMercadoPagoPreapprovalPayload always keeps reason within Mercado Pago
     }
   }
 });
+
+test('Annual plan (12m, enero y febrero gratis) maintains coherent pricing hierarchy and Mercado Pago frequency: 12', () => {
+  const tiers = ['plus', 'coach', 'pro'] as const;
+  const expectedAnnual = { plus: 24990, coach: 29990, pro: 44990 } as const;
+
+  for (const tier of tiers) {
+    const monthly = computeCheckoutQuote({ targetTier: tier, billingCycle: 'monthly' });
+    const pack3m = computeCheckoutQuote({ targetTier: tier, billingCycle: 'quarterly_3m' });
+    const annual = computeCheckoutQuote({ targetTier: tier, billingCycle: 'annual' });
+
+    assert.equal(annual.billingCycle, 'annual');
+    assert.equal(annual.billingMonths, 12);
+    assert.equal(annual.finalAmountCLP, expectedAnnual[tier]);
+    assert.equal(annual.annualSavingsCLP, monthly.launchMonthlyCLP * 12 - expectedAnnual[tier]);
+    // Must always give at least 2 full months free (enero y febrero) vs monthly Beta
+    assert.ok(
+      annual.annualSavingsCLP >= monthly.launchMonthlyCLP * 2,
+      `${tier} annual savings (${annual.annualSavingsCLP}) must cover at least 2 free months`
+    );
+    // Strict price hierarchy: monthly > 3m pack > annual effective monthly
+    assert.ok(
+      annual.effectiveMonthlyCLP < pack3m.effectiveMonthlyCLP &&
+        pack3m.effectiveMonthlyCLP < monthly.effectiveMonthlyCLP,
+      `Expected ${tier} monthly (${monthly.effectiveMonthlyCLP}) > 3m (${pack3m.effectiveMonthlyCLP}) > annual (${annual.effectiveMonthlyCLP})`
+    );
+  }
+
+  // Promo code discount applies cleanly to annual total
+  const proAnnualPromo = computeCheckoutQuote({
+    targetTier: 'pro',
+    billingCycle: 'annual',
+    promoDiscountPercent: 20,
+    promoDiscountCode: 'PE-DESC-ANUAL',
+  });
+  assert.equal(proAnnualPromo.finalAmountCLP, Math.round(44990 * 0.8));
+  assert.equal(proAnnualPromo.promoDiscountCode, 'PE-DESC-ANUAL');
+
+  // Mercado Pago /preapproval payload for annual uses frequency: 12, frequency_type: 'months'
+  const mpAnnual = buildMercadoPagoPreapprovalPayload({
+    targetTier: 'plus',
+    billingCycle: 'annual',
+    externalReference: 'SUB-PLUS-ANUAL',
+    payerEmail: 'profe@escuela.cl',
+    monthlyAmountCLP: 24990,
+    backUrl: 'https://planeficador.planeficador.workers.dev/app/planes?subscription_return=1&order_id=ord_ann',
+  });
+  assert.equal(mpAnnual.auto_recurring.frequency, 12);
+  assert.equal(mpAnnual.auto_recurring.frequency_type, 'months');
+  assert.equal(mpAnnual.auto_recurring.transaction_amount, 24990);
+  assert.ok(mpAnnual.reason.includes('Plan Anual'));
+
+  // 12-month renewal date math (including leap-year Feb 29 -> Feb 28)
+  assert.equal(
+    computeNextMonthlyRenewalISO('2028-02-29T10:00:00.000Z', 12),
+    '2029-02-28T10:00:00.000Z'
+  );
+  assert.equal(
+    computeNextMonthlyRenewalISO('2027-03-01T10:00:00.000Z', 12),
+    '2028-03-01T10:00:00.000Z'
+  );
+});
+

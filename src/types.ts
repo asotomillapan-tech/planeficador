@@ -168,7 +168,7 @@ export interface UserFeedbackItem {
 }
 
 export type PaymentProvider = 'mercadopago' | 'bank_transfer';
-export type PaymentBillingCycle = 'monthly' | 'quarterly_3m';
+export type PaymentBillingCycle = 'monthly' | 'quarterly_3m' | 'annual';
 export type PaymentBillingMode =
   | 'recurring_monthly'
   | 'recurring_3m'
@@ -224,6 +224,9 @@ export interface PaymentConfigResponse {
     promo3mPlus: number;
     promo3mCoach: number;
     promo3mPro: number;
+    annualPlus?: number;
+    annualCoach?: number;
+    annualPro?: number;
   };
 }
 
